@@ -556,7 +556,6 @@
       animation: floatSpatial 3.5s ease-in-out infinite;
     }
 
-    /* GRN TAG MODAL & LABEL STYLING */
     .grn-tag-modal-box {
       background: #ffffff;
       border-radius: 14px;
@@ -694,7 +693,7 @@
             <label>Password</label>
             <input type="password" id="inpCompPass" placeholder="Enter Password" required />
           </div>
-          <button type="submit" class="btn btn-blue full-w">Login to Workspace</button>
+          <button type="submit" id="btnCompanyLoginSubmit" class="btn btn-blue full-w">Login to Workspace</button>
           <div id="compErr" class="err-box"></div>
         </form>
 
@@ -711,7 +710,7 @@
             <label>Admin Password</label>
             <input type="password" id="inpMasterPass" placeholder="Enter Admin Password" required />
           </div>
-          <button type="submit" class="btn btn-dark full-w">Open AB Software Portal</button>
+          <button type="submit" id="btnMasterLoginSubmit" class="btn btn-dark full-w">Open AB Software Portal</button>
           <div id="masterErr" class="err-box"></div>
         </form>
       </div>
@@ -725,7 +724,7 @@
         <div class="logo-badge">AB</div>
         <div>
           <div class="company-head-title">AB SOFTWARE SOLUTION <span class="code-tag">PORTAL</span></div>
-          <div class="company-sub">Create and manage isolated client companies</div>
+          <div class="company-sub">Create and manage isolated client companies (Cloud Synced)</div>
         </div>
       </div>
       <div class="header-actions">
@@ -1134,7 +1133,7 @@
         </div>
       </div>
 
-      <!-- INWARD GRN TAB (WITH BARCODE GRN TAG GENERATION & DOWNLOAD) -->
+      <!-- INWARD GRN TAB -->
       <div id="tabInward" class="view-panel">
         <div class="surface-card">
           <div class="surface-head">
@@ -1367,6 +1366,52 @@
           </div>
         </div>
 
+        <!-- SUB-COMPANY / UNIT MANAGEMENT (MULTI-DEVICE SYNCED) -->
+        <div class="surface-card">
+          <div class="surface-head">
+            <div>
+              <h3>Sub-Company / Unit Management</h3>
+              <span id="subCompanyScopeHint">Create sub-company logins synced across all devices under this company.</span>
+            </div>
+          </div>
+          <form onsubmit="createSubCompany(event)">
+            <div class="form-row-grid">
+              <div class="field" style="margin-bottom:0;">
+                <label>Sub-Company / Unit ID *</label>
+                <input type="text" id="subCompCode" placeholder="Enter Sub-Company ID" required />
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label>Sub-Company Name *</label>
+                <input type="text" id="subCompTitle" placeholder="Enter Sub-Company Name" required />
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label>Username *</label>
+                <input type="text" id="subCompLoginUser" placeholder="Enter Username" required />
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label>Password *</label>
+                <input type="text" id="subCompLoginPass" placeholder="Enter Password" required />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-blue" style="margin-bottom:14px;">+ Add Sub-Company</button>
+          </form>
+
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Sub-Company ID</th>
+                  <th>Sub-Company Name</th>
+                  <th>Username</th>
+                  <th>Password</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="subCompanyRows"></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="surface-card">
           <div class="surface-head">
             <div>
@@ -1521,14 +1566,95 @@
       username: "abadmin",
       password: "abs@2026"
     };
+    const FIREBASE_DB_URL = "https://icsbab-inventory-default-rtdb.firebaseio.com";
     const REGISTRY_KEY = "icsbab_abs_companies_v2";
     const COPYRIGHT_TEXT = "&copy; 2026 AB SOFTWARE SOLUTION | Asish Bahalia. All Rights Reserved.";
+
     let currentComp = null;
     let currentSessionUser = null;
     let cachedLowList = [];
     let computedStockRows = [];
     let editingItemOriginalCode = null;
     let activeGrnTagData = null;
+
+    let cloudRegistryCache = [];
+    const cloudStoresCache = {};
+
+    async function fbGet(path) {
+      const clean = path.replace(/^\/+/, "");
+      const res = await fetch(`${FIREBASE_DB_URL}/${clean}.json`, { cache: "no-store" });
+      if (!res.ok) throw new Error("Firebase read failed");
+      return await res.json();
+    }
+
+    async function fbPut(path, data) {
+      const clean = path.replace(/^\/+/, "");
+      const res = await fetch(`${FIREBASE_DB_URL}/${clean}.json`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
+      if (!res.ok) throw new Error("Firebase write failed");
+      return await res.json();
+    }
+
+    async function fbDelete(path) {
+      const clean = path.replace(/^\/+/, "");
+      await fetch(`${FIREBASE_DB_URL}/${clean}.json`, { method: "DELETE" });
+    }
+
+    function normalizeStoreObject(parsed) {
+      const p = parsed || {};
+      return {
+        items: Array.isArray(p.items) ? p.items : [],
+        lots: Array.isArray(p.lots) ? p.lots : [],
+        ledger: Array.isArray(p.ledger) ? p.ledger : [],
+        subUsers: Array.isArray(p.subUsers) ? p.subUsers : [],
+        subCompanies: Array.isArray(p.subCompanies) ? p.subCompanies : [],
+        monthLevels: p.monthLevels && typeof p.monthLevels === "object" ? p.monthLevels : {}
+      };
+    }
+
+    async function syncRegistryFromCloud() {
+      try {
+        const remote = await fbGet("icsbab_app/companies");
+        if (Array.isArray(remote)) {
+          cloudRegistryCache = remote;
+          localStorage.setItem(REGISTRY_KEY, JSON.stringify(remote));
+          return remote;
+        }
+        if (remote && typeof remote === "object") {
+          const arr = Object.values(remote);
+          cloudRegistryCache = arr;
+          localStorage.setItem(REGISTRY_KEY, JSON.stringify(arr));
+          return arr;
+        }
+      } catch (e) {}
+      try {
+        cloudRegistryCache = JSON.parse(localStorage.getItem(REGISTRY_KEY)) || [];
+      } catch {
+        cloudRegistryCache = [];
+      }
+      return cloudRegistryCache;
+    }
+
+    async function syncCompanyStoreFromCloud(compId) {
+      const upper = compId.trim().toUpperCase();
+      const lKey = storeKeyFor(upper);
+      try {
+        const remote = await fbGet(`icsbab_app/stores/${upper}`);
+        if (remote && typeof remote === "object") {
+          const norm = normalizeStoreObject(remote);
+          cloudStoresCache[upper] = norm;
+          localStorage.setItem(lKey, JSON.stringify(norm));
+          return norm;
+        }
+      } catch (e) {}
+      const raw = localStorage.getItem(lKey);
+      const norm = normalizeStoreObject(raw ? JSON.parse(raw) : {});
+      cloudStoresCache[upper] = norm;
+      return norm;
+    }
 
     function todayISO() {
       return new Date().toISOString().slice(0, 10);
@@ -1560,31 +1686,43 @@
     }
 
     function loadRegistry() {
-      try { return JSON.parse(localStorage.getItem(REGISTRY_KEY)) || []; }
-      catch { return []; }
+      if (cloudRegistryCache.length > 0) return cloudRegistryCache;
+      try {
+        const localArr = JSON.parse(localStorage.getItem(REGISTRY_KEY)) || [];
+        cloudRegistryCache = localArr;
+        return localArr;
+      } catch {
+        return [];
+      }
     }
+
     function saveRegistry(arr) {
+      cloudRegistryCache = arr;
       localStorage.setItem(REGISTRY_KEY, JSON.stringify(arr));
+      fbPut("icsbab_app/companies", arr).catch(() => {});
     }
+
     function storeKeyFor(compId) {
       return "icsbab_abs_comp_store_" + compId.trim().toUpperCase();
     }
+
     function loadCompStore(compId) {
-      const raw = localStorage.getItem(storeKeyFor(compId));
-      const parsed = raw ? JSON.parse(raw) : {};
-      return {
-        items: parsed.items || [],
-        lots: parsed.lots || [],
-        ledger: parsed.ledger || [],
-        subUsers: parsed.subUsers || [],
-        monthLevels: parsed.monthLevels || {}
-      };
-    }
-    function saveCompStore(compId, store) {
-      localStorage.setItem(storeKeyFor(compId), JSON.stringify(store));
+      const upper = compId.trim().toUpperCase();
+      if (cloudStoresCache[upper]) return cloudStoresCache[upper];
+      const raw = localStorage.getItem(storeKeyFor(upper));
+      const norm = normalizeStoreObject(raw ? JSON.parse(raw) : {});
+      cloudStoresCache[upper] = norm;
+      return norm;
     }
 
-    /* CODE-128 BARCODE GENERATOR ON CANVAS (OFFLINE / SINGLE-FILE) */
+    function saveCompStore(compId, store) {
+      const upper = compId.trim().toUpperCase();
+      const norm = normalizeStoreObject(store);
+      cloudStoresCache[upper] = norm;
+      localStorage.setItem(storeKeyFor(upper), JSON.stringify(norm));
+      fbPut(`icsbab_app/stores/${upper}`, norm).catch(() => {});
+    }
+
     const CODE128_PATTERNS = [
       "212222","222122","222221","121223","121322","131222","122213","122312","132212","221213",
       "221312","231212","112232","122132","122231","113222","123122","123221","223211","221132",
@@ -1607,7 +1745,7 @@
       ctx.fillRect(0, 0, w, h);
 
       const clean = String(textValue || "GRN").replace(/[^\x20-\x7E]/g, "").toUpperCase();
-      const codes = [104]; // Start Code B
+      const codes = [104];
       for (let i = 0; i < clean.length; i++) {
         const val = clean.charCodeAt(i) - 32;
         if (val >= 0 && val <= 94) codes.push(val);
@@ -1617,7 +1755,7 @@
         checksum += codes[i] * i;
       }
       codes.push(checksum % 103);
-      codes.push(106); // Stop
+      codes.push(106);
 
       let barsStr = "";
       for (const c of codes) {
@@ -1950,12 +2088,19 @@
       const usr = document.getElementById("inpMasterUser").value.trim();
       const pwd = document.getElementById("inpMasterPass").value;
       const err = document.getElementById("masterErr");
+      const btn = document.getElementById("btnMasterLoginSubmit");
 
       if (pid === MASTER_AUTH.portalId && usr === MASTER_AUTH.username && pwd === MASTER_AUTH.password) {
         err.style.display = "none";
-        document.getElementById("authScreen").style.display = "none";
-        document.getElementById("masterView").style.display = "flex";
-        renderMasterRegistry();
+        btn.disabled = true;
+        btn.textContent = "Syncing Cloud...";
+        syncRegistryFromCloud().finally(() => {
+          btn.disabled = false;
+          btn.textContent = "Open AB Software Portal";
+          document.getElementById("authScreen").style.display = "none";
+          document.getElementById("masterView").style.display = "flex";
+          renderMasterRegistry();
+        });
       } else {
         err.textContent = "Invalid Portal ID, Username, or Password.";
         err.style.display = "block";
@@ -1986,10 +2131,10 @@
           created: new Date().toLocaleDateString("en-IN")
         });
         saveRegistry(list);
-        saveCompStore(id, { items: [], lots: [], ledger: [], subUsers: [], monthLevels: {} });
+        saveCompStore(id, { items: [], lots: [], ledger: [], subUsers: [], subCompanies: [], monthLevels: {} });
         e.target.reset();
         renderMasterRegistry();
-        alert("Company added with separate isolated store.");
+        alert("Company added and synced to Firebase for all devices.");
       };
 
       if (logoFile) {
@@ -2024,66 +2169,112 @@
       if (!confirm("Remove this company and its isolated records?")) return;
       saveRegistry(loadRegistry().filter(x => x.id !== id));
       localStorage.removeItem(storeKeyFor(id));
+      delete cloudStoresCache[id.toUpperCase()];
+      fbDelete(`icsbab_app/stores/${id.toUpperCase()}`).catch(() => {});
       renderMasterRegistry();
     }
 
-    function loginCompany(e) {
+    async function loginCompany(e) {
       e.preventDefault();
       const id = document.getElementById("inpCompId").value.trim().toUpperCase();
       const usr = document.getElementById("inpCompUser").value.trim();
       const pwd = document.getElementById("inpCompPass").value;
       const err = document.getElementById("compErr");
-
-      const found = loadRegistry().find(x => x.id === id);
-      if (!found) {
-        err.textContent = "Invalid Company ID, Username, or Password.";
-        err.style.display = "block";
-        return;
-      }
-
-      const store = loadCompStore(found.id);
-      let loggedRole = null;
-
-      if (found.username === usr && found.password === pwd) {
-        loggedRole = "Admin";
-      } else {
-        const sub = (store.subUsers || []).find(u => u.username === usr && u.password === pwd);
-        if (sub) loggedRole = sub.role;
-      }
-
-      if (!loggedRole) {
-        err.textContent = "Invalid Company ID, Username, or Password.";
-        err.style.display = "block";
-        return;
-      }
+      const btn = document.getElementById("btnCompanyLoginSubmit");
 
       err.style.display = "none";
-      currentComp = found;
-      currentSessionUser = { username: usr, role: loggedRole };
-      document.getElementById("authScreen").style.display = "none";
-      document.getElementById("companyView").style.display = "flex";
+      btn.disabled = true;
+      btn.textContent = "Checking Cloud Login...";
 
-      initDefaultDates();
-      resetInwardLines();
-      applyCompanyHeader();
-      refreshWorkspace(true);
+      try {
+        const registry = await syncRegistryFromCloud();
+        let found = registry.find(x => String(x.id || "").toUpperCase() === id);
+        let matchedSubComp = null;
+
+        if (!found) {
+          for (const compItem of registry) {
+            const candidateStore = await syncCompanyStoreFromCloud(compItem.id);
+            const subC = (candidateStore.subCompanies || []).find(
+              sc => String(sc.id || "").toUpperCase() === id && sc.username === usr && sc.password === pwd
+            );
+            if (subC) {
+              found = compItem;
+              matchedSubComp = subC;
+              break;
+            }
+          }
+        }
+
+        if (!found) {
+          err.textContent = "Invalid Company ID, Username, or Password.";
+          err.style.display = "block";
+          return;
+        }
+
+        const store = await syncCompanyStoreFromCloud(found.id);
+        let loggedRole = null;
+        let displayCompName = found.name;
+        let displayCompCode = found.id;
+
+        if (matchedSubComp) {
+          loggedRole = `Sub-Company (${matchedSubComp.id})`;
+          displayCompName = `${found.name} — ${matchedSubComp.name}`;
+          displayCompCode = `${found.id} / ${matchedSubComp.id}`;
+        } else if (found.username === usr && found.password === pwd) {
+          loggedRole = "Admin";
+        } else {
+          const subC = (store.subCompanies || []).find(sc => sc.username === usr && sc.password === pwd);
+          if (subC) {
+            loggedRole = `Sub-Company (${subC.id})`;
+            displayCompName = `${found.name} — ${subC.name}`;
+            displayCompCode = `${found.id} / ${subC.id}`;
+          } else {
+            const sub = (store.subUsers || []).find(u => u.username === usr && u.password === pwd);
+            if (sub) loggedRole = sub.role;
+          }
+        }
+
+        if (!loggedRole) {
+          err.textContent = "Invalid Company ID, Username, or Password.";
+          err.style.display = "block";
+          return;
+        }
+
+        currentComp = { ...found, activeDisplayName: displayCompName, activeDisplayCode: displayCompCode };
+        currentSessionUser = { username: usr, role: loggedRole };
+        document.getElementById("authScreen").style.display = "none";
+        document.getElementById("companyView").style.display = "flex";
+
+        initDefaultDates();
+        resetInwardLines();
+        applyCompanyHeader();
+        refreshWorkspace(true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Login to Workspace";
+      }
     }
 
     function applyCompanyHeader() {
       if (!currentComp) return;
-      document.getElementById("hdrCompName").textContent = currentComp.name;
-      document.getElementById("hdrCompId").textContent = currentComp.id;
+      const titleName = currentComp.activeDisplayName || currentComp.name;
+      const titleCode = currentComp.activeDisplayCode || currentComp.id;
+
+      document.getElementById("hdrCompName").textContent = titleName;
+      document.getElementById("hdrCompId").textContent = titleCode;
       document.getElementById("hdrSubInfo").textContent =
         `ICSBAB Inventory Control • AB SOFTWARE SOLUTION • User: ${currentSessionUser.username} (${currentSessionUser.role})`;
-      document.getElementById("heroWelcome").textContent = `Welcome back, ${currentComp.name}`;
+      document.getElementById("heroWelcome").textContent = `Welcome back, ${titleName}`;
       document.getElementById("subUserScopeHint").textContent =
         `Create storekeeper or operator logins isolated to ${currentComp.id}.`;
+      document.getElementById("subCompanyScopeHint").textContent =
+        `Create sub-company logins synced across all devices under ${currentComp.id}.`;
 
       const logoEl = document.getElementById("hdrLogo");
       if (currentComp.logo) {
         logoEl.innerHTML = `<img src="${currentComp.logo}" alt="Logo" />`;
       } else {
-        logoEl.textContent = currentComp.name.slice(0, 2).toUpperCase();
+        logoEl.textContent = titleName.slice(0, 2).toUpperCase();
       }
     }
 
@@ -2630,6 +2821,53 @@
       refreshWorkspace(false);
     }
 
+    function createSubCompany(e) {
+      e.preventDefault();
+      const scId = document.getElementById("subCompCode").value.trim().toUpperCase();
+      const scName = document.getElementById("subCompTitle").value.trim();
+      const scUser = document.getElementById("subCompLoginUser").value.trim();
+      const scPass = document.getElementById("subCompLoginPass").value;
+
+      const store = loadCompStore(currentComp.id);
+      if ((store.subCompanies || []).some(x => x.id === scId)) {
+        alert("Sub-Company ID already exists in this company.");
+        return;
+      }
+
+      store.subCompanies.push({ id: scId, name: scName, username: scUser, password: scPass });
+      saveCompStore(currentComp.id, store);
+      e.target.reset();
+      renderSubCompaniesTable(store);
+      alert("Sub-Company added and synced across devices.");
+    }
+
+    function deleteSubCompany(scId) {
+      if (!confirm(`Remove Sub-Company "${scId}"?`)) return;
+      const store = loadCompStore(currentComp.id);
+      store.subCompanies = (store.subCompanies || []).filter(x => x.id !== scId);
+      saveCompStore(currentComp.id, store);
+      renderSubCompaniesTable(store);
+    }
+
+    function renderSubCompaniesTable(store) {
+      const tbody = document.getElementById("subCompanyRows");
+      if (!tbody) return;
+      const list = store.subCompanies || [];
+      if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#64748b;">No sub-companies added yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = list.map(sc => `
+        <tr>
+          <td><strong>${sc.id}</strong></td>
+          <td>${sc.name}</td>
+          <td>${sc.username}</td>
+          <td>${sc.password}</td>
+          <td><button type="button" class="btn btn-rose btn-sm" onclick="deleteSubCompany('${sc.id}')">Remove</button></td>
+        </tr>
+      `).join("");
+    }
+
     function createSubUser(e) {
       e.preventDefault();
       const uname = document.getElementById("subUsrName").value.trim();
@@ -2715,6 +2953,7 @@
             lots: restoredStore.lots || [],
             ledger: restoredStore.ledger || [],
             subUsers: restoredStore.subUsers || [],
+            subCompanies: restoredStore.subCompanies || [],
             monthLevels: restoredStore.monthLevels || {}
           });
           refreshWorkspace(false);
@@ -2907,6 +3146,7 @@
         </tr>
       `).join("") || `<tr><td colspan="8" style="text-align:center;color:#64748b;">No transactions recorded yet.</td></tr>`;
 
+      renderSubCompaniesTable(store);
       renderSubUsersTable(store);
 
       if (showPopup && cachedLowList.length > 0) {
@@ -3033,7 +3273,7 @@
 
       const sheet = document.getElementById("pdfPrintSheet");
       sheet.innerHTML = `
-        <h2 style="margin-bottom:4px;">${currentComp.name} (${currentComp.id}) — Day Wise Closing Stock Report</h2>
+        <h2 style="margin-bottom:4px;">${currentComp.activeDisplayName || currentComp.name} (${currentComp.activeDisplayCode || currentComp.id}) — Day Wise Closing Stock Report</h2>
         <p style="font-size:12px;color:#475569;margin-bottom:14px;">Closing Stock As On Date: <strong>${dateVal}</strong> • Stock Status: RED / YELLOW / GREEN</p>
         <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
           <thead>
@@ -3091,7 +3331,7 @@
 
       const sheet = document.getElementById("pdfPrintSheet");
       sheet.innerHTML = `
-        <h2 style="margin-bottom:4px;">${currentComp.name} (${currentComp.id}) — Date Wise Inward &amp; Outward Report</h2>
+        <h2 style="margin-bottom:4px;">${currentComp.activeDisplayName || currentComp.name} (${currentComp.activeDisplayCode || currentComp.id}) — Date Wise Inward &amp; Outward Report</h2>
         <p style="font-size:12px;color:#475569;margin-bottom:14px;">Period: <strong>${fromD}</strong> to <strong>${toD}</strong></p>
         <table style="width:100%;border-collapse:collapse;font-size:11px;">
           <thead>
@@ -3204,6 +3444,7 @@
     }
 
     resetInwardLines();
+    syncRegistryFromCloud().catch(() => {});
   </script>
 </body>
 </html>
