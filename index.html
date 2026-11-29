@@ -1580,9 +1580,16 @@
     let cloudRegistryCache = [];
     const cloudStoresCache = {};
 
+    function normId(val) {
+      return String(val || "").trim().toUpperCase();
+    }
+    function normUser(val) {
+      return String(val || "").trim().toLowerCase();
+    }
+
     async function fbGet(path) {
       const clean = path.replace(/^\/+/, "");
-      const res = await fetch(`${FIREBASE_DB_URL}/${clean}.json`, { cache: "no-store" });
+      const res = await fetch(`${FIREBASE_DB_URL}/${clean}.json?t=${Date.now()}`, { cache: "no-store" });
       if (!res.ok) throw new Error("Firebase read failed");
       return await res.json();
     }
@@ -1619,12 +1626,13 @@
       try {
         const remote = await fbGet("icsbab_app/companies");
         if (Array.isArray(remote)) {
-          cloudRegistryCache = remote;
-          localStorage.setItem(REGISTRY_KEY, JSON.stringify(remote));
-          return remote;
+          const cleanArr = remote.filter(Boolean);
+          cloudRegistryCache = cleanArr;
+          localStorage.setItem(REGISTRY_KEY, JSON.stringify(cleanArr));
+          return cleanArr;
         }
         if (remote && typeof remote === "object") {
-          const arr = Object.values(remote);
+          const arr = Object.values(remote).filter(Boolean);
           cloudRegistryCache = arr;
           localStorage.setItem(REGISTRY_KEY, JSON.stringify(arr));
           return arr;
@@ -1638,8 +1646,22 @@
       return cloudRegistryCache;
     }
 
+    async function syncAllStoresFromCloud() {
+      try {
+        const allStores = await fbGet("icsbab_app/stores");
+        if (allStores && typeof allStores === "object") {
+          Object.keys(allStores).forEach(k => {
+            const upper = normId(k);
+            const norm = normalizeStoreObject(allStores[k]);
+            cloudStoresCache[upper] = norm;
+            localStorage.setItem(storeKeyFor(upper), JSON.stringify(norm));
+          });
+        }
+      } catch (e) {}
+    }
+
     async function syncCompanyStoreFromCloud(compId) {
-      const upper = compId.trim().toUpperCase();
+      const upper = normId(compId);
       const lKey = storeKeyFor(upper);
       try {
         const remote = await fbGet(`icsbab_app/stores/${upper}`);
@@ -1703,11 +1725,11 @@
     }
 
     function storeKeyFor(compId) {
-      return "icsbab_abs_comp_store_" + compId.trim().toUpperCase();
+      return "icsbab_abs_comp_store_" + normId(compId);
     }
 
     function loadCompStore(compId) {
-      const upper = compId.trim().toUpperCase();
+      const upper = normId(compId);
       if (cloudStoresCache[upper]) return cloudStoresCache[upper];
       const raw = localStorage.getItem(storeKeyFor(upper));
       const norm = normalizeStoreObject(raw ? JSON.parse(raw) : {});
@@ -1716,7 +1738,7 @@
     }
 
     function saveCompStore(compId, store) {
-      const upper = compId.trim().toUpperCase();
+      const upper = normId(compId);
       const norm = normalizeStoreObject(store);
       cloudStoresCache[upper] = norm;
       localStorage.setItem(storeKeyFor(upper), JSON.stringify(norm));
@@ -1786,7 +1808,7 @@
       activeGrnTagData = entry;
       const barcodeString = `${entry.grn}|${entry.lot}|${entry.code}|${entry.qty}`;
 
-      document.getElementById("tagCompanyLabel").textContent = `${currentComp.name} (${currentComp.id})`;
+      document.getElementById("tagCompanyLabel").textContent = `${currentComp.activeDisplayName || currentComp.name} (${currentComp.activeDisplayCode || currentComp.id})`;
       document.getElementById("tagDateVal").textContent = entry.dt || todayISO();
       document.getElementById("tagMaterialName").textContent = `${entry.code ? entry.code + " — " : ""}${entry.name}`;
       document.getElementById("tagGrnNo").textContent = entry.grn;
@@ -1823,7 +1845,7 @@
 
       ctx.fillStyle = "#0f172a";
       ctx.font = "bold 20px Segoe UI, sans-serif";
-      ctx.fillText(`${currentComp.name} (${currentComp.id})`, 30, 48);
+      ctx.fillText(`${currentComp.activeDisplayName || currentComp.name} (${currentComp.activeDisplayCode || currentComp.id})`, 30, 48);
 
       ctx.fillStyle = "#475569";
       ctx.font = "bold 12px Segoe UI, sans-serif";
@@ -1886,7 +1908,7 @@
         <div style="max-width:480px;margin:20px auto;border:2px solid #0f172a;border-radius:10px;padding:18px;font-family:'Segoe UI',sans-serif;">
           <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px dashed #334155;padding-bottom:10px;margin-bottom:12px;">
             <div>
-              <div style="font-size:15px;font-weight:800;">${currentComp.name} (${currentComp.id})</div>
+              <div style="font-size:15px;font-weight:800;">${currentComp.activeDisplayName || currentComp.name} (${currentComp.activeDisplayCode || currentComp.id})</div>
               <div style="font-size:11px;color:#475569;font-weight:700;">INWARD GRN TAG</div>
             </div>
             <div style="text-align:right;font-size:12px;"><strong>Date:</strong> ${e.dt || todayISO()}</div>
@@ -2084,13 +2106,13 @@
 
     function loginMaster(e) {
       e.preventDefault();
-      const pid = document.getElementById("inpMasterId").value.trim();
-      const usr = document.getElementById("inpMasterUser").value.trim();
+      const pid = normId(document.getElementById("inpMasterId").value);
+      const usr = normUser(document.getElementById("inpMasterUser").value);
       const pwd = document.getElementById("inpMasterPass").value;
       const err = document.getElementById("masterErr");
       const btn = document.getElementById("btnMasterLoginSubmit");
 
-      if (pid === MASTER_AUTH.portalId && usr === MASTER_AUTH.username && pwd === MASTER_AUTH.password) {
+      if (pid === normId(MASTER_AUTH.portalId) && usr === normUser(MASTER_AUTH.username) && pwd === MASTER_AUTH.password) {
         err.style.display = "none";
         btn.disabled = true;
         btn.textContent = "Syncing Cloud...";
@@ -2109,14 +2131,14 @@
 
     function addCompanyAccount(e) {
       e.preventDefault();
-      const id = document.getElementById("addCompId").value.trim().toUpperCase();
+      const id = normId(document.getElementById("addCompId").value);
       const name = document.getElementById("addCompName").value.trim();
       const username = document.getElementById("addCompUser").value.trim();
       const password = document.getElementById("addCompPass").value;
       const logoFile = document.getElementById("addCompLogo").files[0];
 
       const list = loadRegistry();
-      if (list.some(x => x.id === id)) {
+      if (list.some(x => normId(x.id) === id)) {
         alert("Company ID already exists.");
         return;
       }
@@ -2167,17 +2189,18 @@
 
     function removeCompanyAccount(id) {
       if (!confirm("Remove this company and its isolated records?")) return;
-      saveRegistry(loadRegistry().filter(x => x.id !== id));
+      saveRegistry(loadRegistry().filter(x => normId(x.id) !== normId(id)));
       localStorage.removeItem(storeKeyFor(id));
-      delete cloudStoresCache[id.toUpperCase()];
-      fbDelete(`icsbab_app/stores/${id.toUpperCase()}`).catch(() => {});
+      delete cloudStoresCache[normId(id)];
+      fbDelete(`icsbab_app/stores/${normId(id)}`).catch(() => {});
       renderMasterRegistry();
     }
 
     async function loginCompany(e) {
       e.preventDefault();
-      const id = document.getElementById("inpCompId").value.trim().toUpperCase();
-      const usr = document.getElementById("inpCompUser").value.trim();
+      const id = normId(document.getElementById("inpCompId").value);
+      const usrRaw = document.getElementById("inpCompUser").value.trim();
+      const usr = normUser(usrRaw);
       const pwd = document.getElementById("inpCompPass").value;
       const err = document.getElementById("compErr");
       const btn = document.getElementById("btnCompanyLoginSubmit");
@@ -2188,14 +2211,16 @@
 
       try {
         const registry = await syncRegistryFromCloud();
-        let found = registry.find(x => String(x.id || "").toUpperCase() === id);
+        await syncAllStoresFromCloud();
+
+        let found = registry.find(x => normId(x.id) === id);
         let matchedSubComp = null;
 
         if (!found) {
           for (const compItem of registry) {
-            const candidateStore = await syncCompanyStoreFromCloud(compItem.id);
+            const candidateStore = loadCompStore(compItem.id);
             const subC = (candidateStore.subCompanies || []).find(
-              sc => String(sc.id || "").toUpperCase() === id && sc.username === usr && sc.password === pwd
+              sc => normId(sc.id) === id && normUser(sc.username) === usr && sc.password === pwd
             );
             if (subC) {
               found = compItem;
@@ -2220,16 +2245,16 @@
           loggedRole = `Sub-Company (${matchedSubComp.id})`;
           displayCompName = `${found.name} — ${matchedSubComp.name}`;
           displayCompCode = `${found.id} / ${matchedSubComp.id}`;
-        } else if (found.username === usr && found.password === pwd) {
+        } else if (normUser(found.username) === usr && found.password === pwd) {
           loggedRole = "Admin";
         } else {
-          const subC = (store.subCompanies || []).find(sc => sc.username === usr && sc.password === pwd);
+          const subC = (store.subCompanies || []).find(sc => normUser(sc.username) === usr && sc.password === pwd);
           if (subC) {
             loggedRole = `Sub-Company (${subC.id})`;
             displayCompName = `${found.name} — ${subC.name}`;
             displayCompCode = `${found.id} / ${subC.id}`;
           } else {
-            const sub = (store.subUsers || []).find(u => u.username === usr && u.password === pwd);
+            const sub = (store.subUsers || []).find(u => normUser(u.username) === usr && u.password === pwd);
             if (sub) loggedRole = sub.role;
           }
         }
@@ -2241,7 +2266,7 @@
         }
 
         currentComp = { ...found, activeDisplayName: displayCompName, activeDisplayCode: displayCompCode };
-        currentSessionUser = { username: usr, role: loggedRole };
+        currentSessionUser = { username: usrRaw, role: loggedRole };
         document.getElementById("authScreen").style.display = "none";
         document.getElementById("companyView").style.display = "flex";
 
@@ -2306,7 +2331,7 @@
     function saveMasterItem(e) {
       e.preventDefault();
       const store = loadCompStore(currentComp.id);
-      const code = document.getElementById("mCode").value.trim().toUpperCase();
+      const code = normId(document.getElementById("mCode").value);
       const category = document.getElementById("mCat").value;
       const name = document.getElementById("mName").value.trim();
       const grade = document.getElementById("mGrade").value.trim();
@@ -2317,9 +2342,9 @@
       const dtISO = todayISO();
 
       if (editingItemOriginalCode) {
-        const idx = store.items.findIndex(i => i.code === editingItemOriginalCode);
+        const idx = store.items.findIndex(i => normId(i.code) === normId(editingItemOriginalCode));
         if (idx === -1) return;
-        if (code !== editingItemOriginalCode && store.items.some(i => i.code === code)) {
+        if (code !== normId(editingItemOriginalCode) && store.items.some(i => normId(i.code) === code)) {
           alert("Item Code already exists.");
           return;
         }
@@ -2337,7 +2362,7 @@
         };
 
         store.lots.forEach(l => {
-          if (l.code === prevCode) {
+          if (normId(l.code) === normId(prevCode)) {
             l.code = code;
             if (l.grn === "OPENING") {
               l.qty = opening;
@@ -2347,7 +2372,7 @@
         });
 
         store.ledger.forEach(ld => {
-          if (ld.code === prevCode) {
+          if (normId(ld.code) === normId(prevCode)) {
             ld.code = code;
             ld.name = name;
             ld.category = category;
@@ -2371,7 +2396,7 @@
         return;
       }
 
-      if (store.items.some(i => i.code === code)) {
+      if (store.items.some(i => normId(i.code) === code)) {
         alert("Item Code already exists.");
         return;
       }
@@ -2404,7 +2429,7 @@
 
     function startEditMasterItem(code) {
       const store = loadCompStore(currentComp.id);
-      const item = store.items.find(i => i.code === code);
+      const item = store.items.find(i => normId(i.code) === normId(code));
       if (!item) return;
 
       editingItemOriginalCode = item.code;
@@ -2436,9 +2461,9 @@
     function deleteMasterItem(code) {
       if (!confirm(`Delete item "${code}" along with its lots and ledger records?`)) return;
       const store = loadCompStore(currentComp.id);
-      store.items = store.items.filter(i => i.code !== code);
-      store.lots = store.lots.filter(l => l.code !== code);
-      store.ledger = store.ledger.filter(l => l.code !== code);
+      store.items = store.items.filter(i => normId(i.code) !== normId(code));
+      store.lots = store.lots.filter(l => normId(l.code) !== normId(code));
+      store.ledger = store.ledger.filter(l => normId(l.code) !== normId(code));
       if (editingItemOriginalCode === code) {
         cancelEditMasterItem();
       }
@@ -2534,7 +2559,7 @@
       const row = document.getElementById(rowId);
       if (!row || !currentComp) return;
       const code = row.querySelector(".in-row-item").value;
-      const item = loadCompStore(currentComp.id).items.find(i => i.code === code);
+      const item = loadCompStore(currentComp.id).items.find(i => normId(i.code) === normId(code));
       if (item) {
         row.querySelector(".in-row-supp").value = item.supplier;
         row.querySelector(".in-row-rate").value = item.price;
@@ -2545,7 +2570,7 @@
       e.preventDefault();
       const store = loadCompStore(currentComp.id);
       const dtISO = document.getElementById("inBatchDate").value || todayISO();
-      const grnNo = document.getElementById("inBatchGrn").value.trim().toUpperCase();
+      const grnNo = normId(document.getElementById("inBatchGrn").value);
       if (!grnNo) return;
 
       const rows = Array.from(document.querySelectorAll("#inwardLinesContainer .inward-line-row"));
@@ -2554,10 +2579,10 @@
 
       for (const r of rows) {
         const code = r.querySelector(".in-row-item").value;
-        const lotNo = r.querySelector(".in-row-lot").value.trim().toUpperCase();
+        const lotNo = normId(r.querySelector(".in-row-lot").value);
         const rate = parseFloat(r.querySelector(".in-row-rate").value);
         const qty = parseFloat(r.querySelector(".in-row-qty").value);
-        const item = store.items.find(i => i.code === code);
+        const item = store.items.find(i => normId(i.code) === normId(code));
 
         if (!item || !lotNo || isNaN(rate) || isNaN(qty) || qty <= 0) {
           alert("Please fill valid Item, Lot Number, Rate, and Qty in all rows.");
@@ -2571,14 +2596,14 @@
         batchSeenLot.add(lotNo);
 
         const alreadyPosted = store.lots.some(
-          l => l.grn.trim().toUpperCase() === grnNo && l.lot.trim().toUpperCase() === lotNo
+          l => normId(l.grn) === grnNo && normId(l.lot) === lotNo
         );
         if (alreadyPosted) {
           alert(`GRN "${grnNo}" with Lot "${lotNo}" has already been posted. Same GRN and Lot number is not allowed again.`);
           return;
         }
 
-        parsedLines.push({ item, code, lotNo, rate, qty });
+        parsedLines.push({ item, code: item.code, lotNo, rate, qty });
       }
 
       const createdEntries = [];
@@ -2643,7 +2668,7 @@
       if (entry.lotId) {
         store.lots = store.lots.filter(l => l.lotId !== entry.lotId);
       } else {
-        const lIdx = store.lots.findIndex(l => l.code === entry.code && l.grn === entry.grn && l.lot === entry.lot);
+        const lIdx = store.lots.findIndex(l => normId(l.code) === normId(entry.code) && normId(l.grn) === normId(entry.grn) && normId(l.lot) === normId(entry.lot));
         if (lIdx !== -1) store.lots.splice(lIdx, 1);
       }
 
@@ -2654,7 +2679,7 @@
 
     function showFifoNext() {
       const code = document.getElementById("outSelItem").value;
-      const lots = loadCompStore(currentComp.id).lots.filter(l => l.code === code && l.qty > 0).sort((a, b) => a.ts - b.ts);
+      const lots = loadCompStore(currentComp.id).lots.filter(l => normId(l.code) === normId(code) && l.qty > 0).sort((a, b) => a.ts - b.ts);
       document.getElementById("outFifoInfo").value = lots.length
         ? `Lot: ${lots[0].lot} | GRN: ${lots[0].grn} | Qty: ${lots[0].qty}`
         : "No stock available";
@@ -2664,12 +2689,12 @@
       e.preventDefault();
       const store = loadCompStore(currentComp.id);
       const code = document.getElementById("outSelItem").value;
-      const item = store.items.find(i => i.code === code);
+      const item = store.items.find(i => normId(i.code) === normId(code));
       const dtISO = document.getElementById("outSelDate").value || todayISO();
-      const ref = document.getElementById("outSlipRef").value.trim().toUpperCase();
+      const ref = normId(document.getElementById("outSlipRef").value);
       let need = parseFloat(document.getElementById("outIssueQty").value) || 0;
 
-      const lots = store.lots.filter(l => l.code === code && l.qty > 0).sort((a, b) => a.ts - b.ts);
+      const lots = store.lots.filter(l => normId(l.code) === normId(code) && l.qty > 0).sort((a, b) => a.ts - b.ts);
       const avail = lots.reduce((s, l) => s + l.qty, 0);
       if (need <= 0 || need > avail) {
         alert(`Available FIFO stock is ${avail}.`);
@@ -2690,7 +2715,7 @@
           type: "OUTWARD",
           ref,
           category: item.category,
-          code,
+          code: item.code,
           name: item.name,
           grn: l.grn,
           lot: l.lot,
@@ -2718,7 +2743,7 @@
 
       let targetLot = entry.lotId ? store.lots.find(l => l.lotId === entry.lotId) : null;
       if (!targetLot) {
-        targetLot = store.lots.find(l => l.code === entry.code && l.grn === entry.grn && l.lot === entry.lot);
+        targetLot = store.lots.find(l => normId(l.code) === normId(entry.code) && normId(l.grn) === normId(entry.grn) && normId(l.lot) === normId(entry.lot));
       }
       if (targetLot) {
         targetLot.qty += restoreQty;
@@ -2742,7 +2767,7 @@
 
     function fetchLastOutward() {
       const code = document.getElementById("retSelItem").value;
-      const last = loadCompStore(currentComp.id).ledger.find(x => x.code === code && x.type === "OUTWARD");
+      const last = loadCompStore(currentComp.id).ledger.find(x => normId(x.code) === normId(code) && x.type === "OUTWARD");
       if (last) {
         document.getElementById("retAutoLot").value = last.lot;
         document.getElementById("retAutoGrn").value = last.grn;
@@ -2759,7 +2784,7 @@
       e.preventDefault();
       const store = loadCompStore(currentComp.id);
       const code = document.getElementById("retSelItem").value;
-      const item = store.items.find(i => i.code === code);
+      const item = store.items.find(i => normId(i.code) === normId(code));
       const dtISO = document.getElementById("retSelDate").value || todayISO();
       const lot = document.getElementById("retAutoLot").value;
       const grn = document.getElementById("retAutoGrn").value;
@@ -2769,13 +2794,13 @@
       if (!lot || !grn || qty <= 0) return;
 
       let lotRefId = "";
-      const existing = store.lots.find(l => l.code === code && l.lot === lot && l.grn === grn);
+      const existing = store.lots.find(l => normId(l.code) === normId(code) && normId(l.lot) === normId(lot) && normId(l.grn) === normId(grn));
       if (existing) {
         existing.qty += qty;
         lotRefId = existing.lotId || "";
       } else {
         lotRefId = "LOT-" + Date.now();
-        store.lots.push({ lotId: lotRefId, code, grn, lot, price: rate, qty, ts: Date.now(), dateISO: dtISO });
+        store.lots.push({ lotId: lotRefId, code: item.code, grn, lot, price: rate, qty, ts: Date.now(), dateISO: dtISO });
       }
 
       store.ledger.unshift({
@@ -2785,7 +2810,7 @@
         type: "PROD-RETURN",
         ref: grn,
         category: item.category,
-        code,
+        code: item.code,
         name: item.name,
         grn,
         lot,
@@ -2810,7 +2835,7 @@
 
       let targetLot = entry.lotId ? store.lots.find(l => l.lotId === entry.lotId) : null;
       if (!targetLot) {
-        targetLot = store.lots.find(l => l.code === entry.code && l.grn === entry.grn && l.lot === entry.lot);
+        targetLot = store.lots.find(l => normId(l.code) === normId(entry.code) && normId(l.grn) === normId(entry.grn) && normId(l.lot) === normId(entry.lot));
       }
       if (targetLot) {
         targetLot.qty = Math.max(0, targetLot.qty - retQty);
@@ -2823,13 +2848,13 @@
 
     function createSubCompany(e) {
       e.preventDefault();
-      const scId = document.getElementById("subCompCode").value.trim().toUpperCase();
+      const scId = normId(document.getElementById("subCompCode").value);
       const scName = document.getElementById("subCompTitle").value.trim();
       const scUser = document.getElementById("subCompLoginUser").value.trim();
       const scPass = document.getElementById("subCompLoginPass").value;
 
       const store = loadCompStore(currentComp.id);
-      if ((store.subCompanies || []).some(x => x.id === scId)) {
+      if ((store.subCompanies || []).some(x => normId(x.id) === scId)) {
         alert("Sub-Company ID already exists in this company.");
         return;
       }
@@ -2844,7 +2869,7 @@
     function deleteSubCompany(scId) {
       if (!confirm(`Remove Sub-Company "${scId}"?`)) return;
       const store = loadCompStore(currentComp.id);
-      store.subCompanies = (store.subCompanies || []).filter(x => x.id !== scId);
+      store.subCompanies = (store.subCompanies || []).filter(x => normId(x.id) !== normId(scId));
       saveCompStore(currentComp.id, store);
       renderSubCompaniesTable(store);
     }
@@ -2873,12 +2898,12 @@
       const uname = document.getElementById("subUsrName").value.trim();
       const upass = document.getElementById("subUsrPass").value;
       const urole = document.getElementById("subUsrRole").value;
-      if (uname === currentComp.username) {
+      if (normUser(uname) === normUser(currentComp.username)) {
         alert("Cannot duplicate main admin username.");
         return;
       }
       const store = loadCompStore(currentComp.id);
-      if (store.subUsers.some(u => u.username === uname)) {
+      if (store.subUsers.some(u => normUser(u.username) === normUser(uname))) {
         alert("Username already exists in this company.");
         return;
       }
@@ -2890,7 +2915,7 @@
 
     function deleteSubUser(uname) {
       const store = loadCompStore(currentComp.id);
-      store.subUsers = store.subUsers.filter(u => u.username !== uname);
+      store.subUsers = store.subUsers.filter(u => normUser(u.username) !== normUser(uname));
       saveCompStore(currentComp.id, store);
       renderSubUsersTable(store);
     }
@@ -2919,7 +2944,7 @@
       const reader = new FileReader();
       reader.onload = ev => {
         currentComp.logo = ev.target.result;
-        const reg = loadRegistry().map(c => c.id === currentComp.id ? { ...c, logo: ev.target.result } : c);
+        const reg = loadRegistry().map(c => normId(c.id) === normId(currentComp.id) ? { ...c, logo: ev.target.result } : c);
         saveRegistry(reg);
         applyCompanyHeader();
         alert("Company logo updated.");
@@ -3016,7 +3041,7 @@
         let outward = 0;
 
         store.ledger.forEach(entry => {
-          if (entry.code !== item.code) return;
+          if (normId(entry.code) !== normId(item.code)) return;
           const entryDate = (entry.dt || "").slice(0, 10);
           if (entryDate && entryDate > targetDateISO) return;
           if (entry.type === "INWARD") inward += parseFloat(entry.qty) || 0;
@@ -3298,153 +3323,4 @@
             ${bodyHtml || `<tr><td colspan="14" style="text-align:center;padding:12px;border:1px solid #cbd5e1;">No stock records found for ${dateVal}.</td></tr>`}
           </tbody>
         </table>
-        <p style="margin-top:12px;font-weight:800;font-size:13px;">Total Closing Stock Valuation As On ${dateVal}: ₹${grandVal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-        <p style="margin-top:16px;font-size:11px;color:#64748b;">${COPYRIGHT_TEXT}</p>
-      `;
-      window.print();
-    }
-
-    function downloadDateWiseInwardOutwardPDF() {
-      const fromD = document.getElementById("ioFromDate").value || "0000-00-00";
-      const toD = document.getElementById("ioToDate").value || "9999-12-31";
-      const store = loadCompStore(currentComp.id);
-
-      const ioEntries = store.ledger.filter(l => {
-        if (l.type !== "INWARD" && l.type !== "OUTWARD") return false;
-        const d = (l.dt || "").slice(0, 10);
-        return d >= fromD && d <= toD;
-      });
-
-      const bodyHtml = ioEntries.map(l => `
-        <tr>
-          <td>${l.dt}</td>
-          <td><strong>${l.type}</strong></td>
-          <td>${l.ref || l.grn}</td>
-          <td>${l.category || "-"}</td>
-          <td>${l.code} — ${l.name}</td>
-          <td>GRN: ${l.grn} / Lot: ${l.lot}</td>
-          <td><strong>${Math.abs(parseFloat(l.qty) || 0)}</strong></td>
-          <td>₹${Number(l.rate).toFixed(2)}</td>
-          <td>₹${Number(l.amt).toFixed(2)}</td>
-        </tr>
-      `).join("");
-
-      const sheet = document.getElementById("pdfPrintSheet");
-      sheet.innerHTML = `
-        <h2 style="margin-bottom:4px;">${currentComp.activeDisplayName || currentComp.name} (${currentComp.activeDisplayCode || currentComp.id}) — Date Wise Inward &amp; Outward Report</h2>
-        <p style="font-size:12px;color:#475569;margin-bottom:14px;">Period: <strong>${fromD}</strong> to <strong>${toD}</strong></p>
-        <table style="width:100%;border-collapse:collapse;font-size:11px;">
-          <thead>
-            <tr>
-              <th style="border:1px solid #cbd5e1;padding:6px;">Date</th>
-              <th style="border:1px solid #cbd5e1;padding:6px;">Movement</th>
-              <th style="border:1px solid #cbd5e1;padding:6px;">Ref / Slip</th>
-              <th style="border:1px solid #cbd5e1;padding:6px;">Category</th>
-              <th style="border:1px solid #cbd5e1;padding:6px;">Item</th>
-              <th style="border:1px solid #cbd5e1;padding:6px;">GRN &amp; Lot</th>
-              <th style="border:1px solid #cbd5e1;padding:6px;">Qty</th>
-              <th style="border:1px solid #cbd5e1;padding:6px;">Rate</th>
-              <th style="border:1px solid #cbd5e1;padding:6px;">Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${bodyHtml || `<tr><td colspan="9" style="text-align:center;padding:12px;border:1px solid #cbd5e1;">No Inward or Outward entries between ${fromD} and ${toD}.</td></tr>`}
-          </tbody>
-        </table>
-        <p style="margin-top:16px;font-size:11px;color:#64748b;">${COPYRIGHT_TEXT}</p>
-      `;
-      window.print();
-    }
-
-    function openStatusItemsModal(statusFilter) {
-      const box = document.getElementById("statusModalBox");
-      const title = document.getElementById("statusModalTitle");
-      const desc = document.getElementById("statusModalDesc");
-      const list = computedStockRows.filter(r => r.status === statusFilter);
-
-      if (statusFilter === "CRITICAL") {
-        box.style.borderTopColor = "#dc2626";
-        title.style.color = "#b91c1c";
-        title.textContent = "Critical / Out of Stock Items (Red)";
-        desc.textContent = "Items at or below Minimum level:";
-      } else if (statusFilter === "LOW") {
-        box.style.borderTopColor = "#d97706";
-        title.style.color = "#b45309";
-        title.textContent = "Low / Reorder Stock Items (Yellow)";
-        desc.textContent = "Items at or below Reorder level:";
-      } else {
-        box.style.borderTopColor = "#16a34a";
-        title.style.color = "#15803d";
-        title.textContent = "Healthy Stock Items (Green)";
-        desc.textContent = "Items above Reorder level:";
-      }
-
-      document.getElementById("lowStockPopupRows").innerHTML = list.length
-        ? list.map(x => `
-            <tr>
-              <td>${getStatusBadgeHTML(x.status)}</td>
-              <td>${x.category}</td>
-              <td>${x.name} (${x.code})</td>
-              <td><strong>${x.closingQty}</strong></td>
-              <td>${x.minLevel}</td>
-            </tr>
-          `).join("")
-        : `<tr><td colspan="5" style="text-align:center;color:#64748b;">No items in this status category.</td></tr>`;
-
-      document.getElementById("lowStockModal").style.display = "flex";
-    }
-
-    function openLowStockModal() {
-      const box = document.getElementById("statusModalBox");
-      const title = document.getElementById("statusModalTitle");
-      const desc = document.getElementById("statusModalDesc");
-      box.style.borderTopColor = "#dc2626";
-      title.style.color = "#b91c1c";
-      title.textContent = "Low & Critical Stock Alert";
-      desc.textContent = "Items at or below Minimum / Reorder level in this company:";
-
-      document.getElementById("lowStockPopupRows").innerHTML = cachedLowList.length
-        ? cachedLowList.map(x => `
-            <tr>
-              <td>${getStatusBadgeHTML(x.status)}</td>
-              <td>${x.category}</td>
-              <td>${x.name} (${x.code})</td>
-              <td><strong>${x.closingQty}</strong></td>
-              <td>${x.minLevel}</td>
-            </tr>
-          `).join("")
-        : `<tr><td colspan="5" style="text-align:center;color:#64748b;">No low-stock alerts right now.</td></tr>`;
-      document.getElementById("lowStockModal").style.display = "flex";
-    }
-
-    function downloadStockCSV() {
-      let csv = "Status,Category,Code,Name,Grade,Supplier,Price,Opening,Inward,ProdReturn,Outward,Closing,StockStatus,Value\n";
-      computedStockRows.forEach(r => {
-        const stLabel = r.status === "CRITICAL" ? "RED" : (r.status === "LOW" ? "YELLOW" : "GREEN");
-        csv += `"${r.status}","${r.category}","${r.code}","${r.name}","${r.grade}","${r.supplier}",${r.price},${r.opening},${r.inward},${r.prodRet},${r.outward},${r.closingQty},"${stLabel}",${r.stockValue}\n`;
-      });
-      triggerDownload(csv, `${currentComp.id}_Closing_Stock.csv`);
-    }
-
-    function downloadLedgerCSV() {
-      const store = loadCompStore(currentComp.id);
-      let csv = "Date,Type,Ref,Category,Code,Name,GRN,Lot,Qty,Rate,Amount\n";
-      store.ledger.forEach(l => {
-        csv += `"${l.dt}","${l.type}","${l.ref || l.grn}","${l.category || ""}","${l.code}","${l.name}","${l.grn}","${l.lot}",${l.qty},${l.rate},${l.amt}\n`;
-      });
-      triggerDownload(csv, `${currentComp.id}_Audit_Ledger.csv`);
-    }
-
-    function triggerDownload(csvText, fileName) {
-      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = fileName;
-      a.click();
-    }
-
-    resetInwardLines();
-    syncRegistryFromCloud().catch(() => {});
-  </script>
-</body>
-</html>
+        <p style="margin-top:12px;font-weight:800;font-size:13px;">Total Closing Stock Valuation As On ${dateVal}: ₹${grandVal.toLocaleString("en-IN",
