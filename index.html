@@ -476,6 +476,21 @@
     }
     .req-line-row .field { margin-bottom: 0; }
 
+    .day-summary-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .day-summary-tile {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .day-summary-tile strong { font-size: 13px; color: #0f172a; display: block; }
+    .day-summary-tile span { font-size: 11px; color: #475569; font-weight: 700; }
+
     .lvl-input {
       width: 110px;
       padding: 7px 10px;
@@ -1239,12 +1254,20 @@
                 <input type="date" id="reqDate" required />
               </div>
               <div class="field">
+                <label>Shift *</label>
+                <select id="reqShift" required>
+                  <option value="Shift A (Day)">Shift A (Day)</option>
+                  <option value="Shift B (Evening)">Shift B (Evening)</option>
+                  <option value="Shift C (Night)">Shift C (Night)</option>
+                </select>
+              </div>
+              <div class="field">
                 <label>Requisition Slip No (Auto-Generated) *</label>
                 <input type="text" id="reqSlipNo" readonly required />
               </div>
               <div class="field">
-                <label>Shift / Operator Name *</label>
-                <input type="text" id="reqBy" placeholder="Enter Shift / Operator Name" required />
+                <label>Operator / Supervisor Name *</label>
+                <input type="text" id="reqBy" placeholder="Enter Operator / Supervisor Name" required />
               </div>
             </div>
 
@@ -1259,15 +1282,21 @@
 
         <div class="surface-card">
           <div class="surface-head">
-            <h3>Generated Material Requisitions &amp; Issue Status</h3>
-            <span>Requisition PDF download karein ya Store/Admin ID se ek click mein Single Issue Slip generate karein</span>
+            <div>
+              <h3>Auto Requisition History Report (Day-Wise Count, Date, Time &amp; Shift)</h3>
+              <span>Kis din kitni requisitions aayi hain, kis time aur kis shift mein — auto tracked</span>
+            </div>
+            <button type="button" class="btn btn-violet btn-sm" onclick="downloadRequisitionHistoryPDF()">Download Requisition History PDF</button>
           </div>
+          <div id="reqDaySummaryStrip" class="day-summary-strip"></div>
           <div style="overflow-x:auto;">
             <table>
               <thead>
                 <tr>
                   <th>Req No</th>
                   <th>Date</th>
+                  <th>Time</th>
+                  <th>Shift</th>
                   <th>Requested By</th>
                   <th>Machine &amp; RM Details</th>
                   <th>Status</th>
@@ -1377,8 +1406,8 @@
 
         <div class="surface-card">
           <div class="surface-head">
-            <h3>Posted Return from Production Entries (Delete Wrong Entry)</h3>
-            <span>Deleting deducts returned quantity from stock</span>
+            <h3>Posted Return from Production Entries</h3>
+            <span>Store/Other IDs can Cancel/Reject or Delete entries; Production ID cannot Cancel/Reject</span>
           </div>
           <div style="overflow-x:auto;">
             <table>
@@ -1389,6 +1418,7 @@
                   <th>GRN No</th>
                   <th>Lot No</th>
                   <th>Return Qty</th>
+                  <th>Status</th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -1601,7 +1631,7 @@
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
         <div>
           <h3 style="color:#b45309;font-size:17px;">New Production Material Requisition Alert</h3>
-          <p style="font-size:12px;color:#475569;">Production se pending material requisitions aayi hain. PDF nikalein ya ek click mein Single Issue Slip generate karein.</p>
+          <p style="font-size:12px;color:#475569;">Production se pending material requisitions aayi hain. PDF nikalein, Issue karein, ya Cancel/Reject karein.</p>
         </div>
         <button type="button" class="btn btn-dark btn-sm" onclick="document.getElementById('requisitionAlertModal').style.display='none'">Close</button>
       </div>
@@ -1694,6 +1724,10 @@
 
     function isProductionRole(roleStr) {
       return normUser(roleStr) === "production";
+    }
+
+    function nowTimeStr() {
+      return new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
     }
 
     async function fbGet(path) {
@@ -2663,6 +2697,7 @@
       if (!currentComp) return;
       const store = loadCompStore(currentComp.id);
       const reqDate = document.getElementById("reqDate").value || todayISO();
+      const reqShift = document.getElementById("reqShift") ? document.getElementById("reqShift").value : "Shift A (Day)";
       const reqNo = normId(document.getElementById("reqSlipNo").value) || generateNextReqNumber(store);
       const reqBy = document.getElementById("reqBy").value.trim() || currentSessionUser.username;
 
@@ -2694,10 +2729,13 @@
         reqId: "REQID-" + Date.now(),
         reqNo,
         dt: reqDate,
+        reqTime: nowTimeStr(),
+        shift: reqShift,
         requestedBy: reqBy,
         createdByUser: currentSessionUser.username,
         status: "PENDING",
         issueSlipNo: "-",
+        cancelReason: "",
         lines,
         ts: Date.now()
       };
@@ -2712,40 +2750,95 @@
       downloadMaterialRequisitionPDF(reqNo);
     }
 
+    function renderRequisitionDaySummary(list) {
+      const strip = document.getElementById("reqDaySummaryStrip");
+      if (!strip) return;
+      if (!list.length) {
+        strip.innerHTML = "";
+        return;
+      }
+
+      const byDate = {};
+      list.forEach(r => {
+        const d = r.dt || todayISO();
+        if (!byDate[d]) byDate[d] = { total: 0, pending: 0, issued: 0, cancelled: 0 };
+        byDate[d].total += 1;
+        if (r.status === "PENDING") byDate[d].pending += 1;
+        else if (r.status === "ISSUED") byDate[d].issued += 1;
+        else if (r.status === "CANCELLED") byDate[d].cancelled += 1;
+      });
+
+      const dates = Object.keys(byDate).sort().reverse();
+      strip.innerHTML = dates.map(d => {
+        const info = byDate[d];
+        return `
+          <div class="day-summary-tile">
+            <strong>${d} • ${info.total} Req</strong>
+            <span>Issued: ${info.issued} | Pending: ${info.pending} | Cancelled: ${info.cancelled}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
     function renderRequisitionsTable(store) {
       const tbody = document.getElementById("requisitionManageRows");
       if (!tbody) return;
       const list = store.requisitions || [];
       const prodOnly = currentSessionUser && isProductionRole(currentSessionUser.role);
 
+      renderRequisitionDaySummary(list);
+
       if (!list.length) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:14px;">No material requisitions created yet.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#64748b;padding:14px;">No material requisitions created yet.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = list.map(req => {
         const summary = (req.lines || []).map(l => `<strong>${l.machine}</strong>: ${l.code} - ${l.name} (${l.grade}) × <strong>${l.qty}</strong>`).join("<br>");
         const isPending = req.status === "PENDING";
+        const isCancelled = req.status === "CANCELLED";
         const statusBadge = isPending
           ? `<span class="st-badge st-yellow">PENDING</span>`
-          : `<span class="st-badge st-green">ISSUED</span>`;
+          : (isCancelled
+              ? `<span class="st-badge st-red">CANCELLED</span>`
+              : `<span class="st-badge st-green">ISSUED</span>`);
 
         return `
           <tr>
             <td><strong>${req.reqNo}</strong></td>
             <td>${req.dt}</td>
+            <td>${req.reqTime || "-"}</td>
+            <td><strong>${req.shift || "Shift A (Day)"}</strong></td>
             <td>${req.requestedBy}</td>
             <td>${summary}</td>
             <td>${statusBadge}</td>
             <td><strong>${req.issueSlipNo || "-"}</strong></td>
             <td style="display:flex;gap:6px;flex-wrap:wrap;">
               <button type="button" class="btn btn-blue btn-sm" onclick="downloadMaterialRequisitionPDF('${req.reqNo}')">Req PDF</button>
-              ${isPending && !prodOnly ? `<button type="button" class="btn btn-emerald btn-sm" onclick="issueMaterialFromRequisition('${req.reqNo}')">Issue Material (1 Slip)</button>` : ""}
-              ${!isPending && req.issueSlipNo && req.issueSlipNo !== "-" ? `<button type="button" class="btn btn-amber btn-sm" onclick="downloadSingleIssueSlipPDF('${req.issueSlipNo}')">Issue Slip PDF</button>` : ""}
+              ${isPending && !prodOnly ? `<button type="button" class="btn btn-emerald btn-sm" onclick="issueMaterialFromRequisition('${req.reqNo}')">Issue (1 Slip)</button>` : ""}
+              ${isPending && !prodOnly ? `<button type="button" class="btn btn-rose btn-sm" onclick="cancelRequisitionById('${req.reqNo}')">Cancel / Reject</button>` : ""}
+              ${req.status === "ISSUED" && req.issueSlipNo && req.issueSlipNo !== "-" ? `<button type="button" class="btn btn-amber btn-sm" onclick="downloadSingleIssueSlipPDF('${req.issueSlipNo}')">Issue Slip PDF</button>` : ""}
             </td>
           </tr>
         `;
       }).join("");
+    }
+
+    function cancelRequisitionById(reqNo) {
+      if (!currentComp || (currentSessionUser && isProductionRole(currentSessionUser.role))) return;
+      const reason = prompt(`Requisition ${reqNo} cancel/reject karne ka reason likhein (optional):`) || "Rejected by Store";
+      const store = loadCompStore(currentComp.id);
+      const req = (store.requisitions || []).find(r => normId(r.reqNo) === normId(reqNo));
+      if (!req || req.status !== "PENDING") return;
+
+      req.status = "CANCELLED";
+      req.cancelReason = reason.trim();
+      req.cancelledBy = currentSessionUser.username;
+      req.cancelledAt = `${todayISO()} ${nowTimeStr()}`;
+
+      saveCompStore(currentComp.id, store);
+      refreshWorkspace(false);
+      openRequisitionAlertModal();
     }
 
     function checkAndPopupPendingRequisitions(store, forceOpen) {
@@ -2782,11 +2875,12 @@
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
               <div>
                 <strong style="font-size:14px;color:#0f172a;">${req.reqNo}</strong>
-                <span style="font-size:11.5px;color:#475569;"> • Date: ${req.dt} • By: ${req.requestedBy}</span>
+                <span style="font-size:11.5px;color:#475569;"> • ${req.dt} (${req.reqTime || ""}) • ${req.shift || ""} • By: ${req.requestedBy}</span>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-blue btn-sm" onclick="downloadMaterialRequisitionPDF('${req.reqNo}')">Download Requisition PDF</button>
-                <button type="button" class="btn btn-emerald btn-sm" onclick="issueMaterialFromRequisition('${req.reqNo}')">Issue All &amp; Generate Single Issue Slip</button>
+                <button type="button" class="btn btn-blue btn-sm" onclick="downloadMaterialRequisitionPDF('${req.reqNo}')">Req PDF</button>
+                <button type="button" class="btn btn-emerald btn-sm" onclick="issueMaterialFromRequisition('${req.reqNo}')">Issue All (1 Slip)</button>
+                <button type="button" class="btn btn-rose btn-sm" onclick="cancelRequisitionById('${req.reqNo}')">Cancel / Reject</button>
               </div>
             </div>
             <table>
@@ -2914,7 +3008,8 @@
             </div>
             <div style="text-align:right;font-size:12px;">
               <div><strong>Requisition No:</strong> ${req.reqNo}</div>
-              <div><strong>Date:</strong> ${req.dt}</div>
+              <div><strong>Date &amp; Time:</strong> ${req.dt} (${req.reqTime || "-"})</div>
+              <div><strong>Shift:</strong> ${req.shift || "Shift A (Day)"}</div>
             </div>
           </div>
           <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:12px;">
@@ -2940,6 +3035,84 @@
           </div>
           <p style="margin-top:18px;font-size:10.5px;color:#64748b;">${COPYRIGHT_TEXT}</p>
         </div>
+      `;
+      window.print();
+    }
+
+    function downloadRequisitionHistoryPDF() {
+      if (!currentComp) return;
+      const store = loadCompStore(currentComp.id);
+      const list = store.requisitions || [];
+
+      const byDate = {};
+      list.forEach(r => {
+        const d = r.dt || todayISO();
+        if (!byDate[d]) byDate[d] = { total: 0, issued: 0, pending: 0, cancelled: 0 };
+        byDate[d].total += 1;
+        if (r.status === "ISSUED") byDate[d].issued += 1;
+        else if (r.status === "PENDING") byDate[d].pending += 1;
+        else if (r.status === "CANCELLED") byDate[d].cancelled += 1;
+      });
+
+      const dayRowsHtml = Object.keys(byDate).sort().reverse().map(d => {
+        const s = byDate[d];
+        return `
+          <tr>
+            <td style="border:1px solid #cbd5e1;padding:6px;"><strong>${d}</strong></td>
+            <td style="border:1px solid #cbd5e1;padding:6px;"><strong>${s.total}</strong></td>
+            <td style="border:1px solid #cbd5e1;padding:6px;">${s.issued}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;">${s.pending}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;">${s.cancelled}</td>
+          </tr>
+        `;
+      }).join("");
+
+      const detailRowsHtml = list.map(r => {
+        const itemsTxt = (r.lines || []).map(l => `${l.machine}: ${l.code}-${l.name} (${l.qty})`).join("; ");
+        return `
+          <tr>
+            <td style="border:1px solid #cbd5e1;padding:6px;"><strong>${r.reqNo}</strong></td>
+            <td style="border:1px solid #cbd5e1;padding:6px;">${r.dt}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;">${r.reqTime || "-"}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;">${r.shift || "-"}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;">${r.requestedBy}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;">${itemsTxt}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;"><strong>${r.status}</strong></td>
+          </tr>
+        `;
+      }).join("");
+
+      const sheet = document.getElementById("pdfPrintSheet");
+      sheet.innerHTML = `
+        <h2 style="margin-bottom:4px;">${currentComp.activeDisplayName || currentComp.name} (${currentComp.activeDisplayCode || currentComp.id}) — Material Requisition History Report</h2>
+        <p style="font-size:12px;color:#475569;margin-bottom:12px;">Day-Wise Requisition Count, Date, Time &amp; Shift Summary</p>
+        <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:16px;">
+          <thead>
+            <tr>
+              <th style="border:1px solid #cbd5e1;padding:6px;">Date</th>
+              <th style="border:1px solid #cbd5e1;padding:6px;">Total Requisitions</th>
+              <th style="border:1px solid #cbd5e1;padding:6px;">Issued</th>
+              <th style="border:1px solid #cbd5e1;padding:6px;">Pending</th>
+              <th style="border:1px solid #cbd5e1;padding:6px;">Cancelled</th>
+            </tr>
+          </thead>
+          <tbody>${dayRowsHtml || `<tr><td colspan="5" style="text-align:center;padding:10px;border:1px solid #cbd5e1;">No requisitions yet.</td></tr>`}</tbody>
+        </table>
+        <table style="width:100%;border-collapse:collapse;font-size:11px;">
+          <thead>
+            <tr>
+              <th style="border:1px solid #cbd5e1;padding:6px;">Req No</th>
+              <th style="border:1px solid #cbd5e1;padding:6px;">Date</th>
+              <th style="border:1px solid #cbd5e1;padding:6px;">Time</th>
+              <th style="border:1px solid #cbd5e1;padding:6px;">Shift</th>
+              <th style="border:1px solid #cbd5e1;padding:6px;">Requested By</th>
+              <th style="border:1px solid #cbd5e1;padding:6px;">Machine &amp; RM</th>
+              <th style="border:1px solid #cbd5e1;padding:6px;">Status</th>
+            </tr>
+          </thead>
+          <tbody>${detailRowsHtml || `<tr><td colspan="7" style="text-align:center;padding:10px;border:1px solid #cbd5e1;">No requisitions yet.</td></tr>`}</tbody>
+        </table>
+        <p style="margin-top:16px;font-size:11px;color:#64748b;">${COPYRIGHT_TEXT}</p>
       `;
       window.print();
     }
@@ -3492,13 +3665,36 @@
         lot,
         qty,
         rate,
-        amt: qty * rate
+        amt: qty * rate,
+        status: "POSTED"
       });
       saveCompStore(currentComp.id, store);
       e.target.reset();
       initDefaultDates();
       refreshWorkspace(false);
       alert("Return posted to stock.");
+    }
+
+    function cancelReturnEntry(entryId) {
+      if (!currentComp || (currentSessionUser && isProductionRole(currentSessionUser.role))) return;
+      if (!confirm("Cancel/Reject this Return from Production entry? Returned quantity will be reversed from stock.")) return;
+      const store = loadCompStore(currentComp.id);
+      const idx = store.ledger.findIndex(x => x.entryId === entryId && x.type === "PROD-RETURN");
+      if (idx === -1) return;
+      const entry = store.ledger[idx];
+      const retQty = parseFloat(entry.qty) || 0;
+
+      let targetLot = entry.lotId ? store.lots.find(l => l.lotId === entry.lotId) : null;
+      if (!targetLot) {
+        targetLot = store.lots.find(l => normId(l.code) === normId(entry.code) && normId(l.grn) === normId(entry.grn) && normId(l.lot) === normId(entry.lot));
+      }
+      if (targetLot) {
+        targetLot.qty = Math.max(0, targetLot.qty - retQty);
+      }
+
+      store.ledger.splice(idx, 1);
+      saveCompStore(currentComp.id, store);
+      refreshWorkspace(false);
     }
 
     function deleteReturnEntry(entryId) {
@@ -3706,9 +3902,6 @@
       renderDashboardTable();
     }
 
-    // Month-wise computation:
-    // Previous months' net movement (< targetYM) rolls over into current month's OPENING.
-    // Current month (=== targetYM) shows fresh INWARD, PROD-RETURN, and OUTWARD for that month only.
     function computeStockForMonth(store, targetYM) {
       const ym = targetYM || currentMonthYM();
 
@@ -3944,6 +4137,8 @@
     }
 
     function renderWorkflowDeleteTables(store) {
+      const prodOnly = currentSessionUser && isProductionRole(currentSessionUser.role);
+
       const inwardList = store.ledger.filter(x => x.type === "INWARD");
       document.getElementById("inwardManageRows").innerHTML = inwardList.length
         ? inwardList.map(x => `
@@ -3986,10 +4181,14 @@
               <td>${x.grn}</td>
               <td><strong>${x.lot}</strong></td>
               <td><strong>${x.qty}</strong></td>
-              <td><button type="button" class="btn btn-rose btn-sm" onclick="deleteReturnEntry('${x.entryId}')">Delete</button></td>
+              <td><span class="st-badge st-green">POSTED</span></td>
+              <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${!prodOnly ? `<button type="button" class="btn btn-amber btn-sm" onclick="cancelReturnEntry('${x.entryId}')">Cancel / Reject</button>` : `<span style="color:#64748b;font-size:11px;">Locked</span>`}
+                ${!prodOnly ? `<button type="button" class="btn btn-rose btn-sm" onclick="deleteReturnEntry('${x.entryId}')">Delete</button>` : ""}
+              </td>
             </tr>
           `).join("")
-        : `<tr><td colspan="6" style="text-align:center;color:#64748b;">No return entries posted yet.</td></tr>`;
+        : `<tr><td colspan="7" style="text-align:center;color:#64748b;">No return entries posted yet.</td></tr>`;
     }
 
     function renderDashboardTable() {
