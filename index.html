@@ -427,6 +427,7 @@
       border: 1px solid #cbd5e1;
       border-radius: 8px;
       font-size: 12px;
+      font-weight: 700;
       background: #ffffff;
       color: var(--text-dark);
     }
@@ -988,10 +989,11 @@
         <div class="surface-card">
           <div class="surface-head">
             <div>
-              <h3>Live Closing Stock Summary</h3>
-              <span>Formula: Opening + Inward + Return from Prod - Outward</span>
+              <h3 id="dashStockTitle">Live Closing Stock Summary</h3>
+              <span id="dashStockSubtitle">Prev Month Closing auto becomes New Month Opening; Inward/Outward start fresh each month</span>
             </div>
             <div class="filter-toolbar">
+              <input type="month" id="dashMonthSelector" onchange="onDashMonthChange()" title="Select Month" />
               <select id="fltCategory" onchange="renderDashboardTable()">
                 <option value="ALL">All Categories</option>
                 <option value="RM">RM</option>
@@ -1797,6 +1799,9 @@
     function initDefaultDates() {
       const t = todayISO();
       const ym = currentMonthYM();
+      if (document.getElementById("dashMonthSelector") && !document.getElementById("dashMonthSelector").value) {
+        document.getElementById("dashMonthSelector").value = ym;
+      }
       if (document.getElementById("closingStockDate") && !document.getElementById("closingStockDate").value) {
         document.getElementById("closingStockDate").value = t;
       }
@@ -1813,6 +1818,33 @@
         const el = document.getElementById(id);
         if (el && !el.value) el.value = t;
       });
+    }
+
+    function getSelectedMonthYM() {
+      const el = document.getElementById("dashMonthSelector");
+      return (el && el.value) ? el.value : currentMonthYM();
+    }
+
+    function onDashMonthChange() {
+      const ym = getSelectedMonthYM();
+      if (ym) {
+        const [y, m] = ym.split("-");
+        const lastDay = new Date(parseInt(y, 10), parseInt(m, 10), 0).getDate();
+        const padDay = String(lastDay).padStart(2, "0");
+        if (document.getElementById("closingStockDate")) {
+          document.getElementById("closingStockDate").value = `${ym}-${padDay}`;
+        }
+        if (document.getElementById("ioFromDate")) {
+          document.getElementById("ioFromDate").value = `${ym}-01`;
+        }
+        if (document.getElementById("ioToDate")) {
+          document.getElementById("ioToDate").value = `${ym}-${padDay}`;
+        }
+        if (document.getElementById("lvlMonthPicker")) {
+          document.getElementById("lvlMonthPicker").value = ym;
+        }
+      }
+      refreshWorkspace(false);
     }
 
     function loadRegistry() {
@@ -2553,7 +2585,6 @@
       switchTab(panelId, targetBtn);
     }
 
-    // ==================== MACHINE-WISE MULTI-RM MATERIAL REQUISITION ====================
     function buildRmOnlyOptionsHtml(store) {
       const rmItems = (store.items || []).filter(i => normId(i.category) === "RM");
       const sourceList = rmItems.length > 0 ? rmItems : (store.items || []);
@@ -2619,7 +2650,7 @@
       const store = loadCompStore(currentComp.id);
       const item = store.items.find(i => normId(i.code) === normId(code));
       if (item) {
-        const stockRow = computeStockAsOnDate(store, todayISO()).find(r => normId(r.code) === normId(code));
+        const stockRow = computeStockForMonth(store, todayISO().slice(0, 7)).find(r => normId(r.code) === normId(code));
         const avail = stockRow ? stockRow.closingQty : 0;
         row.querySelector(".req-row-auto").value = `Grade: ${item.grade} | Stock: ${avail}`;
       } else {
@@ -2793,7 +2824,6 @@
       const req = (store.requisitions || []).find(r => normId(r.reqNo) === normId(reqNo));
       if (!req || req.status !== "PENDING") return;
 
-      // Aggregate required qty per item code to validate total FIFO stock before deducting
       const neededByCode = {};
       for (const line of req.lines) {
         const c = normId(line.code);
@@ -3640,7 +3670,7 @@
     function buildSummaryText() {
       const totalTxt = document.getElementById("kpiTotalVal").textContent;
       const lowNames = cachedLowList.map(x => `${x.name} (${x.closingQty})`).join(", ") || "None";
-      return `ICSBAB Inventory Control - ${currentComp.name} (${currentComp.id})\nTotal Valuation: ${totalTxt}\nLow Stock Items: ${lowNames}`;
+      return `ICSBAB Inventory Control - ${currentComp.name} (${currentComp.id})\nMonth: ${getSelectedMonthYM()}\nTotal Valuation: ${totalTxt}\nLow Stock Items: ${lowNames}`;
     }
 
     function shareWhatsAppSummary() {
@@ -3676,12 +3706,15 @@
       renderDashboardTable();
     }
 
-    function computeStockAsOnDate(store, targetDateISO) {
-      const targetYM = (targetDateISO || todayISO()).slice(0, 7);
+    // Month-wise computation:
+    // Previous months' net movement (< targetYM) rolls over into current month's OPENING.
+    // Current month (=== targetYM) shows fresh INWARD, PROD-RETURN, and OUTWARD for that month only.
+    function computeStockForMonth(store, targetYM) {
+      const ym = targetYM || currentMonthYM();
 
       return store.items.map(item => {
-        const created = item.createdDate || "0000-00-00";
-        const opening = created <= targetDateISO ? (parseFloat(item.opening) || 0) : 0;
+        const createdYM = (item.createdDate || "0000-00").slice(0, 7);
+        let opening = createdYM <= ym ? (parseFloat(item.opening) || 0) : 0;
 
         let inward = 0;
         let prodRet = 0;
@@ -3689,11 +3722,81 @@
 
         store.ledger.forEach(entry => {
           if (normId(entry.code) !== normId(item.code)) return;
+          if (entry.type === "OPENING") return;
+          const entryYM = (entry.dt || "").slice(0, 7);
+          const qtyVal = parseFloat(entry.qty) || 0;
+
+          if (entryYM && entryYM < ym) {
+            if (entry.type === "INWARD" || entry.type === "PROD-RETURN") {
+              opening += qtyVal;
+            } else if (entry.type === "OUTWARD") {
+              opening -= Math.abs(qtyVal);
+            }
+          } else if (entryYM === ym) {
+            if (entry.type === "INWARD") inward += qtyVal;
+            else if (entry.type === "PROD-RETURN") prodRet += qtyVal;
+            else if (entry.type === "OUTWARD") outward += Math.abs(qtyVal);
+          }
+        });
+
+        const closingQty = opening + inward + prodRet - outward;
+        const stockValue = closingQty * item.price;
+
+        const levels = resolveEffectiveLevels(store, item, ym);
+        let status = "HEALTHY";
+        if (closingQty <= levels.min) {
+          status = "CRITICAL";
+        } else if (closingQty <= levels.reorder) {
+          status = "LOW";
+        }
+
+        return {
+          ...item,
+          monthYM: ym,
+          opening,
+          inward,
+          prodRet,
+          outward,
+          closingQty,
+          stockValue,
+          minLevel: levels.min,
+          reorderLevel: levels.reorder,
+          maxLevel: levels.max,
+          status
+        };
+      });
+    }
+
+    function computeStockAsOnDate(store, targetDateISO) {
+      const dStr = targetDateISO || todayISO();
+      const targetYM = dStr.slice(0, 7);
+
+      return store.items.map(item => {
+        const createdYM = (item.createdDate || "0000-00").slice(0, 7);
+        let opening = createdYM <= targetYM ? (parseFloat(item.opening) || 0) : 0;
+
+        let inward = 0;
+        let prodRet = 0;
+        let outward = 0;
+
+        store.ledger.forEach(entry => {
+          if (normId(entry.code) !== normId(item.code)) return;
+          if (entry.type === "OPENING") return;
           const entryDate = (entry.dt || "").slice(0, 10);
-          if (entryDate && entryDate > targetDateISO) return;
-          if (entry.type === "INWARD") inward += parseFloat(entry.qty) || 0;
-          else if (entry.type === "PROD-RETURN") prodRet += parseFloat(entry.qty) || 0;
-          else if (entry.type === "OUTWARD") outward += Math.abs(parseFloat(entry.qty) || 0);
+          const entryYM = entryDate.slice(0, 7);
+          const qtyVal = parseFloat(entry.qty) || 0;
+
+          if (entryYM && entryYM < targetYM) {
+            if (entry.type === "INWARD" || entry.type === "PROD-RETURN") {
+              opening += qtyVal;
+            } else if (entry.type === "OUTWARD") {
+              opening -= Math.abs(qtyVal);
+            }
+          } else if (entryYM === targetYM && (!entryDate || entryDate <= dStr)) {
+            if (entry.type === "INWARD") inward += qtyVal;
+            else if (entry.type === "PROD-RETURN") prodRet += qtyVal;
+            else if (entry.type === "OUTWARD") outward += Math.abs(qtyVal);
+          }
         });
 
         const closingQty = opening + inward + prodRet - outward;
@@ -3745,8 +3848,11 @@
       renderMasterItemsTable(store);
       renderRequisitionsTable(store);
 
-      const activeDateVal = (document.getElementById("closingStockDate") && document.getElementById("closingStockDate").value) || todayISO();
-      computedStockRows = computeStockAsOnDate(store, activeDateVal);
+      const selectedYM = getSelectedMonthYM();
+      if (document.getElementById("dashStockTitle")) {
+        document.getElementById("dashStockTitle").textContent = `Month-Wise Closing Stock Summary (${selectedYM})`;
+      }
+      computedStockRows = computeStockForMonth(store, selectedYM);
 
       let totalVal = 0;
       let crit = 0;
@@ -3779,7 +3885,7 @@
       });
 
       document.getElementById("kpiTotalVal").textContent = "₹" + totalVal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      document.getElementById("kpiItemCount").textContent = `Across ${store.items.length} store items`;
+      document.getElementById("kpiItemCount").textContent = `Across ${store.items.length} store items (${selectedYM})`;
       document.getElementById("kpiCritCount").textContent = `${crit} Items`;
       document.getElementById("kpiLowCount").textContent = `${low} Items`;
       document.getElementById("kpiHealthyCount").textContent = `${ok} Items`;
@@ -4102,12 +4208,12 @@
     }
 
     function downloadStockCSV() {
-      let csv = "Status,Category,Code,Name,Grade,Supplier,Price,Opening,Inward,ProdReturn,Outward,Closing,StockStatus,Value\n";
+      let csv = "Month,Status,Category,Code,Name,Grade,Supplier,Price,Opening,Inward,ProdReturn,Outward,Closing,StockStatus,Value\n";
       computedStockRows.forEach(r => {
         const stLabel = r.status === "CRITICAL" ? "RED" : (r.status === "LOW" ? "YELLOW" : "GREEN");
-        csv += `"${r.status}","${r.category}","${r.code}","${r.name}","${r.grade}","${r.supplier}",${r.price},${r.opening},${r.inward},${r.prodRet},${r.outward},${r.closingQty},"${stLabel}",${r.stockValue}\n`;
+        csv += `"${r.monthYM}","${r.status}","${r.category}","${r.code}","${r.name}","${r.grade}","${r.supplier}",${r.price},${r.opening},${r.inward},${r.prodRet},${r.outward},${r.closingQty},"${stLabel}",${r.stockValue}\n`;
       });
-      triggerDownload(csv, `${currentComp.id}_Closing_Stock.csv`);
+      triggerDownload(csv, `${currentComp.id}_${getSelectedMonthYM()}_Closing_Stock.csv`);
     }
 
     function downloadLedgerCSV() {
