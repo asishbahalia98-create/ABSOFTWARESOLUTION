@@ -466,7 +466,7 @@
 
     .req-line-row {
       display: grid;
-      grid-template-columns: 1.1fr 1.6fr 1.2fr 0.9fr auto;
+      grid-template-columns: 1fr 1.4fr 1.1fr 1.1fr 0.85fr auto;
       gap: 10px;
       align-items: end;
       background: #f1f5f9;
@@ -860,6 +860,7 @@
         </div>
       </div>
       <div class="header-actions">
+        <button class="btn btn-emerald btn-sm" id="hdrRetAlertBtn" style="display:none;" onclick="openReturnAlertModal()">Return Alerts <span id="hdrRetCount">0</span></button>
         <button class="btn btn-amber btn-sm" id="hdrReqAlertBtn" style="display:none;" onclick="openRequisitionAlertModal()">Requisition Alerts <span id="hdrReqCount">0</span></button>
         <button class="btn btn-rose btn-sm" id="hdrLowStockBtn" onclick="openLowStockModal()">Low Stock Alerts <span id="hdrAlertCount">0</span></button>
         <button class="btn btn-dark btn-sm" onclick="logoutSession()">Logout</button>
@@ -1244,7 +1245,7 @@
           <div class="surface-head">
             <div>
               <h3>Machine-Wise Multi-Material Requisition</h3>
-              <span>RM Master se RM auto-select karein • Multiple Machine &amp; Material ek saath add karein • Submit par Requisition PDF generate hoga</span>
+              <span>RM Master se RM select karte hi FIFO GRN No &amp; Lot No auto-fetch hoga • Multiple Machine &amp; Material ek saath add karein</span>
             </div>
           </div>
           <form onsubmit="submitMaterialRequisition(event)">
@@ -1298,7 +1299,7 @@
                   <th>Time</th>
                   <th>Shift</th>
                   <th>Requested By</th>
-                  <th>Machine &amp; RM Details</th>
+                  <th>Machine, RM, GRN &amp; Lot Details</th>
                   <th>Status</th>
                   <th>Issue Slip No</th>
                   <th>Actions</th>
@@ -1371,13 +1372,17 @@
         <div class="surface-card">
           <div class="surface-head">
             <h3>Return from Production</h3>
-            <span>Auto-fetches last issued Lot No, GRN No, and Price</span>
+            <span>Auto-fetches last issued Lot No, GRN No, and Price • Post hone par Return Slip PDF auto-generate hoga &amp; Popup aayega</span>
           </div>
           <form onsubmit="saveProdReturn(event)">
             <div class="form-row-grid">
               <div class="field">
                 <label>Return Date *</label>
                 <input type="date" id="retSelDate" required />
+              </div>
+              <div class="field">
+                <label>Return Slip No (Auto-Generated) *</label>
+                <input type="text" id="retSlipNo" readonly required />
               </div>
               <div class="field">
                 <label>Item *</label>
@@ -1400,7 +1405,7 @@
                 <input type="number" step="0.01" id="retQtyVal" placeholder="Enter Return Qty" required />
               </div>
             </div>
-            <button type="submit" class="btn btn-blue">Post Return</button>
+            <button type="submit" class="btn btn-blue">Post Return &amp; Generate Return Slip PDF</button>
           </form>
         </div>
 
@@ -1413,6 +1418,7 @@
             <table>
               <thead>
                 <tr>
+                  <th>Return Slip No</th>
                   <th>Date</th>
                   <th>Item</th>
                   <th>GRN No</th>
@@ -1639,6 +1645,19 @@
     </div>
   </div>
 
+  <div id="returnAlertModal" class="modal-overlay">
+    <div class="req-alert-modal-box" style="border-top-color:var(--emerald);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div>
+          <h3 style="color:#047857;font-size:17px;">New Production Material Return Alert</h3>
+          <p style="font-size:12px;color:#475569;">Production se material return post hua hai. Return Slip PDF nikalein ya Cancel/Reject karein.</p>
+        </div>
+        <button type="button" class="btn btn-dark btn-sm" onclick="document.getElementById('returnAlertModal').style.display='none'">Close</button>
+      </div>
+      <div id="returnAlertBody"></div>
+    </div>
+  </div>
+
   <div id="grnTagModal" class="modal-overlay">
     <div class="grn-tag-modal-box">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
@@ -1711,6 +1730,7 @@
     let selectedLoginTabMode = "company";
     let reqPollTimer = null;
     let lastAlertedReqSignature = "";
+    let lastAlertedRetSignature = "";
 
     let cloudRegistryCache = [];
     const cloudStoresCache = {};
@@ -2233,6 +2253,20 @@
       return `SLIP-${String(maxNum + 1).padStart(4, "0")}`;
     }
 
+    function generateNextReturnSlipNumber(store) {
+      let maxNum = 0;
+      (store.ledger || []).forEach(l => {
+        if (l.type === "PROD-RETURN" && l.returnSlipNo) {
+          const m = String(l.returnSlipNo).toUpperCase().match(/^RET-(\d+)$/);
+          if (m) {
+            const n = parseInt(m[1], 10);
+            if (n > maxNum) maxNum = n;
+          }
+        }
+      });
+      return `RET-${String(maxNum + 1).padStart(4, "0")}`;
+    }
+
     function generateNextReqNumber(store) {
       let maxNum = 0;
       (store.requisitions || []).forEach(r => {
@@ -2257,6 +2291,9 @@
       }
       document.getElementById("inBatchGrn").value = generateNextGRNNumber(store);
       document.getElementById("outSlipRef").value = generateNextSlipNumber(store);
+      if (document.getElementById("retSlipNo")) {
+        document.getElementById("retSlipNo").value = generateNextReturnSlipNumber(store);
+      }
       if (document.getElementById("reqSlipNo")) {
         document.getElementById("reqSlipNo").value = generateNextReqNumber(store);
       }
@@ -2538,6 +2575,7 @@
         });
         document.getElementById("hdrLowStockBtn").style.display = "none";
         document.getElementById("hdrReqAlertBtn").style.display = "none";
+        document.getElementById("hdrRetAlertBtn").style.display = "none";
         jumpToTab("tabRequisition");
       } else {
         allPills.forEach(pid => {
@@ -2555,9 +2593,11 @@
         if (!currentComp || !currentSessionUser) return;
         const freshStore = await syncCompanyStoreFromCloud(currentComp.id);
         renderRequisitionsTable(freshStore);
+        renderWorkflowDeleteTables(freshStore);
         refreshAutoDocNumbers();
         if (!isProductionRole(currentSessionUser.role)) {
           checkAndPopupPendingRequisitions(freshStore, false);
+          checkAndPopupNewReturns(freshStore, false);
         }
       }, 6000);
     }
@@ -2590,6 +2630,7 @@
       currentSessionUser = null;
       editingItemOriginalCode = null;
       lastAlertedReqSignature = "";
+      lastAlertedRetSignature = "";
       if (reqPollTimer) {
         clearInterval(reqPollTimer);
         reqPollTimer = null;
@@ -2597,6 +2638,7 @@
       document.getElementById("companyView").style.display = "none";
       document.getElementById("masterView").style.display = "none";
       document.getElementById("requisitionAlertModal").style.display = "none";
+      document.getElementById("returnAlertModal").style.display = "none";
       document.getElementById("authScreen").style.display = "flex";
       document.getElementById("formCompanyLogin").reset();
       document.getElementById("formMasterLogin").reset();
@@ -2626,6 +2668,20 @@
         sourceList.map(i => `<option value="${i.code}">[${i.category}] ${i.code} - ${i.name} (${i.grade})</option>`).join("");
     }
 
+    function getNextFifoLotForItem(store, code) {
+      const lots = (store.lots || [])
+        .filter(l => normId(l.code) === normId(code) && (parseFloat(l.qty) || 0) > 0)
+        .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+      if (lots.length > 0) {
+        return {
+          grn: lots[0].grn || "-",
+          lot: lots[0].lot || "-",
+          availQty: parseFloat(lots[0].qty) || 0
+        };
+      }
+      return { grn: "NO-LOT", lot: "NO-LOT", availQty: 0 };
+    }
+
     function resetReqLines() {
       const wrap = document.getElementById("reqLinesContainer");
       if (!wrap) return;
@@ -2653,7 +2709,11 @@
           </select>
         </div>
         <div class="field">
-          <label>Grade &amp; Available Stock (Auto)</label>
+          <label>Auto GRN &amp; Lot No (FIFO)</label>
+          <input type="text" class="req-row-grnlot" readonly placeholder="Auto GRN / Lot" />
+        </div>
+        <div class="field">
+          <label>Grade &amp; Stock (Auto)</label>
           <input type="text" class="req-row-auto" readonly placeholder="Auto-fetched" />
         </div>
         <div class="field">
@@ -2686,9 +2746,16 @@
       if (item) {
         const stockRow = computeStockForMonth(store, todayISO().slice(0, 7)).find(r => normId(r.code) === normId(code));
         const avail = stockRow ? stockRow.closingQty : 0;
+        const fifoInfo = getNextFifoLotForItem(store, code);
+        row.querySelector(".req-row-grnlot").value = `GRN: ${fifoInfo.grn} | Lot: ${fifoInfo.lot}`;
         row.querySelector(".req-row-auto").value = `Grade: ${item.grade} | Stock: ${avail}`;
+        row.setAttribute("data-auto-grn", fifoInfo.grn);
+        row.setAttribute("data-auto-lot", fifoInfo.lot);
       } else {
+        row.querySelector(".req-row-grnlot").value = "";
         row.querySelector(".req-row-auto").value = "";
+        row.setAttribute("data-auto-grn", "");
+        row.setAttribute("data-auto-lot", "");
       }
     }
 
@@ -2715,12 +2782,18 @@
           return;
         }
 
+        const fifoInfo = getNextFifoLotForItem(store, item.code);
+        const grnNo = r.getAttribute("data-auto-grn") || fifoInfo.grn;
+        const lotNo = r.getAttribute("data-auto-lot") || fifoInfo.lot;
+
         lines.push({
           machine,
           code: item.code,
           name: item.name,
           grade: item.grade,
           category: item.category,
+          grn: grnNo,
+          lot: lotNo,
           qty
         });
       }
@@ -2794,7 +2867,7 @@
       }
 
       tbody.innerHTML = list.map(req => {
-        const summary = (req.lines || []).map(l => `<strong>${l.machine}</strong>: ${l.code} - ${l.name} (${l.grade}) × <strong>${l.qty}</strong>`).join("<br>");
+        const summary = (req.lines || []).map(l => `<strong>${l.machine}</strong>: ${l.code} - ${l.name} (${l.grade}) [GRN: <strong>${l.grn || "-"}</strong> / Lot: <strong>${l.lot || "-"}</strong>] × <strong>${l.qty}</strong>`).join("<br>");
         const isPending = req.status === "PENDING";
         const isCancelled = req.status === "CANCELLED";
         const statusBadge = isPending
@@ -2889,7 +2962,8 @@
                   <th>Machine No</th>
                   <th>RM Code</th>
                   <th>RM Name</th>
-                  <th>Grade</th>
+                  <th>GRN No</th>
+                  <th>Lot No</th>
                   <th>Required Qty</th>
                 </tr>
               </thead>
@@ -2899,7 +2973,8 @@
                     <td><strong>${l.machine}</strong></td>
                     <td>${l.code}</td>
                     <td>${l.name}</td>
-                    <td>${l.grade}</td>
+                    <td><strong>${l.grn || "-"}</strong></td>
+                    <td><strong>${l.lot || "-"}</strong></td>
                     <td><strong>${l.qty}</strong></td>
                   </tr>
                 `).join("")}
@@ -2910,6 +2985,108 @@
       }
 
       document.getElementById("requisitionAlertModal").style.display = "flex";
+    }
+
+    function checkAndPopupNewReturns(store, forceOpen) {
+      if (!currentSessionUser || isProductionRole(currentSessionUser.role)) return;
+      const retList = (store.ledger || []).filter(x => x.type === "PROD-RETURN" && x.status !== "CANCELLED");
+      const btn = document.getElementById("hdrRetAlertBtn");
+      const cntEl = document.getElementById("hdrRetCount");
+
+      if (retList.length > 0) {
+        btn.style.display = "inline-flex";
+        cntEl.textContent = retList.length;
+        const signature = retList.map(r => r.returnSlipNo || r.entryId).join(",");
+        if (forceOpen || signature !== lastAlertedRetSignature) {
+          lastAlertedRetSignature = signature;
+          openReturnAlertModal();
+        }
+      } else {
+        btn.style.display = "none";
+        cntEl.textContent = "0";
+      }
+    }
+
+    function openReturnAlertModal() {
+      if (!currentComp) return;
+      const store = loadCompStore(currentComp.id);
+      const retList = (store.ledger || []).filter(x => x.type === "PROD-RETURN" && x.status !== "CANCELLED");
+      const body = document.getElementById("returnAlertBody");
+
+      if (!retList.length) {
+        body.innerHTML = `<p style="color:#64748b;font-size:13px;">No production returns recorded.</p>`;
+      } else {
+        body.innerHTML = retList.map(r => `
+          <div style="border:1px solid #cbd5e1;border-radius:10px;padding:12px;margin-bottom:10px;background:#f8fafc;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <div>
+              <strong style="font-size:13.5px;color:#0f172a;">${r.returnSlipNo || "RET"}</strong>
+              <span style="font-size:11.5px;color:#475569;"> • Date: ${r.dt} (${r.retTime || ""}) • Item: <strong>${r.code} - ${r.name}</strong> • GRN: ${r.grn} / Lot: ${r.lot} • Qty: <strong>${r.qty}</strong></span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-blue btn-sm" onclick="downloadReturnSlipPDF('${r.entryId}')">Return Slip PDF</button>
+              <button type="button" class="btn btn-amber btn-sm" onclick="cancelReturnEntry('${r.entryId}')">Cancel / Reject</button>
+            </div>
+          </div>
+        `).join("");
+      }
+
+      document.getElementById("returnAlertModal").style.display = "flex";
+    }
+
+    function downloadReturnSlipPDF(entryId) {
+      if (!currentComp) return;
+      const store = loadCompStore(currentComp.id);
+      const entry = (store.ledger || []).find(x => x.entryId === entryId && x.type === "PROD-RETURN");
+      if (!entry) return;
+
+      const slipCode = entry.returnSlipNo || entry.entryId;
+      const sheet = document.getElementById("pdfPrintSheet");
+      sheet.innerHTML = `
+        <div style="border:2px solid #0f172a;border-radius:10px;padding:20px;font-family:'Segoe UI',sans-serif;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;">
+            <div>
+              <h2 style="margin:0;font-size:18px;">${currentComp.activeDisplayName || currentComp.name} (${currentComp.activeDisplayCode || currentComp.id})</h2>
+              <div style="font-size:12px;font-weight:800;color:#047857;margin-top:2px;">PRODUCTION MATERIAL RETURN SLIP</div>
+            </div>
+            <div style="text-align:right;font-size:12px;">
+              <div><strong>Return Slip No:</strong> ${slipCode}</div>
+              <div><strong>Date &amp; Time:</strong> ${entry.dt} (${entry.retTime || "-"})</div>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:12px;">
+            <span><strong>Returned By:</strong> ${entry.returnedBy || currentSessionUser.username}</span>
+            <span><strong>Status:</strong> ${entry.status || "POSTED"}</span>
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead>
+              <tr>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Item Code</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Material Name</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">GRN No</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Lot No</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Return Qty</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Rate ₹</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="border:1px solid #cbd5e1;padding:7px;"><strong>${entry.code}</strong></td>
+                <td style="border:1px solid #cbd5e1;padding:7px;">${entry.name}</td>
+                <td style="border:1px solid #cbd5e1;padding:7px;">${entry.grn}</td>
+                <td style="border:1px solid #cbd5e1;padding:7px;"><strong>${entry.lot}</strong></td>
+                <td style="border:1px solid #cbd5e1;padding:7px;"><strong>${entry.qty}</strong></td>
+                <td style="border:1px solid #cbd5e1;padding:7px;">₹${Number(entry.rate).toFixed(2)}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div style="display:flex;justify-content:space-between;margin-top:34px;font-size:12px;">
+            <div><strong>Returned By (Production):</strong> ______________________</div>
+            <div><strong>Received By (Store):</strong> ______________________</div>
+          </div>
+          <p style="margin-top:18px;font-size:10.5px;color:#64748b;">${COPYRIGHT_TEXT}</p>
+        </div>
+      `;
+      window.print();
     }
 
     function issueMaterialFromRequisition(reqNo) {
@@ -2994,6 +3171,8 @@
           <td style="border:1px solid #cbd5e1;padding:7px;">${l.code}</td>
           <td style="border:1px solid #cbd5e1;padding:7px;">${l.name}</td>
           <td style="border:1px solid #cbd5e1;padding:7px;">${l.grade}</td>
+          <td style="border:1px solid #cbd5e1;padding:7px;"><strong>${l.grn || "-"}</strong></td>
+          <td style="border:1px solid #cbd5e1;padding:7px;"><strong>${l.lot || "-"}</strong></td>
           <td style="border:1px solid #cbd5e1;padding:7px;"><strong>${l.qty}</strong></td>
         </tr>
       `).join("");
@@ -3024,6 +3203,8 @@
                 <th style="border:1px solid #cbd5e1;padding:7px;">RM Code</th>
                 <th style="border:1px solid #cbd5e1;padding:7px;">Material Name</th>
                 <th style="border:1px solid #cbd5e1;padding:7px;">Grade</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">GRN No</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Lot No</th>
                 <th style="border:1px solid #cbd5e1;padding:7px;">Required Qty</th>
               </tr>
             </thead>
@@ -3068,7 +3249,7 @@
       }).join("");
 
       const detailRowsHtml = list.map(r => {
-        const itemsTxt = (r.lines || []).map(l => `${l.machine}: ${l.code}-${l.name} (${l.qty})`).join("; ");
+        const itemsTxt = (r.lines || []).map(l => `${l.machine}: ${l.code}-${l.name} [GRN:${l.grn || "-"}/Lot:${l.lot || "-"}] (${l.qty})`).join("; ");
         return `
           <tr>
             <td style="border:1px solid #cbd5e1;padding:6px;"><strong>${r.reqNo}</strong></td>
@@ -3106,7 +3287,7 @@
               <th style="border:1px solid #cbd5e1;padding:6px;">Time</th>
               <th style="border:1px solid #cbd5e1;padding:6px;">Shift</th>
               <th style="border:1px solid #cbd5e1;padding:6px;">Requested By</th>
-              <th style="border:1px solid #cbd5e1;padding:6px;">Machine &amp; RM</th>
+              <th style="border:1px solid #cbd5e1;padding:6px;">Machine, RM, GRN &amp; Lot</th>
               <th style="border:1px solid #cbd5e1;padding:6px;">Status</th>
             </tr>
           </thead>
@@ -3635,6 +3816,7 @@
       const code = document.getElementById("retSelItem").value;
       const item = store.items.find(i => normId(i.code) === normId(code));
       const dtISO = document.getElementById("retSelDate").value || todayISO();
+      const returnSlipNo = normId(document.getElementById("retSlipNo").value) || generateNextReturnSlipNumber(store);
       const lot = document.getElementById("retAutoLot").value;
       const grn = document.getElementById("retAutoGrn").value;
       const rate = parseFloat(document.getElementById("retAutoPrice").value) || 0;
@@ -3652,12 +3834,16 @@
         store.lots.push({ lotId: lotRefId, code: item.code, grn, lot, price: rate, qty, ts: Date.now(), dateISO: dtISO });
       }
 
+      const entryId = "LED-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
       store.ledger.unshift({
-        entryId: "LED-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+        entryId,
+        returnSlipNo,
+        retTime: nowTimeStr(),
+        returnedBy: currentSessionUser.username,
         lotId: lotRefId,
         dt: dtISO,
         type: "PROD-RETURN",
-        ref: grn,
+        ref: returnSlipNo,
         category: item.category,
         code: item.code,
         name: item.name,
@@ -3672,7 +3858,7 @@
       e.target.reset();
       initDefaultDates();
       refreshWorkspace(false);
-      alert("Return posted to stock.");
+      downloadReturnSlipPDF(entryId);
     }
 
     function cancelReturnEntry(entryId) {
@@ -3695,6 +3881,7 @@
       store.ledger.splice(idx, 1);
       saveCompStore(currentComp.id, store);
       refreshWorkspace(false);
+      openReturnAlertModal();
     }
 
     function deleteReturnEntry(entryId) {
@@ -4133,6 +4320,7 @@
           openLowStockModal();
         }
         checkAndPopupPendingRequisitions(store, showPopup);
+        checkAndPopupNewReturns(store, false);
       }
     }
 
@@ -4176,6 +4364,7 @@
       document.getElementById("returnManageRows").innerHTML = returnList.length
         ? returnList.map(x => `
             <tr>
+              <td><strong>${x.returnSlipNo || "-"}</strong></td>
               <td>${x.dt}</td>
               <td>${x.code} — ${x.name}</td>
               <td>${x.grn}</td>
@@ -4183,12 +4372,13 @@
               <td><strong>${x.qty}</strong></td>
               <td><span class="st-badge st-green">POSTED</span></td>
               <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-blue btn-sm" onclick="downloadReturnSlipPDF('${x.entryId}')">Return Slip PDF</button>
                 ${!prodOnly ? `<button type="button" class="btn btn-amber btn-sm" onclick="cancelReturnEntry('${x.entryId}')">Cancel / Reject</button>` : `<span style="color:#64748b;font-size:11px;">Locked</span>`}
                 ${!prodOnly ? `<button type="button" class="btn btn-rose btn-sm" onclick="deleteReturnEntry('${x.entryId}')">Delete</button>` : ""}
               </td>
             </tr>
           `).join("")
-        : `<tr><td colspan="7" style="text-align:center;color:#64748b;">No return entries posted yet.</td></tr>`;
+        : `<tr><td colspan="8" style="text-align:center;color:#64748b;">No return entries posted yet.</td></tr>`;
     }
 
     function renderDashboardTable() {
