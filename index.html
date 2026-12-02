@@ -99,17 +99,18 @@
     .login-form-pane { padding: 36px 32px; background: #ffffff; }
     .auth-switch {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr 1fr 1fr;
       background: #f1f5f9;
       padding: 4px;
       border-radius: 10px;
       margin-bottom: 22px;
+      gap: 4px;
     }
     .auth-btn {
       border: none;
       background: transparent;
-      padding: 10px;
-      font-size: 12.5px;
+      padding: 9px 6px;
+      font-size: 11.5px;
       font-weight: 700;
       color: #475569;
       border-radius: 8px;
@@ -119,6 +120,11 @@
       background: var(--primary);
       color: #ffffff;
       box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+    }
+    .auth-btn.prod-active {
+      background: var(--amber);
+      color: #0f172a;
+      box-shadow: 0 4px 12px rgba(245, 158, 11, 0.35);
     }
 
     .field { margin-bottom: 14px; }
@@ -204,7 +210,7 @@
       font-weight: 700;
     }
     .company-sub { font-size: 11px; color: #94a3b8; }
-    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
     .sub-nav {
       background: #0d1936;
@@ -457,6 +463,18 @@
     }
     .inward-line-row .field { margin-bottom: 0; }
 
+    .req-line-row {
+      display: grid;
+      grid-template-columns: 1.1fr 1.6fr 1.2fr 0.9fr auto;
+      gap: 10px;
+      align-items: end;
+      background: #f1f5f9;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+    }
+    .req-line-row .field { margin-bottom: 0; }
+
     .lvl-input {
       width: 110px;
       padding: 7px 10px;
@@ -556,6 +574,18 @@
       animation: floatSpatial 3.5s ease-in-out infinite;
     }
 
+    .req-alert-modal-box {
+      background: #ffffff;
+      border-radius: 14px;
+      max-width: 780px;
+      width: 100%;
+      max-height: 88vh;
+      overflow-y: auto;
+      padding: 22px;
+      border-top: 5px solid var(--amber);
+      box-shadow: 0 24px 48px rgba(0,0,0,0.5);
+    }
+
     .grn-tag-modal-box {
       background: #ffffff;
       border-radius: 14px;
@@ -624,7 +654,7 @@
     }
 
     @media (max-width: 980px) {
-      .dash-mid-grid, .three-col-cards, .subuser-grid, .pdf-bar-grid, .inward-line-row { grid-template-columns: 1fr; }
+      .dash-mid-grid, .three-col-cards, .subuser-grid, .pdf-bar-grid, .inward-line-row, .req-line-row { grid-template-columns: 1fr; }
     }
     @media (max-width: 900px) {
       .login-card, .hero-banner { grid-template-columns: 1fr; }
@@ -676,10 +706,14 @@
       <div class="login-form-pane">
         <div class="auth-switch">
           <button type="button" id="btnTabCompany" class="auth-btn active" onclick="toggleLoginMode('company')">Company Login</button>
+          <button type="button" id="btnTabProduction" class="auth-btn" onclick="toggleLoginMode('production')">Production Login</button>
           <button type="button" id="btnTabMaster" class="auth-btn" onclick="toggleLoginMode('master')">AB Software Portal</button>
         </div>
 
         <form id="formCompanyLogin" onsubmit="loginCompany(event)">
+          <div id="prodLoginNotice" style="display:none;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:8px 10px;border-radius:8px;font-size:11.5px;font-weight:700;margin-bottom:12px;">
+            Production Floor Login: Access restricted to Material Requisition &amp; Return from Production.
+          </div>
           <div class="field">
             <label>Company ID</label>
             <input type="text" id="inpCompId" placeholder="Enter Company ID" required autocomplete="off" />
@@ -733,8 +767,8 @@
     <div class="workspace">
       <div class="surface-card">
         <div class="surface-head">
-          <h3>Add Isolated Company</h3>
-          <span>Each company gets its own separate database with zero shared data</span>
+          <h3>Add Isolated Company / Production Login</h3>
+          <span>Select "Production" role if this login should only access Material Requisition &amp; Return</span>
         </div>
         <form onsubmit="addCompanyAccount(event)">
           <div class="form-row-grid">
@@ -755,6 +789,13 @@
               <input type="text" id="addCompPass" placeholder="Enter login Password" required />
             </div>
             <div class="field">
+              <label>Account Role *</label>
+              <select id="addCompRole" required>
+                <option value="Admin">Company Admin (Full Store Access)</option>
+                <option value="Production">Production (Only Requisition &amp; Return)</option>
+              </select>
+            </div>
+            <div class="field">
               <label>Company Logo (Optional)</label>
               <input type="file" id="addCompLogo" accept="image/*" />
             </div>
@@ -766,7 +807,7 @@
       <div class="surface-card">
         <div class="surface-head">
           <h3>Added Companies List</h3>
-          <span>Visible only inside AB Software Portal</span>
+          <span>Switch any existing company login between Admin &amp; Production role anytime</span>
         </div>
         <div style="overflow-x:auto;">
           <table>
@@ -776,6 +817,7 @@
                 <th>Company Name</th>
                 <th>Username</th>
                 <th>Password</th>
+                <th>Role</th>
                 <th>Created</th>
                 <th>Action</th>
               </tr>
@@ -802,20 +844,22 @@
         </div>
       </div>
       <div class="header-actions">
-        <button class="btn btn-rose btn-sm" onclick="openLowStockModal()">Low Stock Alerts <span id="hdrAlertCount">0</span></button>
+        <button class="btn btn-amber btn-sm" id="hdrReqAlertBtn" style="display:none;" onclick="openRequisitionAlertModal()">Requisition Alerts <span id="hdrReqCount">0</span></button>
+        <button class="btn btn-rose btn-sm" id="hdrLowStockBtn" onclick="openLowStockModal()">Low Stock Alerts <span id="hdrAlertCount">0</span></button>
         <button class="btn btn-dark btn-sm" onclick="logoutSession()">Logout</button>
       </div>
     </header>
 
-    <nav class="sub-nav">
-      <button class="tab-pill active" onclick="switchTab('tabDash', this)">Dashboard</button>
-      <button class="tab-pill" onclick="switchTab('tabMaster', this)">Item Master (RM / BOP / Packing / Consumable)</button>
-      <button class="tab-pill" onclick="switchTab('tabLevels', this)">Min / Reorder / Max Levels</button>
-      <button class="tab-pill" onclick="switchTab('tabInward', this)">Inward GRN</button>
-      <button class="tab-pill" onclick="switchTab('tabOutward', this)">Outward (FIFO)</button>
-      <button class="tab-pill" onclick="switchTab('tabReturn', this)">Return from Prod</button>
-      <button class="tab-pill" onclick="switchTab('tabLedger', this)">GRN &amp; Lot Stock</button>
-      <button class="tab-pill" onclick="switchTab('tabReportsAdmin', this)">Reports &amp; Admin</button>
+    <nav class="sub-nav" id="companySubNav">
+      <button class="tab-pill active" id="pillDash" onclick="switchTab('tabDash', this)">Dashboard</button>
+      <button class="tab-pill" id="pillMaster" onclick="switchTab('tabMaster', this)">Item Master (RM / BOP / Packing / Consumable)</button>
+      <button class="tab-pill" id="pillLevels" onclick="switchTab('tabLevels', this)">Min / Reorder / Max Levels</button>
+      <button class="tab-pill" id="pillInward" onclick="switchTab('tabInward', this)">Inward GRN</button>
+      <button class="tab-pill" id="pillRequisition" onclick="switchTab('tabRequisition', this)">Material Requisition</button>
+      <button class="tab-pill" id="pillOutward" onclick="switchTab('tabOutward', this)">Outward (FIFO)</button>
+      <button class="tab-pill" id="pillReturn" onclick="switchTab('tabReturn', this)">Return from Prod</button>
+      <button class="tab-pill" id="pillLedger" onclick="switchTab('tabLedger', this)">GRN &amp; Lot Stock</button>
+      <button class="tab-pill" id="pillReportsAdmin" onclick="switchTab('tabReportsAdmin', this)">Reports &amp; Admin</button>
     </nav>
 
     <div class="workspace">
@@ -1178,6 +1222,63 @@
         </div>
       </div>
 
+      <div id="tabRequisition" class="view-panel">
+        <div class="surface-card">
+          <div class="surface-head">
+            <div>
+              <h3>Machine-Wise Multi-Material Requisition</h3>
+              <span>RM Master se RM auto-select karein • Multiple Machine &amp; Material ek saath add karein • Submit par Requisition PDF generate hoga</span>
+            </div>
+          </div>
+          <form onsubmit="submitMaterialRequisition(event)">
+            <div class="form-row-grid">
+              <div class="field">
+                <label>Requisition Date *</label>
+                <input type="date" id="reqDate" required />
+              </div>
+              <div class="field">
+                <label>Requisition Slip No (Auto-Generated) *</label>
+                <input type="text" id="reqSlipNo" readonly required />
+              </div>
+              <div class="field">
+                <label>Shift / Operator Name *</label>
+                <input type="text" id="reqBy" placeholder="Enter Shift / Operator Name" required />
+              </div>
+            </div>
+
+            <div id="reqLinesContainer" class="inward-lines-wrap"></div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:10px;">
+              <button type="button" class="btn btn-dark btn-sm" onclick="addReqLineRow()">+ Add Machine &amp; RM Row</button>
+              <button type="submit" class="btn btn-emerald">Submit Requisition &amp; Generate PDF</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="surface-card">
+          <div class="surface-head">
+            <h3>Generated Material Requisitions &amp; Issue Status</h3>
+            <span>Requisition PDF download karein ya Store/Admin ID se ek click mein Single Issue Slip generate karein</span>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Req No</th>
+                  <th>Date</th>
+                  <th>Requested By</th>
+                  <th>Machine &amp; RM Details</th>
+                  <th>Status</th>
+                  <th>Issue Slip No</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="requisitionManageRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
       <div id="tabOutward" class="view-panel">
         <div class="surface-card">
           <div class="surface-head">
@@ -1404,7 +1505,7 @@
           <div class="surface-head">
             <div>
               <h3>Company Sub-User Management</h3>
-              <span id="subUserScopeHint">Create storekeeper or operator logins isolated to this company.</span>
+              <span id="subUserScopeHint">Create storekeeper, operator, or Production logins isolated to this company.</span>
             </div>
           </div>
           <form onsubmit="createSubUser(event)">
@@ -1422,6 +1523,7 @@
                 <select id="subUsrRole">
                   <option value="Storekeeper">Storekeeper</option>
                   <option value="Operator">Operator</option>
+                  <option value="Production">Production (Requisition &amp; Return Only)</option>
                 </select>
               </div>
               <button type="submit" class="btn btn-blue">+ Add User</button>
@@ -1489,6 +1591,19 @@
         </table>
       </div>
       <button class="btn btn-dark full-w" onclick="document.getElementById('lowStockModal').style.display='none'">Close Window</button>
+    </div>
+  </div>
+
+  <div id="requisitionAlertModal" class="modal-overlay">
+    <div class="req-alert-modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div>
+          <h3 style="color:#b45309;font-size:17px;">New Production Material Requisition Alert</h3>
+          <p style="font-size:12px;color:#475569;">Production se pending material requisitions aayi hain. PDF nikalein ya ek click mein Single Issue Slip generate karein.</p>
+        </div>
+        <button type="button" class="btn btn-dark btn-sm" onclick="document.getElementById('requisitionAlertModal').style.display='none'">Close</button>
+      </div>
+      <div id="requisitionAlertBody"></div>
     </div>
   </div>
 
@@ -1561,6 +1676,9 @@
     let computedStockRows = [];
     let editingItemOriginalCode = null;
     let activeGrnTagData = null;
+    let selectedLoginTabMode = "company";
+    let reqPollTimer = null;
+    let lastAlertedReqSignature = "";
 
     let cloudRegistryCache = [];
     const cloudStoresCache = {};
@@ -1570,6 +1688,10 @@
     }
     function normUser(val) {
       return String(val || "").trim().toLowerCase();
+    }
+
+    function isProductionRole(roleStr) {
+      return normUser(roleStr) === "production";
     }
 
     async function fbGet(path) {
@@ -1603,7 +1725,8 @@
         ledger: Array.isArray(p.ledger) ? p.ledger : [],
         subUsers: Array.isArray(p.subUsers) ? p.subUsers : [],
         subCompanies: Array.isArray(p.subCompanies) ? p.subCompanies : [],
-        monthLevels: p.monthLevels && typeof p.monthLevels === "object" ? p.monthLevels : {}
+        monthLevels: p.monthLevels && typeof p.monthLevels === "object" ? p.monthLevels : {},
+        requisitions: Array.isArray(p.requisitions) ? p.requisitions : []
       };
     }
 
@@ -1686,7 +1809,7 @@
       if (document.getElementById("lvlMonthPicker") && !document.getElementById("lvlMonthPicker").value) {
         document.getElementById("lvlMonthPicker").value = ym;
       }
-      ["inBatchDate", "outSelDate", "retSelDate"].forEach(id => {
+      ["inBatchDate", "outSelDate", "retSelDate", "reqDate"].forEach(id => {
         const el = document.getElementById(id);
         if (el && !el.value) el.value = t;
       });
@@ -2044,6 +2167,20 @@
       return `SLIP-${String(maxNum + 1).padStart(4, "0")}`;
     }
 
+    function generateNextReqNumber(store) {
+      let maxNum = 0;
+      (store.requisitions || []).forEach(r => {
+        if (r.reqNo) {
+          const m = String(r.reqNo).toUpperCase().match(/^REQ-(\d+)$/);
+          if (m) {
+            const n = parseInt(m[1], 10);
+            if (n > maxNum) maxNum = n;
+          }
+        }
+      });
+      return `REQ-${String(maxNum + 1).padStart(4, "0")}`;
+    }
+
     function refreshAutoDocNumbers() {
       if (!currentComp) return;
       const store = loadCompStore(currentComp.id);
@@ -2054,6 +2191,9 @@
       }
       document.getElementById("inBatchGrn").value = generateNextGRNNumber(store);
       document.getElementById("outSlipRef").value = generateNextSlipNumber(store);
+      if (document.getElementById("reqSlipNo")) {
+        document.getElementById("reqSlipNo").value = generateNextReqNumber(store);
+      }
     }
 
     function onMasterCategoryChange() {
@@ -2074,16 +2214,27 @@
     }
 
     function toggleLoginMode(mode) {
+      selectedLoginTabMode = mode;
       document.getElementById("compErr").style.display = "none";
       document.getElementById("masterErr").style.display = "none";
+      document.getElementById("btnTabCompany").classList.remove("active");
+      document.getElementById("btnTabProduction").classList.remove("prod-active");
+      document.getElementById("btnTabMaster").classList.remove("active");
+
       if (mode === "company") {
         document.getElementById("btnTabCompany").classList.add("active");
-        document.getElementById("btnTabMaster").classList.remove("active");
         document.getElementById("formCompanyLogin").style.display = "block";
         document.getElementById("formMasterLogin").style.display = "none";
+        document.getElementById("prodLoginNotice").style.display = "none";
+        document.getElementById("btnCompanyLoginSubmit").textContent = "Login to Workspace";
+      } else if (mode === "production") {
+        document.getElementById("btnTabProduction").classList.add("prod-active");
+        document.getElementById("formCompanyLogin").style.display = "block";
+        document.getElementById("formMasterLogin").style.display = "none";
+        document.getElementById("prodLoginNotice").style.display = "block";
+        document.getElementById("btnCompanyLoginSubmit").textContent = "Login to Production Floor";
       } else {
         document.getElementById("btnTabMaster").classList.add("active");
-        document.getElementById("btnTabCompany").classList.remove("active");
         document.getElementById("formMasterLogin").style.display = "block";
         document.getElementById("formCompanyLogin").style.display = "none";
       }
@@ -2120,6 +2271,7 @@
       const name = document.getElementById("addCompName").value.trim();
       const username = document.getElementById("addCompUser").value.trim();
       const password = document.getElementById("addCompPass").value;
+      const role = document.getElementById("addCompRole") ? document.getElementById("addCompRole").value : "Admin";
       const logoFile = document.getElementById("addCompLogo").files[0];
 
       const list = loadRegistry();
@@ -2134,14 +2286,15 @@
           name,
           username,
           password,
+          role,
           logo: logoUrl || "",
           created: new Date().toLocaleDateString("en-IN")
         });
         saveRegistry(list);
-        saveCompStore(id, { items: [], lots: [], ledger: [], subUsers: [], subCompanies: [], monthLevels: {} });
+        saveCompStore(id, { items: [], lots: [], ledger: [], subUsers: [], subCompanies: [], monthLevels: {}, requisitions: [] });
         e.target.reset();
         renderMasterRegistry();
-        alert("Company added and synced to Firebase for all devices.");
+        alert(`Company added (${role}) and synced to Firebase for all devices.`);
       };
 
       if (logoFile) {
@@ -2153,23 +2306,41 @@
       }
     }
 
+    function toggleExistingCompanyRole(id) {
+      const list = loadRegistry();
+      const idx = list.findIndex(x => normId(x.id) === normId(id));
+      if (idx === -1) return;
+      const curRole = list[idx].role || "Admin";
+      list[idx].role = isProductionRole(curRole) ? "Admin" : "Production";
+      saveRegistry(list);
+      renderMasterRegistry();
+    }
+
     function renderMasterRegistry() {
       const tbody = document.getElementById("masterCompanyRows");
       const list = loadRegistry();
       if (!list.length) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#64748b;">No companies added yet.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#64748b;">No companies added yet.</td></tr>`;
         return;
       }
-      tbody.innerHTML = list.map(c => `
-        <tr>
-          <td><strong>${c.id}</strong></td>
-          <td>${c.name}</td>
-          <td>${c.username}</td>
-          <td>${c.password}</td>
-          <td>${c.created}</td>
-          <td><button class="btn btn-rose btn-sm" onclick="removeCompanyAccount('${c.id}')">Remove</button></td>
-        </tr>
-      `).join("");
+      tbody.innerHTML = list.map(c => {
+        const cRole = c.role || "Admin";
+        const toggleLabel = isProductionRole(cRole) ? "Set Admin" : "Set Production";
+        return `
+          <tr>
+            <td><strong>${c.id}</strong></td>
+            <td>${c.name}</td>
+            <td>${c.username}</td>
+            <td>${c.password}</td>
+            <td><span class="role-pill">${cRole}</span></td>
+            <td>${c.created}</td>
+            <td style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-amber btn-sm" onclick="toggleExistingCompanyRole('${c.id}')">${toggleLabel}</button>
+              <button class="btn btn-rose btn-sm" onclick="removeCompanyAccount('${c.id}')">Remove</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
     }
 
     function removeCompanyAccount(id) {
@@ -2227,15 +2398,15 @@
         let displayCompCode = found.id;
 
         if (matchedSubComp) {
-          loggedRole = `Sub-Company (${matchedSubComp.id})`;
+          loggedRole = matchedSubComp.role || `Sub-Company (${matchedSubComp.id})`;
           displayCompName = `${found.name} — ${matchedSubComp.name}`;
           displayCompCode = `${found.id} / ${matchedSubComp.id}`;
         } else if (normUser(found.username) === usr && found.password === pwd) {
-          loggedRole = "Admin";
+          loggedRole = found.role || "Admin";
         } else {
           const subC = (store.subCompanies || []).find(sc => normUser(sc.username) === usr && sc.password === pwd);
           if (subC) {
-            loggedRole = `Sub-Company (${subC.id})`;
+            loggedRole = subC.role || `Sub-Company (${subC.id})`;
             displayCompName = `${found.name} — ${subC.name}`;
             displayCompCode = `${found.id} / ${subC.id}`;
           } else {
@@ -2250,6 +2421,18 @@
           return;
         }
 
+        if (selectedLoginTabMode === "production" && !isProductionRole(loggedRole)) {
+          err.textContent = "This user does not have Production role. Use Company Login tab.";
+          err.style.display = "block";
+          return;
+        }
+
+        if (selectedLoginTabMode === "company" && isProductionRole(loggedRole)) {
+          err.textContent = "This is a Production ID. Please login using the Production Login tab.";
+          err.style.display = "block";
+          return;
+        }
+
         currentComp = { ...found, activeDisplayName: displayCompName, activeDisplayCode: displayCompCode };
         currentSessionUser = { username: usrRaw, role: loggedRole };
         document.getElementById("authScreen").style.display = "none";
@@ -2257,12 +2440,60 @@
 
         initDefaultDates();
         resetInwardLines();
+        resetReqLines();
         applyCompanyHeader();
+        applyRoleNavigationAccess();
         refreshWorkspace(true);
+        startRequisitionLiveSync();
       } finally {
         btn.disabled = false;
-        btn.textContent = "Login to Workspace";
+        btn.textContent = selectedLoginTabMode === "production" ? "Login to Production Floor" : "Login to Workspace";
       }
+    }
+
+    function applyRoleNavigationAccess() {
+      const prodOnly = currentSessionUser && isProductionRole(currentSessionUser.role);
+      const allPills = [
+        "pillDash",
+        "pillMaster",
+        "pillLevels",
+        "pillInward",
+        "pillRequisition",
+        "pillOutward",
+        "pillReturn",
+        "pillLedger",
+        "pillReportsAdmin"
+      ];
+
+      if (prodOnly) {
+        allPills.forEach(pid => {
+          const el = document.getElementById(pid);
+          if (el) el.style.display = (pid === "pillRequisition" || pid === "pillReturn") ? "inline-flex" : "none";
+        });
+        document.getElementById("hdrLowStockBtn").style.display = "none";
+        document.getElementById("hdrReqAlertBtn").style.display = "none";
+        jumpToTab("tabRequisition");
+      } else {
+        allPills.forEach(pid => {
+          const el = document.getElementById(pid);
+          if (el) el.style.display = "inline-flex";
+        });
+        document.getElementById("hdrLowStockBtn").style.display = "inline-flex";
+        jumpToTab("tabDash");
+      }
+    }
+
+    function startRequisitionLiveSync() {
+      if (reqPollTimer) clearInterval(reqPollTimer);
+      reqPollTimer = setInterval(async () => {
+        if (!currentComp || !currentSessionUser) return;
+        const freshStore = await syncCompanyStoreFromCloud(currentComp.id);
+        renderRequisitionsTable(freshStore);
+        refreshAutoDocNumbers();
+        if (!isProductionRole(currentSessionUser.role)) {
+          checkAndPopupPendingRequisitions(freshStore, false);
+        }
+      }, 6000);
     }
 
     function applyCompanyHeader() {
@@ -2276,7 +2507,7 @@
         `ICSBAB Inventory Control • AB SOFTWARE SOLUTION • User: ${currentSessionUser.username} (${currentSessionUser.role})`;
       document.getElementById("heroWelcome").textContent = `Welcome back, ${titleName}`;
       document.getElementById("subUserScopeHint").textContent =
-        `Create storekeeper or operator logins isolated to ${currentComp.id}.`;
+        `Create storekeeper, operator, or Production logins isolated to ${currentComp.id}.`;
       document.getElementById("subCompanyScopeHint").textContent =
         `Create sub-company logins synced across all devices under ${currentComp.id}.`;
 
@@ -2292,8 +2523,14 @@
       currentComp = null;
       currentSessionUser = null;
       editingItemOriginalCode = null;
+      lastAlertedReqSignature = "";
+      if (reqPollTimer) {
+        clearInterval(reqPollTimer);
+        reqPollTimer = null;
+      }
       document.getElementById("companyView").style.display = "none";
       document.getElementById("masterView").style.display = "none";
+      document.getElementById("requisitionAlertModal").style.display = "none";
       document.getElementById("authScreen").style.display = "flex";
       document.getElementById("formCompanyLogin").reset();
       document.getElementById("formMasterLogin").reset();
@@ -2306,11 +2543,435 @@
       if (btnEl) btnEl.classList.add("active");
       refreshAutoDocNumbers();
       if (panelId === "tabLevels") renderMonthLevelsTable();
+      if (panelId === "tabRequisition" && currentComp) {
+        renderRequisitionsTable(loadCompStore(currentComp.id));
+      }
     }
 
     function jumpToTab(panelId) {
       const targetBtn = Array.from(document.querySelectorAll(".tab-pill")).find(b => b.getAttribute("onclick").includes(panelId));
       switchTab(panelId, targetBtn);
+    }
+
+    // ==================== MACHINE-WISE MULTI-RM MATERIAL REQUISITION ====================
+    function buildRmOnlyOptionsHtml(store) {
+      const rmItems = (store.items || []).filter(i => normId(i.category) === "RM");
+      const sourceList = rmItems.length > 0 ? rmItems : (store.items || []);
+      return `<option value="">-- Select RM from Master --</option>` +
+        sourceList.map(i => `<option value="${i.code}">[${i.category}] ${i.code} - ${i.name} (${i.grade})</option>`).join("");
+    }
+
+    function resetReqLines() {
+      const wrap = document.getElementById("reqLinesContainer");
+      if (!wrap) return;
+      wrap.innerHTML = "";
+      addReqLineRow();
+    }
+
+    function addReqLineRow() {
+      const store = currentComp ? loadCompStore(currentComp.id) : { items: [] };
+      const wrap = document.getElementById("reqLinesContainer");
+      if (!wrap) return;
+      const rowId = "reqRow_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+      const div = document.createElement("div");
+      div.className = "req-line-row";
+      div.id = rowId;
+      div.innerHTML = `
+        <div class="field">
+          <label>Machine No / Name *</label>
+          <input type="text" class="req-row-machine" placeholder="e.g. M/C-01" required />
+        </div>
+        <div class="field">
+          <label>Select RM (From RM Master) *</label>
+          <select class="req-row-item" onchange="onReqRowItemChange('${rowId}')" required>
+            ${buildRmOnlyOptionsHtml(store)}
+          </select>
+        </div>
+        <div class="field">
+          <label>Grade &amp; Available Stock (Auto)</label>
+          <input type="text" class="req-row-auto" readonly placeholder="Auto-fetched" />
+        </div>
+        <div class="field">
+          <label>Required Qty *</label>
+          <input type="number" step="0.01" class="req-row-qty" placeholder="Enter Qty" required />
+        </div>
+        <div>
+          <button type="button" class="btn btn-rose btn-sm" onclick="removeReqLineRow('${rowId}')">Remove</button>
+        </div>
+      `;
+      wrap.appendChild(div);
+    }
+
+    function removeReqLineRow(rowId) {
+      const wrap = document.getElementById("reqLinesContainer");
+      if (wrap.children.length <= 1) {
+        alert("At least one Machine & RM row is required.");
+        return;
+      }
+      const el = document.getElementById(rowId);
+      if (el) el.remove();
+    }
+
+    function onReqRowItemChange(rowId) {
+      const row = document.getElementById(rowId);
+      if (!row || !currentComp) return;
+      const code = row.querySelector(".req-row-item").value;
+      const store = loadCompStore(currentComp.id);
+      const item = store.items.find(i => normId(i.code) === normId(code));
+      if (item) {
+        const stockRow = computeStockAsOnDate(store, todayISO()).find(r => normId(r.code) === normId(code));
+        const avail = stockRow ? stockRow.closingQty : 0;
+        row.querySelector(".req-row-auto").value = `Grade: ${item.grade} | Stock: ${avail}`;
+      } else {
+        row.querySelector(".req-row-auto").value = "";
+      }
+    }
+
+    function submitMaterialRequisition(e) {
+      e.preventDefault();
+      if (!currentComp) return;
+      const store = loadCompStore(currentComp.id);
+      const reqDate = document.getElementById("reqDate").value || todayISO();
+      const reqNo = normId(document.getElementById("reqSlipNo").value) || generateNextReqNumber(store);
+      const reqBy = document.getElementById("reqBy").value.trim() || currentSessionUser.username;
+
+      const rows = Array.from(document.querySelectorAll("#reqLinesContainer .req-line-row"));
+      const lines = [];
+
+      for (const r of rows) {
+        const machine = r.querySelector(".req-row-machine").value.trim().toUpperCase();
+        const code = r.querySelector(".req-row-item").value;
+        const qty = parseFloat(r.querySelector(".req-row-qty").value);
+        const item = store.items.find(i => normId(i.code) === normId(code));
+
+        if (!machine || !item || isNaN(qty) || qty <= 0) {
+          alert("Please enter Machine No, select RM from Master, and enter valid Required Qty in all rows.");
+          return;
+        }
+
+        lines.push({
+          machine,
+          code: item.code,
+          name: item.name,
+          grade: item.grade,
+          category: item.category,
+          qty
+        });
+      }
+
+      const newReq = {
+        reqId: "REQID-" + Date.now(),
+        reqNo,
+        dt: reqDate,
+        requestedBy: reqBy,
+        createdByUser: currentSessionUser.username,
+        status: "PENDING",
+        issueSlipNo: "-",
+        lines,
+        ts: Date.now()
+      };
+
+      store.requisitions.unshift(newReq);
+      saveCompStore(currentComp.id, store);
+
+      resetReqLines();
+      document.getElementById("reqBy").value = "";
+      initDefaultDates();
+      refreshWorkspace(false);
+      downloadMaterialRequisitionPDF(reqNo);
+    }
+
+    function renderRequisitionsTable(store) {
+      const tbody = document.getElementById("requisitionManageRows");
+      if (!tbody) return;
+      const list = store.requisitions || [];
+      const prodOnly = currentSessionUser && isProductionRole(currentSessionUser.role);
+
+      if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:14px;">No material requisitions created yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map(req => {
+        const summary = (req.lines || []).map(l => `<strong>${l.machine}</strong>: ${l.code} - ${l.name} (${l.grade}) × <strong>${l.qty}</strong>`).join("<br>");
+        const isPending = req.status === "PENDING";
+        const statusBadge = isPending
+          ? `<span class="st-badge st-yellow">PENDING</span>`
+          : `<span class="st-badge st-green">ISSUED</span>`;
+
+        return `
+          <tr>
+            <td><strong>${req.reqNo}</strong></td>
+            <td>${req.dt}</td>
+            <td>${req.requestedBy}</td>
+            <td>${summary}</td>
+            <td>${statusBadge}</td>
+            <td><strong>${req.issueSlipNo || "-"}</strong></td>
+            <td style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-blue btn-sm" onclick="downloadMaterialRequisitionPDF('${req.reqNo}')">Req PDF</button>
+              ${isPending && !prodOnly ? `<button type="button" class="btn btn-emerald btn-sm" onclick="issueMaterialFromRequisition('${req.reqNo}')">Issue Material (1 Slip)</button>` : ""}
+              ${!isPending && req.issueSlipNo && req.issueSlipNo !== "-" ? `<button type="button" class="btn btn-amber btn-sm" onclick="downloadSingleIssueSlipPDF('${req.issueSlipNo}')">Issue Slip PDF</button>` : ""}
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function checkAndPopupPendingRequisitions(store, forceOpen) {
+      if (!currentSessionUser || isProductionRole(currentSessionUser.role)) return;
+      const pending = (store.requisitions || []).filter(r => r.status === "PENDING");
+      const btn = document.getElementById("hdrReqAlertBtn");
+      const cntEl = document.getElementById("hdrReqCount");
+
+      if (pending.length > 0) {
+        btn.style.display = "inline-flex";
+        cntEl.textContent = pending.length;
+        const signature = pending.map(p => p.reqNo).join(",");
+        if (forceOpen || signature !== lastAlertedReqSignature) {
+          lastAlertedReqSignature = signature;
+          openRequisitionAlertModal();
+        }
+      } else {
+        btn.style.display = "none";
+        cntEl.textContent = "0";
+      }
+    }
+
+    function openRequisitionAlertModal() {
+      if (!currentComp) return;
+      const store = loadCompStore(currentComp.id);
+      const pending = (store.requisitions || []).filter(r => r.status === "PENDING");
+      const body = document.getElementById("requisitionAlertBody");
+
+      if (!pending.length) {
+        body.innerHTML = `<p style="color:#64748b;font-size:13px;">No pending material requisitions.</p>`;
+      } else {
+        body.innerHTML = pending.map(req => `
+          <div style="border:1px solid #cbd5e1;border-radius:10px;padding:12px;margin-bottom:12px;background:#f8fafc;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+              <div>
+                <strong style="font-size:14px;color:#0f172a;">${req.reqNo}</strong>
+                <span style="font-size:11.5px;color:#475569;"> • Date: ${req.dt} • By: ${req.requestedBy}</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-blue btn-sm" onclick="downloadMaterialRequisitionPDF('${req.reqNo}')">Download Requisition PDF</button>
+                <button type="button" class="btn btn-emerald btn-sm" onclick="issueMaterialFromRequisition('${req.reqNo}')">Issue All &amp; Generate Single Issue Slip</button>
+              </div>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Machine No</th>
+                  <th>RM Code</th>
+                  <th>RM Name</th>
+                  <th>Grade</th>
+                  <th>Required Qty</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(req.lines || []).map(l => `
+                  <tr>
+                    <td><strong>${l.machine}</strong></td>
+                    <td>${l.code}</td>
+                    <td>${l.name}</td>
+                    <td>${l.grade}</td>
+                    <td><strong>${l.qty}</strong></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `).join("");
+      }
+
+      document.getElementById("requisitionAlertModal").style.display = "flex";
+    }
+
+    function issueMaterialFromRequisition(reqNo) {
+      if (!currentComp) return;
+      const store = loadCompStore(currentComp.id);
+      const req = (store.requisitions || []).find(r => normId(r.reqNo) === normId(reqNo));
+      if (!req || req.status !== "PENDING") return;
+
+      // Aggregate required qty per item code to validate total FIFO stock before deducting
+      const neededByCode = {};
+      for (const line of req.lines) {
+        const c = normId(line.code);
+        neededByCode[c] = (neededByCode[c] || 0) + (parseFloat(line.qty) || 0);
+      }
+
+      for (const code of Object.keys(neededByCode)) {
+        const lots = store.lots.filter(l => normId(l.code) === code && l.qty > 0);
+        const avail = lots.reduce((s, l) => s + l.qty, 0);
+        if (neededByCode[code] > avail) {
+          alert(`Insufficient FIFO stock for ${code}. Available: ${avail}, Required: ${neededByCode[code]}`);
+          return;
+        }
+      }
+
+      const singleSlipNo = generateNextSlipNumber(store);
+      const dtISO = todayISO();
+      const batchId = "OUTB-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
+
+      for (const line of req.lines) {
+        const code = normId(line.code);
+        const item = store.items.find(i => normId(i.code) === code);
+        let need = parseFloat(line.qty) || 0;
+        const lots = store.lots.filter(l => normId(l.code) === code && l.qty > 0).sort((a, b) => a.ts - b.ts);
+
+        for (const l of lots) {
+          if (need <= 0) break;
+          const take = Math.min(l.qty, need);
+          l.qty -= take;
+          need -= take;
+
+          store.ledger.unshift({
+            entryId: "LED-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+            batchId,
+            lotId: l.lotId || "",
+            dt: dtISO,
+            type: "OUTWARD",
+            ref: singleSlipNo,
+            reqNo: req.reqNo,
+            machine: line.machine,
+            category: item ? item.category : (line.category || "RM"),
+            code: line.code,
+            name: line.name,
+            grn: l.grn,
+            lot: l.lot,
+            qty: -take,
+            rate: l.price,
+            amt: take * l.price
+          });
+        }
+      }
+
+      req.status = "ISSUED";
+      req.issueSlipNo = singleSlipNo;
+      req.issuedDate = dtISO;
+      req.issuedBy = currentSessionUser.username;
+
+      saveCompStore(currentComp.id, store);
+      document.getElementById("requisitionAlertModal").style.display = "none";
+      refreshWorkspace(false);
+      downloadSingleIssueSlipPDF(singleSlipNo);
+    }
+
+    function downloadMaterialRequisitionPDF(reqNo) {
+      if (!currentComp) return;
+      const store = loadCompStore(currentComp.id);
+      const req = (store.requisitions || []).find(r => normId(r.reqNo) === normId(reqNo));
+      if (!req) return;
+
+      const rowsHtml = (req.lines || []).map((l, idx) => `
+        <tr>
+          <td style="border:1px solid #cbd5e1;padding:7px;">${idx + 1}</td>
+          <td style="border:1px solid #cbd5e1;padding:7px;"><strong>${l.machine}</strong></td>
+          <td style="border:1px solid #cbd5e1;padding:7px;">${l.code}</td>
+          <td style="border:1px solid #cbd5e1;padding:7px;">${l.name}</td>
+          <td style="border:1px solid #cbd5e1;padding:7px;">${l.grade}</td>
+          <td style="border:1px solid #cbd5e1;padding:7px;"><strong>${l.qty}</strong></td>
+        </tr>
+      `).join("");
+
+      const sheet = document.getElementById("pdfPrintSheet");
+      sheet.innerHTML = `
+        <div style="border:2px solid #0f172a;border-radius:10px;padding:20px;font-family:'Segoe UI',sans-serif;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;">
+            <div>
+              <h2 style="margin:0;font-size:18px;">${currentComp.activeDisplayName || currentComp.name} (${currentComp.activeDisplayCode || currentComp.id})</h2>
+              <div style="font-size:12px;font-weight:800;color:#1d4ed8;margin-top:2px;">MATERIAL REQUISITION SLIP (PRODUCTION TO STORE)</div>
+            </div>
+            <div style="text-align:right;font-size:12px;">
+              <div><strong>Requisition No:</strong> ${req.reqNo}</div>
+              <div><strong>Date:</strong> ${req.dt}</div>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:12px;">
+            <span><strong>Requested By:</strong> ${req.requestedBy}</span>
+            <span><strong>Status:</strong> ${req.status} ${req.issueSlipNo && req.issueSlipNo !== "-" ? `(${req.issueSlipNo})` : ""}</span>
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead>
+              <tr>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Sr.</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Machine No</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">RM Code</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Material Name</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Grade</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Required Qty</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <div style="display:flex;justify-content:space-between;margin-top:34px;font-size:12px;">
+            <div><strong>Production Sign:</strong> ______________________</div>
+            <div><strong>Store Approval Sign:</strong> ______________________</div>
+          </div>
+          <p style="margin-top:18px;font-size:10.5px;color:#64748b;">${COPYRIGHT_TEXT}</p>
+        </div>
+      `;
+      window.print();
+    }
+
+    function downloadSingleIssueSlipPDF(slipNo) {
+      if (!currentComp) return;
+      const store = loadCompStore(currentComp.id);
+      const entries = (store.ledger || []).filter(l => l.type === "OUTWARD" && normId(l.ref) === normId(slipNo));
+      if (!entries.length) return;
+
+      const linkedReq = (store.requisitions || []).find(r => normId(r.issueSlipNo) === normId(slipNo));
+      const issueDt = entries[0].dt || todayISO();
+
+      const rowsHtml = entries.map((e, idx) => `
+        <tr>
+          <td style="border:1px solid #cbd5e1;padding:7px;">${idx + 1}</td>
+          <td style="border:1px solid #cbd5e1;padding:7px;"><strong>${e.machine || (linkedReq ? "PRODN" : "-")}</strong></td>
+          <td style="border:1px solid #cbd5e1;padding:7px;">${e.code} — ${e.name}</td>
+          <td style="border:1px solid #cbd5e1;padding:7px;">${e.grn}</td>
+          <td style="border:1px solid #cbd5e1;padding:7px;"><strong>${e.lot}</strong></td>
+          <td style="border:1px solid #cbd5e1;padding:7px;"><strong>${Math.abs(parseFloat(e.qty) || 0)}</strong></td>
+        </tr>
+      `).join("");
+
+      const sheet = document.getElementById("pdfPrintSheet");
+      sheet.innerHTML = `
+        <div style="border:2px solid #0f172a;border-radius:10px;padding:20px;font-family:'Segoe UI',sans-serif;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;">
+            <div>
+              <h2 style="margin:0;font-size:18px;">${currentComp.activeDisplayName || currentComp.name} (${currentComp.activeDisplayCode || currentComp.id})</h2>
+              <div style="font-size:12px;font-weight:800;color:#059669;margin-top:2px;">SINGLE MATERIAL ISSUE SLIP (FIFO STORE ISSUE)</div>
+            </div>
+            <div style="text-align:right;font-size:12px;">
+              <div><strong>Issue Slip No:</strong> ${slipNo}</div>
+              <div><strong>Issue Date:</strong> ${issueDt}</div>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:12px;">
+            <span><strong>Against Requisition:</strong> ${linkedReq ? linkedReq.reqNo : (entries[0].reqNo || "Direct Issue")}</span>
+            <span><strong>Issued By:</strong> ${linkedReq && linkedReq.issuedBy ? linkedReq.issuedBy : currentSessionUser.username}</span>
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead>
+              <tr>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Sr.</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Machine No</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Material</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">FIFO GRN No</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">FIFO Lot No</th>
+                <th style="border:1px solid #cbd5e1;padding:7px;">Issued Qty</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <div style="display:flex;justify-content:space-between;margin-top:34px;font-size:12px;">
+            <div><strong>Issued By (Store):</strong> ______________________</div>
+            <div><strong>Received By (Production):</strong> ______________________</div>
+          </div>
+          <p style="margin-top:18px;font-size:10.5px;color:#64748b;">${COPYRIGHT_TEXT}</p>
+        </div>
+      `;
+      window.print();
     }
 
     function saveMasterItem(e) {
@@ -2909,7 +3570,7 @@
       const adminRow = `
         <tr>
           <td><strong>${currentComp.username}</strong></td>
-          <td><span class="role-pill">Admin</span></td>
+          <td><span class="role-pill">${currentComp.role || "Admin"}</span></td>
           <td style="color:#64748b;">Active Session</td>
         </tr>
       `;
@@ -2964,7 +3625,8 @@
             ledger: restoredStore.ledger || [],
             subUsers: restoredStore.subUsers || [],
             subCompanies: restoredStore.subCompanies || [],
-            monthLevels: restoredStore.monthLevels || {}
+            monthLevels: restoredStore.monthLevels || {},
+            requisitions: restoredStore.requisitions || []
           });
           refreshWorkspace(false);
           alert("Company JSON backup restored.");
@@ -3064,10 +3726,16 @@
     function refreshWorkspace(showPopup) {
       const store = loadCompStore(currentComp.id);
       const opts = buildItemOptionsHtml(store);
+      const rmOpts = buildRmOnlyOptionsHtml(store);
 
       document.querySelectorAll(".in-row-item").forEach(sel => {
         const prev = sel.value;
         sel.innerHTML = opts;
+        if (prev) sel.value = prev;
+      });
+      document.querySelectorAll(".req-row-item").forEach(sel => {
+        const prev = sel.value;
+        sel.innerHTML = rmOpts;
         if (prev) sel.value = prev;
       });
       document.getElementById("outSelItem").innerHTML = opts;
@@ -3075,6 +3743,7 @@
 
       refreshAutoDocNumbers();
       renderMasterItemsTable(store);
+      renderRequisitionsTable(store);
 
       const activeDateVal = (document.getElementById("closingStockDate") && document.getElementById("closingStockDate").value) || todayISO();
       computedStockRows = computeStockAsOnDate(store, activeDateVal);
@@ -3159,8 +3828,12 @@
       renderSubCompaniesTable(store);
       renderSubUsersTable(store);
 
-      if (showPopup && cachedLowList.length > 0) {
-        openLowStockModal();
+      const isProdUser = currentSessionUser && isProductionRole(currentSessionUser.role);
+      if (!isProdUser) {
+        if (showPopup && cachedLowList.length > 0) {
+          openLowStockModal();
+        }
+        checkAndPopupPendingRequisitions(store, showPopup);
       }
     }
 
@@ -3405,6 +4078,7 @@
     }
 
     function openLowStockModal() {
+      if (currentSessionUser && isProductionRole(currentSessionUser.role)) return;
       const box = document.getElementById("statusModalBox");
       const title = document.getElementById("statusModalTitle");
       const desc = document.getElementById("statusModalDesc");
@@ -3454,6 +4128,7 @@
     }
 
     resetInwardLines();
+    resetReqLines();
     syncRegistryFromCloud().catch(() => {});
   </script>
 </body>
