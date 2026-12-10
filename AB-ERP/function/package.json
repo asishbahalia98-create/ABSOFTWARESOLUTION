@@ -1,0 +1,10 @@
+{
+  "name": "ab-erp-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Secure Appwrite connection-check function for AB Software Solution ERP",
+  "main": "src/main.js",
+  "engines": {
+    "node": ">=20"
+  }
+}
