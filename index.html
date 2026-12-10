@@ -273,6 +273,9 @@
                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                 <span id="syncNodeText">Auto-Sync Live</span>
               </span>
+              <button type="button" onclick="manualForceSyncNow()" title="Sync Desktop & Mobile Now" class="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
+                ↻ Sync
+              </button>
             </div>
           </div>
         </div>
@@ -1512,7 +1515,7 @@
               payload: JSON.stringify(stateObj),
               updatedAt: ts,
               updatedBy: user.uid
-            });
+            }, { merge: true });
             pendingCloudWrite = false;
           } catch (err) {
             pendingCloudWrite = true;
@@ -1526,7 +1529,7 @@
             if (snap.exists()) {
               const data = snap.data();
               if (data && data.payload && typeof window.applyRemoteCloudState === 'function') {
-                window.applyRemoteCloudState(data.payload, data.updatedAt || Date.now());
+                window.applyRemoteCloudState(data.payload, data.updatedAt || Date.now(), true);
               }
             }
           } catch (e) {
@@ -1546,10 +1549,13 @@
           if (snap.exists()) {
             const data = snap.data();
             if (data && data.payload && typeof window.applyRemoteCloudState === 'function') {
-              window.applyRemoteCloudState(data.payload, data.updatedAt || 0);
+              window.applyRemoteCloudState(data.payload, data.updatedAt || Date.now(), false);
             }
           } else if (typeof window.getSerializedErpState === 'function') {
-            window.abPushToFirestore(JSON.parse(window.getSerializedErpState()));
+            const cur = JSON.parse(window.getSerializedErpState());
+            if ((cur.companies && cur.companies.length > 2) || hasCustomTenantActivity(cur)) {
+              window.abPushToFirestore(cur);
+            }
           }
 
           if (pendingCloudWrite && typeof window.getSerializedErpState === 'function') {
@@ -1561,6 +1567,15 @@
       } catch (e) {
         console.warn('Firestore initialization skipped:', e);
       }
+    }
+
+    function hasCustomTenantActivity(st) {
+      if (!st || !st.tenants) return false;
+      return Object.keys(st.tenants).some(cid => {
+        if (cid !== 'CMP-101' && cid !== 'CMP-102') return true;
+        const tn = st.tenants[cid];
+        return (tn.materials && tn.materials.length > 4) || (tn.grns && tn.grns.length > 4) || (tn.issues && tn.issues.length > 2);
+      });
     }
 
     initAbFirestoreSync();
@@ -1745,17 +1760,59 @@
       return JSON.stringify(erpState);
     };
 
-    window.applyRemoteCloudState = function (jsonPayload, remoteTs) {
-      if (remoteTs && remoteTs <= window.lastCloudTimestamp) return;
+    function mergeTenantData(localT, remoteT) {
+      if (!remoteT) return localT;
+      if (!localT) return remoteT;
+      return {
+        categories: Array.isArray(remoteT.categories) && remoteT.categories.length ? remoteT.categories : (localT.categories || []),
+        materials: Array.isArray(remoteT.materials) ? remoteT.materials : (localT.materials || []),
+        parts: Array.isArray(remoteT.parts) ? remoteT.parts : (localT.parts || []),
+        grns: Array.isArray(remoteT.grns) ? remoteT.grns : (localT.grns || []),
+        issues: Array.isArray(remoteT.issues) ? remoteT.issues : (localT.issues || []),
+        fgLots: Array.isArray(remoteT.fgLots) ? remoteT.fgLots : (localT.fgLots || []),
+        plans: Array.isArray(remoteT.plans) ? remoteT.plans : (localT.plans || []),
+        dispatches: Array.isArray(remoteT.dispatches) ? remoteT.dispatches : (localT.dispatches || []),
+        tasks: Array.isArray(remoteT.tasks) ? remoteT.tasks : (localT.tasks || [])
+      };
+    }
+
+    window.applyRemoteCloudState = function (jsonPayload, remoteTs, forceApply = false) {
+      if (!forceApply && remoteTs && remoteTs < window.lastCloudTimestamp) return;
       try {
         const parsed = JSON.parse(jsonPayload);
         if (parsed && parsed.tenants && Array.isArray(parsed.companies) && Array.isArray(parsed.users)) {
-          window.lastCloudTimestamp = remoteTs || Date.now();
-          erpState = parsed;
-          safeSetItem(STORAGE_KEY, jsonPayload);
+          window.lastCloudTimestamp = Math.max(window.lastCloudTimestamp, remoteTs || Date.now());
+
+          const mergedCompanies = [...parsed.companies];
+          erpState.companies.forEach(lc => {
+            if (!mergedCompanies.some(rc => rc.id === lc.id)) mergedCompanies.push(lc);
+          });
+
+          const mergedUsers = [...parsed.users];
+          erpState.users.forEach(lu => {
+            if (!mergedUsers.some(ru => ru.id === lu.id || (ru.companyId === lu.companyId && ru.email === lu.email))) {
+              mergedUsers.push(lu);
+            }
+          });
+
+          const mergedTenants = { ...erpState.tenants };
+          Object.keys(parsed.tenants).forEach(cid => {
+            mergedTenants[cid] = mergeTenantData(erpState.tenants[cid], parsed.tenants[cid]);
+          });
+
+          erpState = {
+            ...erpState,
+            ...parsed,
+            companies: mergedCompanies,
+            users: mergedUsers,
+            tenants: mergedTenants
+          };
+
+          const finalSerialized = JSON.stringify(erpState);
+          safeSetItem(STORAGE_KEY, finalSerialized);
           const syncBox = document.getElementById('syncPayloadBox');
           if (syncBox && !document.getElementById('cloudConfigModal').classList.contains('hidden')) {
-            syncBox.value = jsonPayload;
+            syncBox.value = finalSerialized;
           }
           if (currentSession) {
             configureTenantHeader();
@@ -1764,6 +1821,19 @@
         }
       } catch (e) { /* ignore malformed payload */ }
     };
+
+    async function manualForceSyncNow() {
+      showToast('Syncing with cloud...', 'info');
+      await pullCloudStateIfConfigured();
+      if (typeof window.abPushToFirestore === 'function') {
+        await window.abPushToFirestore(erpState);
+      }
+      if (currentSession) {
+        configureTenantHeader();
+        refreshAllModules();
+      }
+      showToast('Desktop & Mobile Data Synced!', 'success');
+    }
 
     async function persistState(toastMsg) {
       const serialized = JSON.stringify(erpState);
@@ -1779,7 +1849,7 @@
       } else {
         setTimeout(() => {
           if (typeof window.abPushToFirestore === 'function') window.abPushToFirestore(erpState);
-        }, 1500);
+        }, 1200);
       }
 
       const cloudUrl = safeGetItem(CLOUD_URL_KEY);
@@ -1804,13 +1874,11 @@
       const cloudUrl = safeGetItem(CLOUD_URL_KEY);
       if (!cloudUrl) return;
       try {
-        const res = await fetch(`${cloudUrl.replace(/\/$/, '')}/ab_erp_state.json`);
+        const res = await fetch(`${cloudUrl.replace(/\/$/, '')}/ab_erp_state.json?t=${Date.now()}`);
         if (res.ok) {
           const remote = await res.json();
           if (remote && remote.tenants) {
-            erpState = remote;
-            safeSetItem(STORAGE_KEY, JSON.stringify(erpState));
-            if (currentSession) refreshAllModules();
+            window.applyRemoteCloudState(JSON.stringify(remote), Date.now(), true);
           }
         }
       } catch (e) { /* offline fallback */ }
@@ -4077,6 +4145,18 @@
       try { init3dLiquidCrystal(); } catch (e) {}
       try { if (typeof lucide !== 'undefined') lucide.createIcons(); } catch (e) {}
       pullCloudStateIfConfigured();
+
+      setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          pullCloudStateIfConfigured();
+        }
+      }, 5000);
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          pullCloudStateIfConfigured();
+        }
+      });
     };
   </script>
 </body>
