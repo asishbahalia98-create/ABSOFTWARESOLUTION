@@ -1477,10 +1477,12 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     window.abCloudSyncReady = false;
     window.abPushToFirestore = null;
+    window.abForcePullFirestore = null;
+    let pendingCloudWrite = false;
 
     async function initAbFirestoreSync() {
       try {
@@ -1504,12 +1506,31 @@
 
         window.abPushToFirestore = async (stateObj) => {
           try {
+            const ts = Date.now();
+            window.lastCloudTimestamp = ts;
             await setDoc(stateDocRef, {
               payload: JSON.stringify(stateObj),
-              updatedAt: Date.now()
+              updatedAt: ts,
+              updatedBy: user.uid
             });
+            pendingCloudWrite = false;
           } catch (err) {
+            pendingCloudWrite = true;
             console.warn('Firestore sync write error:', err);
+          }
+        };
+
+        window.abForcePullFirestore = async () => {
+          try {
+            const snap = await getDoc(stateDocRef);
+            if (snap.exists()) {
+              const data = snap.data();
+              if (data && data.payload && typeof window.applyRemoteCloudState === 'function') {
+                window.applyRemoteCloudState(data.payload, data.updatedAt || Date.now());
+              }
+            }
+          } catch (e) {
+            console.warn('Force pull error:', e);
           }
         };
 
@@ -1528,6 +1549,10 @@
               window.applyRemoteCloudState(data.payload, data.updatedAt || 0);
             }
           } else if (typeof window.getSerializedErpState === 'function') {
+            window.abPushToFirestore(JSON.parse(window.getSerializedErpState()));
+          }
+
+          if (pendingCloudWrite && typeof window.getSerializedErpState === 'function') {
             window.abPushToFirestore(JSON.parse(window.getSerializedErpState()));
           }
         }, (err) => {
@@ -1714,20 +1739,24 @@
     }
 
     let erpState = loadState();
-    let lastCloudTimestamp = 0;
+    window.lastCloudTimestamp = 0;
 
     window.getSerializedErpState = function () {
       return JSON.stringify(erpState);
     };
 
     window.applyRemoteCloudState = function (jsonPayload, remoteTs) {
-      if (remoteTs && remoteTs <= lastCloudTimestamp) return;
+      if (remoteTs && remoteTs <= window.lastCloudTimestamp) return;
       try {
         const parsed = JSON.parse(jsonPayload);
         if (parsed && parsed.tenants && Array.isArray(parsed.companies) && Array.isArray(parsed.users)) {
-          lastCloudTimestamp = remoteTs || Date.now();
+          window.lastCloudTimestamp = remoteTs || Date.now();
           erpState = parsed;
           safeSetItem(STORAGE_KEY, jsonPayload);
+          const syncBox = document.getElementById('syncPayloadBox');
+          if (syncBox && !document.getElementById('cloudConfigModal').classList.contains('hidden')) {
+            syncBox.value = jsonPayload;
+          }
           if (currentSession) {
             configureTenantHeader();
             refreshAllModules();
@@ -1738,15 +1767,19 @@
 
     async function persistState(toastMsg) {
       const serialized = JSON.stringify(erpState);
-      lastCloudTimestamp = Date.now();
+      window.lastCloudTimestamp = Date.now();
       safeSetItem(STORAGE_KEY, serialized);
 
       if (syncChannel) {
-        try { syncChannel.postMessage({ type: 'STATE_UPDATED', ts: lastCloudTimestamp }); } catch (e) {}
+        try { syncChannel.postMessage({ type: 'STATE_UPDATED', ts: window.lastCloudTimestamp }); } catch (e) {}
       }
 
       if (typeof window.abPushToFirestore === 'function') {
-        window.abPushToFirestore(erpState);
+        await window.abPushToFirestore(erpState);
+      } else {
+        setTimeout(() => {
+          if (typeof window.abPushToFirestore === 'function') window.abPushToFirestore(erpState);
+        }, 1500);
       }
 
       const cloudUrl = safeGetItem(CLOUD_URL_KEY);
@@ -1765,6 +1798,9 @@
     }
 
     async function pullCloudStateIfConfigured() {
+      if (typeof window.abForcePullFirestore === 'function') {
+        await window.abForcePullFirestore();
+      }
       const cloudUrl = safeGetItem(CLOUD_URL_KEY);
       if (!cloudUrl) return;
       try {
@@ -2028,11 +2064,20 @@
         return;
       }
 
-      const matchedUser = erpState.users.find(u =>
+      let matchedUser = erpState.users.find(u =>
         (!compId || u.companyId.toUpperCase() === compId) &&
         u.email.replace(/\s+/g, '').toLowerCase() === email &&
         String(u.password).trim() === pass
       );
+
+      if (!matchedUser && typeof window.abForcePullFirestore === 'function') {
+        await window.abForcePullFirestore();
+        matchedUser = erpState.users.find(u =>
+          (!compId || u.companyId.toUpperCase() === compId) &&
+          u.email.replace(/\s+/g, '').toLowerCase() === email &&
+          String(u.password).trim() === pass
+        );
+      }
 
       if (matchedUser) {
         currentSession = { role: matchedUser.role, companyId: matchedUser.companyId, user: matchedUser };
@@ -2040,7 +2085,21 @@
         return;
       }
 
-      showToast('Invalid ID or Password. If created on Desktop, open Multi-Device Sync & Link.', 'error');
+      showToast('Invalid ID or Password. Check credentials or open Multi-Device Sync & Link.', 'error');
+    }
+    function getActiveTenant() {
+      const cid = currentSession.role === 'MASTER_ADMIN' ? erpState.activeCompanyId : currentSession.companyId;
+      if (!erpState.tenants[cid]) {
+        erpState.tenants[cid] = {
+          categories: [
+            { code: 'RM', name: 'Raw Material', group: 'INPUT' },
+            { code: 'BOP', name: 'Bought-Out Parts', group: 'INPUT' },
+            { code: 'FG', name: 'Finished Goods', group: 'OUTPUT' }
+          ],
+          materials: [], parts: [], grns: [], issues: [], fgLots: [], plans: [], dispatches: [], tasks: []
+        };
+      }
+      return erpState.tenants[cid];
     }
 
     function enterWorkspace() {
