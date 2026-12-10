@@ -222,7 +222,19 @@
             </button>
           </form>
 
-          <div class="mt-6 pt-4 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-500">
+          <div class="mt-4 pt-3 border-t border-slate-200/80">
+            <div class="text-[11px] font-semibold text-slate-500 mb-2">1-Tap Instant Mobile / Desktop Login:</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="instantDemoLogin('master')" class="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+                Master Admin Login
+              </button>
+              <button type="button" onclick="instantDemoLogin('company')" class="py-2 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-semibold transition">
+                Company Login (CMP-101)
+              </button>
+            </div>
+          </div>
+
+          <div class="mt-4 pt-3 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-500">
             <span class="flex items-center gap-1.5">
               <i data-lucide="server" class="w-3.5 h-3.5 text-blue-600"></i>
               Multi-Device Sync Ready
@@ -1445,10 +1457,33 @@
        APPLICATION ENGINE
   ========================================================== -->
   <script>
-    const STORAGE_KEY = 'AB_ERP_ENTERPRISE_CLUSTER_DB';
+    const STORAGE_KEY = 'AB_ERP_ENTERPRISE_CLUSTER_DB_V2';
     const CLOUD_URL_KEY = 'AB_ERP_FIREBASE_SYNC_URL';
     const TODAY_STR = new Date().toISOString().split('T')[0];
     const MONTH_STR = TODAY_STR.slice(0, 7);
+    let memoryFallbackStorage = {};
+
+    function safeGetItem(key) {
+      try {
+        return window.localStorage.getItem(key);
+      } catch (e) {
+        return memoryFallbackStorage[key] || null;
+      }
+    }
+
+    function safeSetItem(key, val) {
+      memoryFallbackStorage[key] = val;
+      try {
+        window.localStorage.setItem(key, val);
+      } catch (e) { /* sandboxed mobile webview fallback */ }
+    }
+
+    function safeRemoveItem(key) {
+      delete memoryFallbackStorage[key];
+      try {
+        window.localStorage.removeItem(key);
+      } catch (e) { /* ignore */ }
+    }
 
     let loginRoleMode = 'master';
     let currentSession = null;
@@ -1458,41 +1493,18 @@
     let grnCart = [];
     let issueCart = [];
 
-    const syncChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('AB_ERP_LIVE_SYNC_CHANNEL') : null;
-    if (syncChannel) {
-      syncChannel.onmessage = (ev) => {
-        if (ev.data && ev.data.type === 'STATE_UPDATED') {
-          erpState = loadState();
-          if (currentSession) refreshAllModules();
-        }
-      };
-    }
-
-    window.addEventListener('storage', (e) => {
-      if (e.key === STORAGE_KEY) {
-        erpState = loadState();
-        if (currentSession) refreshAllModules();
+    let syncChannel = null;
+    try {
+      if ('BroadcastChannel' in window) {
+        syncChannel = new BroadcastChannel('AB_ERP_LIVE_SYNC_CHANNEL');
+        syncChannel.onmessage = (ev) => {
+          if (ev.data && ev.data.type === 'STATE_UPDATED') {
+            erpState = loadState();
+            if (currentSession) refreshAllModules();
+          }
+        };
       }
-    });
-
-    function buildSeedDatabase() {
-      return {
-        masterAdmin: {
-          email: 'admin@absoftware.in',
-          password: '123',
-          name: 'Asish Bahalia (Master Admin)'
-        },
-        activeCompanyId: 'CMP-101',
-        companies: [
-          { id: 'CMP-101', name: 'Apex Precision Auto Components Pvt Ltd', gstin: '24AABCA9921F1Z2' },
-          { id: 'CMP-102', name: 'Bharat Forge & Stamping Works', gstin: '27AAACB4412M1Z8' }
-        ],
-        users: [
-          { id: 'U-1', companyId: 'CMP-101', name: 'Rajesh Sharma', email: 'rajesh@apex.in', password: '123', role: 'COMPANY_ADMIN' },
-          { id: 'U-2', companyId: 'CMP-101', name: 'Suresh Store Exec', email: 'store@apex.in', password: '123', role: 'STORE_EXEC' },
-          { id: 'U-3', companyId: 'CMP-102', name: 'Vikram Deshmukh', email: 'vikram@bharat.in', password: '123', role: 'COMPANY_ADMIN' }
-        ],
-        tenants: {
+    } catch (e) { syncChannel = null; }
           'CMP-101': {
             categories: [
               { code: 'RM', name: 'Raw Material', group: 'INPUT' },
@@ -1574,9 +1586,9 @@
     function loadState() {
       const seed = buildSeedDatabase();
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = safeGetItem(STORAGE_KEY);
         if (!raw) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
+          safeSetItem(STORAGE_KEY, JSON.stringify(seed));
           return seed;
         }
         const parsed = JSON.parse(raw);
@@ -1595,10 +1607,12 @@
     let erpState = loadState();
 
     async function persistState(toastMsg) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(erpState));
-      if (syncChannel) syncChannel.postMessage({ type: 'STATE_UPDATED', ts: Date.now() });
+      safeSetItem(STORAGE_KEY, JSON.stringify(erpState));
+      if (syncChannel) {
+        try { syncChannel.postMessage({ type: 'STATE_UPDATED', ts: Date.now() }); } catch (e) {}
+      }
 
-      const cloudUrl = localStorage.getItem(CLOUD_URL_KEY);
+      const cloudUrl = safeGetItem(CLOUD_URL_KEY);
       if (cloudUrl) {
         try {
           await fetch(`${cloudUrl.replace(/\/$/, '')}/ab_erp_state.json`, {
@@ -1614,7 +1628,7 @@
     }
 
     async function pullCloudStateIfConfigured() {
-      const cloudUrl = localStorage.getItem(CLOUD_URL_KEY);
+      const cloudUrl = safeGetItem(CLOUD_URL_KEY);
       if (!cloudUrl) return;
       try {
         const res = await fetch(`${cloudUrl.replace(/\/$/, '')}/ab_erp_state.json`);
@@ -1622,7 +1636,7 @@
           const remote = await res.json();
           if (remote && remote.tenants) {
             erpState = remote;
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(erpState));
+            safeSetItem(STORAGE_KEY, JSON.stringify(erpState));
             if (currentSession) refreshAllModules();
           }
         }
@@ -1630,20 +1644,20 @@
     }
 
     function openCloudConfigModal() {
-      document.getElementById('firebaseUrlInput').value = localStorage.getItem(CLOUD_URL_KEY) || '';
+      document.getElementById('firebaseUrlInput').value = safeGetItem(CLOUD_URL_KEY) || '';
       document.getElementById('cloudConfigModal').classList.remove('hidden');
     }
 
     async function saveCloudSyncUrl() {
       const url = document.getElementById('firebaseUrlInput').value.trim();
       if (!url) return;
-      localStorage.setItem(CLOUD_URL_KEY, url);
+      safeSetItem(CLOUD_URL_KEY, url);
       closeModal('cloudConfigModal');
       await persistState('Cloud Multi-Device Sync Connected!');
     }
 
     function clearCloudSyncUrl() {
-      localStorage.removeItem(CLOUD_URL_KEY);
+      safeRemoveItem(CLOUD_URL_KEY);
       closeModal('cloudConfigModal');
       showToast('Switched to Local Browser Multi-Tab Sync', 'info');
     }
@@ -1800,19 +1814,54 @@
       inp.type = inp.type === 'password' ? 'text' : 'password';
     }
 
+    function instantDemoLogin(mode) {
+      if (mode === 'master') {
+        switchLoginRole('master');
+        document.getElementById('loginEmail').value = erpState.masterAdmin.email;
+        document.getElementById('loginPassword').value = erpState.masterAdmin.password;
+        currentSession = { role: 'MASTER_ADMIN', companyId: erpState.activeCompanyId, user: erpState.masterAdmin };
+        enterWorkspace();
+      } else {
+        switchLoginRole('company');
+        const cUser = erpState.users.find(u => u.companyId === 'CMP-101') || erpState.users[0];
+        if (cUser) {
+          document.getElementById('loginCompanyCode').value = cUser.companyId;
+          document.getElementById('loginEmail').value = cUser.email;
+          document.getElementById('loginPassword').value = cUser.password;
+          currentSession = { role: cUser.role, companyId: cUser.companyId, user: cUser };
+          enterWorkspace();
+        }
+      }
+    }
+
     async function handleLogin(e) {
-      e.preventDefault();
+      if (e) e.preventDefault();
       await pullCloudStateIfConfigured();
 
       const email = document.getElementById('loginEmail').value.replace(/\s+/g, '').toLowerCase();
       const pass = document.getElementById('loginPassword').value.trim();
       const compId = document.getElementById('loginCompanyCode').value.replace(/\s+/g, '').toUpperCase();
 
-      if (email === erpState.masterAdmin.email.toLowerCase() && pass === erpState.masterAdmin.password) {
+      if ((email === erpState.masterAdmin.email.toLowerCase() || email === 'admin') && pass === erpState.masterAdmin.password) {
         currentSession = { role: 'MASTER_ADMIN', companyId: erpState.activeCompanyId, user: erpState.masterAdmin };
         enterWorkspace();
         return;
       }
+
+      const matchedUser = erpState.users.find(u =>
+        (!compId || u.companyId === compId) &&
+        u.email.toLowerCase() === email &&
+        u.password === pass
+      );
+
+      if (matchedUser) {
+        currentSession = { role: matchedUser.role, companyId: matchedUser.companyId, user: matchedUser };
+        enterWorkspace();
+        return;
+      }
+
+      showToast('Invalid ID or Password. Tap 1-Tap Login below or verify credentials.', 'error');
+    }
 
       if (loginRoleMode === 'master') {
         const directCompanyUser = erpState.users.find(u => u.email.toLowerCase() === email && u.password === pass);
@@ -1930,1443 +1979,6 @@
       renderTasksModule();
       renderReportsModule();
       renderAdminModule();
-      lucide.createIcons();
-    }
-
-    // =========================================================
-    // THRESHOLD HEALTH & CLICKABLE R/Y/G DRILLDOWN MODAL
-    // =========================================================
-    function evaluateHealthZone(stock, minStock, reorderStock) {
-      if (stock <= minStock) return 'RED';
-      if (stock <= reorderStock) return 'YELLOW';
-      return 'GREEN';
-    }
-
-    function getItemsByZone(zoneFilter) {
-      const t = getActiveTenant();
-      const results = [];
-      t.materials.forEach(m => {
-        const z = evaluateHealthZone(m.stock, m.minStock, m.reorderStock);
-        if (zoneFilter === z || (zoneFilter === 'ALL_ALERTS' && (z === 'RED' || z === 'YELLOW'))) {
-          results.push({ type: m.category, code: m.code, name: m.name, stock: m.stock, unit: m.uom, min: m.minStock, reorder: m.reorderStock, zone: z });
-        }
-      });
-      t.parts.forEach(p => {
-        const z = evaluateHealthZone(p.stock, p.minStock, p.reorderStock);
-        if (zoneFilter === z || (zoneFilter === 'ALL_ALERTS' && (z === 'RED' || z === 'YELLOW'))) {
-          results.push({ type: 'FG', code: p.partNo, name: p.name, stock: p.stock, unit: 'Nos', min: p.minStock, reorder: p.reorderStock, zone: z });
-        }
-      });
-      return results;
-    }
-
-    function openStockAlertModal(zone) {
-      const items = getItemsByZone(zone);
-      const titles = {
-        RED: 'Red Zone Items — Critical Low Stock',
-        YELLOW: 'Yellow Zone Items — Reorder Level Reached',
-        GREEN: 'Green Zone Items — Healthy Stock Position',
-        ALL_ALERTS: 'Active Red & Yellow Threshold Alerts'
-      };
-      document.getElementById('alertModalTitle').textContent = titles[zone] || 'Stock Status';
-      document.getElementById('alertModalSub').textContent = `Showing ${items.length} item(s) in selected category`;
-
-      const list = document.getElementById('stockAlertList');
-      if (items.length === 0) {
-        list.innerHTML = `<div class="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-2xl">No items currently in ${zone} status.</div>`;
-      } else {
-        list.innerHTML = items.map(a => {
-          const cardCls = a.zone === 'RED' ? 'bg-rose-50 border-rose-200' : a.zone === 'YELLOW' ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200';
-          const badgeCls = a.zone === 'RED' ? 'bg-rose-600 text-white' : a.zone === 'YELLOW' ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white';
-          return `
-            <div class="p-3.5 rounded-2xl border flex items-center justify-between ${cardCls}">
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="px-2 py-0.5 rounded text-[10px] font-bold ${badgeCls}">${a.zone}</span>
-                  <span class="font-bold text-xs text-slate-900 mono">${esc(a.code)}</span>
-                  <span class="text-[11px] font-semibold text-slate-500">(${esc(a.type)})</span>
-                </div>
-                <div class="text-sm font-semibold text-slate-800 mt-0.5">${esc(a.name)}</div>
-              </div>
-              <div class="text-right text-xs">
-                <div class="font-extrabold text-slate-900">${a.stock} ${esc(a.unit)}</div>
-                <div class="text-[11px] text-slate-500">Min: ${a.min} | Reorder: ${a.reorder}</div>
-              </div>
-            </div>
-          `;
-        }).join('');
-      }
-      document.getElementById('stockAlertModal').classList.remove('hidden');
-      lucide.createIcons();
-    }
-
-    // =========================================================
-    // HTML5 CANVAS GRAPHICAL CHART HELPERS
-    // =========================================================
-    function prepCanvas(canvasId) {
-      const canvas = document.getElementById(canvasId);
-      if (!canvas) return null;
-      const rect = canvas.parentElement.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.max(300, rect.width) * dpr;
-      canvas.height = Math.max(220, rect.height) * dpr;
-      const ctx = canvas.getContext('2d');
-      ctx.scale(dpr, dpr);
-      return { ctx, w: Math.max(300, rect.width), h: Math.max(220, rect.height) };
-    }
-
-    function drawGroupedBarChart(canvasId, labels, datasets) {
-      const p = prepCanvas(canvasId);
-      if (!p) return;
-      const { ctx, w, h } = p;
-      ctx.clearRect(0, 0, w, h);
-
-      const padTop = 28, padBottom = 36, padLeft = 48, padRight = 16;
-      const chartW = w - padLeft - padRight;
-      const chartH = h - padTop - padBottom;
-
-      let legX = padLeft;
-      ctx.font = '600 11px Inter, sans-serif';
-      datasets.forEach(ds => {
-        ctx.fillStyle = ds.color;
-        ctx.beginPath();
-        ctx.roundRect(legX, 6, 10, 10, 3);
-        ctx.fill();
-        ctx.fillStyle = '#334155';
-        ctx.fillText(ds.label, legX + 15, 15);
-        legX += ctx.measureText(ds.label).width + 32;
-      });
-
-      let maxVal = 10;
-      datasets.forEach(ds => ds.data.forEach(v => { if (v > maxVal) maxVal = v; }));
-      maxVal = Math.ceil(maxVal * 1.15);
-
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-      ctx.lineWidth = 1;
-      ctx.font = '500 10px Inter, sans-serif';
-      ctx.fillStyle = '#64748b';
-      for (let i = 0; i <= 4; i++) {
-        const y = padTop + chartH - (i / 4) * chartH;
-        ctx.beginPath();
-        ctx.moveTo(padLeft, y);
-        ctx.lineTo(w - padRight, y);
-        ctx.stroke();
-        ctx.textAlign = 'right';
-        ctx.fillText(Math.round((i / 4) * maxVal), padLeft - 6, y + 3);
-      }
-
-      if (!labels.length) return;
-      const groupW = chartW / labels.length;
-      const barW = Math.min(26, Math.max(8, (groupW - 20) / datasets.length));
-
-      labels.forEach((lbl, idx) => {
-        const groupCenter = padLeft + idx * groupW + groupW / 2;
-        const totalBarsW = datasets.length * barW + (datasets.length - 1) * 4;
-        let startX = groupCenter - totalBarsW / 2;
-
-        datasets.forEach(ds => {
-          const val = Number(ds.data[idx]) || 0;
-          const barH = (val / maxVal) * chartH;
-          const y = padTop + chartH - barH;
-          ctx.fillStyle = ds.color;
-          ctx.beginPath();
-          ctx.roundRect(startX, y, barW, Math.max(2, barH), [4, 4, 0, 0]);
-          ctx.fill();
-          startX += barW + 4;
-        });
-
-        ctx.fillStyle = '#1e293b';
-        ctx.font = '600 10px Inter, sans-serif';
-        ctx.textAlign = 'center';
-        const shortLbl = lbl.length > 14 ? lbl.slice(0, 13) + '…' : lbl;
-        ctx.fillText(shortLbl, groupCenter, padTop + chartH + 16);
-      });
-    }
-
-    function drawHorizontalBarChart(canvasId, items, barColor, emptyText) {
-      const p = prepCanvas(canvasId);
-      if (!p) return;
-      const { ctx, w, h } = p;
-      ctx.clearRect(0, 0, w, h);
-
-      if (!items.length) {
-        ctx.fillStyle = '#64748b';
-        ctx.font = '500 12px Inter, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(emptyText, w / 2, h / 2);
-        return;
-      }
-
-      const padTop = 10, padBottom = 14, padLeft = 145, padRight = 68;
-      const chartW = w - padLeft - padRight;
-      const rowH = Math.min(28, (h - padTop - padBottom) / items.length);
-      const maxVal = Math.max(10, ...items.map(i => i.val));
-
-      items.forEach((it, idx) => {
-        const y = padTop + idx * rowH + 4;
-        const barH = Math.max(12, rowH - 8);
-        const bw = (it.val / maxVal) * chartW;
-
-        ctx.fillStyle = '#1e293b';
-        ctx.font = '600 10.5px Inter, sans-serif';
-        ctx.textAlign = 'right';
-        const label = it.name.length > 20 ? it.name.slice(0, 19) + '…' : it.name;
-        ctx.fillText(label, padLeft - 8, y + barH * 0.72);
-
-        ctx.fillStyle = 'rgba(226, 232, 240, 0.6)';
-        ctx.beginPath();
-        ctx.roundRect(padLeft, y, chartW, barH, 5);
-        ctx.fill();
-
-        ctx.fillStyle = barColor;
-        ctx.beginPath();
-        ctx.roundRect(padLeft, y, Math.max(4, bw), barH, 5);
-        ctx.fill();
-
-        ctx.fillStyle = '#0f172a';
-        ctx.font = '700 10px Inter, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText(`₹${Math.round(it.val).toLocaleString('en-IN')}`, padLeft + bw + 6, y + barH * 0.72);
-      });
-    }
-
-    // =========================================================
-    // EXECUTIVE DASHBOARD RENDERING
-    // =========================================================
-    function setDashboardHorizon(mode) {
-      dashHorizon = mode;
-      const btnD = document.getElementById('btnHorizonDay');
-      const btnM = document.getElementById('btnHorizonMonth');
-      const dInp = document.getElementById('dashFilterDate');
-      const mInp = document.getElementById('dashFilterMonth');
-
-      if (mode === 'day') {
-        btnD.className = 'px-3 py-1.5 rounded-lg bg-white text-blue-700 shadow-sm';
-        btnM.className = 'px-3 py-1.5 rounded-lg text-slate-600';
-        dInp.classList.remove('hidden');
-        mInp.classList.add('hidden');
-      } else {
-        btnM.className = 'px-3 py-1.5 rounded-lg bg-white text-blue-700 shadow-sm';
-        btnD.className = 'px-3 py-1.5 rounded-lg text-slate-600';
-        mInp.classList.remove('hidden');
-        dInp.classList.add('hidden');
-      }
-      renderDashboard();
-    }
-
-    function renderDashboard() {
-      const t = getActiveTenant();
-      const selDate = document.getElementById('dashFilterDate').value || TODAY_STR;
-      const selMonth = document.getElementById('dashFilterMonth').value || MONTH_STR;
-      const matchPeriod = (dt) => dashHorizon === 'day' ? dt === selDate : (dt || '').startsWith(selMonth);
-
-      let rmVal = 0, bopVal = 0, fgVal = 0, rmCount = 0, bopCount = 0, fgUnits = 0;
-      t.materials.forEach(m => {
-        const val = m.stock * m.rate;
-        if (m.category === 'BOP') { bopVal += val; bopCount++; }
-        else { rmVal += val; rmCount++; }
-      });
-      t.parts.forEach(p => {
-        fgVal += p.stock * p.price;
-        fgUnits += Number(p.stock);
-      });
-
-      document.getElementById('kpiTotalValue').textContent = formatINR(rmVal + bopVal + fgVal);
-      document.getElementById('kpiRmValue').textContent = formatINR(rmVal);
-      document.getElementById('kpiRmQty').textContent = `${rmCount} Active RM/Store SKUs`;
-      document.getElementById('kpiBopValue').textContent = formatINR(bopVal);
-      document.getElementById('kpiBopQty').textContent = `${bopCount} Active BOP SKUs`;
-      document.getElementById('kpiFgValue').textContent = formatINR(fgVal);
-      document.getElementById('kpiFgQty').textContent = `${fgUnits.toLocaleString('en-IN')} Ready FG Units`;
-
-      const redItems = getItemsByZone('RED');
-      const yellowItems = getItemsByZone('YELLOW');
-      const greenItems = getItemsByZone('GREEN');
-      document.getElementById('zoneRedCount').textContent = redItems.length;
-      document.getElementById('zoneYellowCount').textContent = yellowItems.length;
-      document.getElementById('zoneGreenCount').textContent = greenItems.length;
-      document.getElementById('alertCountBadge').textContent = redItems.length + yellowItems.length;
-
-      const cats = ['RM', 'BOP', 'FG'];
-      const inwData = cats.map(c => {
-        if (c === 'FG') return t.fgLots.filter(f => matchPeriod(f.date)).reduce((s, f) => s + Number(f.qty), 0);
-        return t.grns.filter(g => g.category === c && matchPeriod(g.date)).reduce((s, g) => s + Number(g.qty), 0);
-      });
-      const outData = cats.map(c => {
-        if (c === 'FG') return t.dispatches.filter(d => matchPeriod(d.date)).reduce((s, d) => s + Number(d.qty), 0);
-        return t.issues.filter(i => i.category === c && matchPeriod(i.date)).reduce((s, i) => s + Number(i.qty), 0);
-      });
-      const closeData = cats.map(c => {
-        if (c === 'FG') return t.parts.reduce((s, p) => s + Number(p.stock), 0);
-        return t.materials.filter(m => m.category === c).reduce((s, m) => s + Number(m.stock), 0);
-      });
-
-      document.getElementById('chartHorizonBadge1').textContent = dashHorizon === 'day' ? `DAY: ${selDate}` : `MONTH: ${selMonth}`;
-      document.getElementById('chartStockSub').textContent = dashHorizon === 'day' ? `Day-Wise Inward, Outward & Closing Qty (${selDate})` : `Month-Wise Inward, Outward & Closing Qty (${selMonth})`;
-      drawGroupedBarChart('canvasStockMovement', cats, [
-        { label: 'Inward', color: '#10b981', data: inwData },
-        { label: 'Outward', color: '#f43f5e', data: outData },
-        { label: 'Closing Stock', color: '#2563eb', data: closeData }
-      ]);
-
-      const custMap = {};
-      t.plans.filter(p => matchPeriod(p.date)).forEach(p => {
-        if (!custMap[p.customer]) custMap[p.customer] = { plan: 0, actual: 0 };
-        custMap[p.customer].plan += Number(p.planQty);
-      });
-      t.dispatches.filter(d => matchPeriod(d.date)).forEach(d => {
-        if (!custMap[d.customer]) custMap[d.customer] = { plan: 0, actual: 0 };
-        custMap[d.customer].actual += Number(d.qty);
-      });
-
-      const custNames = Object.keys(custMap);
-      const totalPlan = custNames.reduce((s, k) => s + custMap[k].plan, 0);
-      const totalAct = custNames.reduce((s, k) => s + custMap[k].actual, 0);
-      const adherence = totalPlan > 0 ? Math.round((totalAct / totalPlan) * 100) : 100;
-      document.getElementById('planAdherenceBadge').textContent = `${adherence}% Adherence`;
-      document.getElementById('chartPlanSub').textContent = dashHorizon === 'day' ? `Daily Schedule vs Dispatched (${selDate})` : `Monthly Schedule vs Dispatched (${selMonth})`;
-      drawGroupedBarChart('canvasPlanVsActual', custNames, [
-        { label: 'Dispatch Plan', color: '#6366f1', data: custNames.map(k => custMap[k].plan) },
-        { label: 'Actual Outward', color: '#10b981', data: custNames.map(k => custMap[k].actual) }
-      ]);
-
-      document.getElementById('custPlanPeriodBadge').textContent = dashHorizon === 'day' ? `Date: ${selDate}` : `Month: ${selMonth}`;
-      document.getElementById('dashCustomerPlanTable').innerHTML = custNames.length ? custNames.map(c => {
-        const row = custMap[c];
-        const diff = row.actual - row.plan;
-        const pct = row.plan > 0 ? Math.round((row.actual / row.plan) * 100) : 100;
-        return `
-          <tr>
-            <td class="py-2 px-2 font-semibold text-slate-800">${esc(c)}</td>
-            <td class="py-2 px-2 text-right font-semibold">${row.plan}</td>
-            <td class="py-2 px-2 text-right font-bold text-blue-700">${row.actual}</td>
-            <td class="py-2 px-2 text-right font-semibold ${diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${diff >= 0 ? '+' + diff : diff}</td>
-            <td class="py-2 px-2 text-right font-bold">${pct}%</td>
-          </tr>
-        `;
-      }).join('') : `<tr><td colspan="5" class="py-4 text-center text-slate-400">No dispatch plans recorded for selected period</td></tr>`;
-
-      const periodDispatches = t.dispatches.filter(d => matchPeriod(d.date));
-      const podVerified = periodDispatches.filter(d => d.podStatus === 'VERIFIED').length;
-      document.getElementById('podTotalCount').textContent = periodDispatches.length;
-      document.getElementById('podVerifiedCount').textContent = podVerified;
-      document.getElementById('podPendingCount').textContent = periodDispatches.length - podVerified;
-
-      const rmMap = {};
-      t.issues.filter(i => matchPeriod(i.date)).forEach(i => {
-        if (!rmMap[i.materialCode]) rmMap[i.materialCode] = { name: i.materialName, qty: 0, val: 0 };
-        rmMap[i.materialCode].qty += Number(i.qty);
-        rmMap[i.materialCode].val += Number(i.qty) * Number(i.rate || 0);
-      });
-      const topRm = Object.values(rmMap).sort((a, b) => b.val - a.val).slice(0, 10);
-      document.getElementById('top10RmSub').textContent = dashHorizon === 'day' ? `Consumed on ${selDate}` : `Monthly Consumption (${selMonth})`;
-      drawHorizontalBarChart('canvasTop10Rm', topRm, '#0284c7', 'No RM/BOP material issued in selected period');
-
-      const fgMap = {};
-      t.dispatches.filter(d => matchPeriod(d.date)).forEach(d => {
-        if (!fgMap[d.partNo]) fgMap[d.partNo] = { name: d.partName, qty: 0, val: 0 };
-        fgMap[d.partNo].qty += Number(d.qty);
-        fgMap[d.partNo].val += Number(d.qty) * Number(d.price || 0);
-      });
-      const topFg = Object.values(fgMap).sort((a, b) => b.val - a.val).slice(0, 10);
-      document.getElementById('top10FgSub').textContent = dashHorizon === 'day' ? `FG Outward on ${selDate}` : `Monthly FG Outward (${selMonth})`;
-      drawHorizontalBarChart('canvasTop10Fg', topFg, '#059669', 'No FG outward dispatch in selected period');
-
-      const closingRows = buildClosingStockRows(dashHorizon, selDate, selMonth);
-      const totalClosingVal = closingRows.reduce((s, r) => s + r.value, 0);
-      document.getElementById('dashClosingTotalValBadge').textContent = `Closing Value: ${formatINR(totalClosingVal)}`;
-      document.getElementById('dashClosingStockSub').textContent = dashHorizon === 'day'
-        ? `Day-Wise Statement for ${selDate} • Opening, Inward, Outward & Closing Stock`
-        : `Month-Wise Statement for ${selMonth} • Opening, Inward, Outward & Closing Stock`;
-
-      const catSummary = {};
-      closingRows.forEach(r => {
-        if (!catSummary[r.category]) catSummary[r.category] = { open: 0, inw: 0, out: 0, close: 0 };
-        catSummary[r.category].open += r.opening;
-        catSummary[r.category].inw += r.inward;
-        catSummary[r.category].out += r.outward;
-        catSummary[r.category].close += r.closing;
-      });
-      const cCats = Object.keys(catSummary);
-      drawGroupedBarChart('canvasDashClosingFlow', cCats, [
-        { label: 'Opening', color: '#94a3b8', data: cCats.map(k => catSummary[k].open) },
-        { label: 'Inward', color: '#10b981', data: cCats.map(k => catSummary[k].inw) },
-        { label: 'Outward', color: '#f43f5e', data: cCats.map(k => catSummary[k].out) },
-        { label: 'Closing', color: '#2563eb', data: cCats.map(k => catSummary[k].close) }
-      ]);
-
-      document.getElementById('dashClosingTableBody').innerHTML = closingRows.map(r => `
-        <tr>
-          <td class="py-2 px-2.5 mono font-bold text-blue-700">${esc(r.code)}</td>
-          <td class="py-2 px-2.5 font-medium text-slate-800">${esc(r.name)}</td>
-          <td class="py-2 px-2.5 text-right text-slate-600">${r.opening}</td>
-          <td class="py-2 px-2.5 text-right text-emerald-700 font-semibold">+${r.inward}</td>
-          <td class="py-2 px-2.5 text-right text-rose-700 font-semibold">-${r.outward}</td>
-          <td class="py-2 px-2.5 text-right font-extrabold text-slate-900">${r.closing} ${esc(r.unit)}</td>
-          <td class="py-2 px-2.5 text-right font-bold text-blue-800">${formatINR(r.value)}</td>
-        </tr>
-      `).join('');
-    }
-
-    // =========================================================
-    // CATEGORY MASTER, MATERIAL MASTER & PART MASTER
-    // =========================================================
-    function renderMastersModule() {
-      const t = getActiveTenant();
-
-      document.getElementById('categoryBadgesWrap').innerHTML = t.categories.map((c, idx) => `
-        <span class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold flex items-center gap-2 shadow-sm">
-          <span class="mono font-bold text-blue-700">${esc(c.code)}</span>
-          <span>${esc(c.name)}</span>
-          <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${esc(c.group)}</span>
-          <button type="button" onclick="deleteCategoryMaster(${idx})" title="Delete Category" class="text-rose-500 hover:text-rose-700 font-bold ml-1">✕</button>
-        </span>
-      `).join('');
-
-      const inputCats = t.categories.filter(c => c.group === 'INPUT');
-      document.getElementById('matCategorySelect').innerHTML = inputCats.map(c =>
-        `<option value="${esc(c.code)}">${esc(c.code)} - ${esc(c.name)}</option>`
-      ).join('');
-
-      document.getElementById('partBomMatSelect').innerHTML = t.materials.map(m =>
-        `<option value="${esc(m.code)}">${esc(m.code)} (${esc(m.name)})</option>`
-      ).join('');
-
-      document.getElementById('materialMasterTableBody').innerHTML = t.materials.map((m, idx) => {
-        const z = evaluateHealthZone(m.stock, m.minStock, m.reorderStock);
-        const dot = z === 'RED' ? 'bg-rose-600' : z === 'YELLOW' ? 'bg-amber-500' : 'bg-emerald-600';
-        return `
-          <tr>
-            <td class="py-2 px-2 mono font-bold text-blue-700">${esc(m.code)}</td>
-            <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded bg-slate-100 font-bold text-[10px]">${esc(m.category)}</span></td>
-            <td class="py-2 px-2"><div class="font-semibold">${esc(m.name)}</div><div class="text-[10px] text-slate-500">${esc(m.grade)} • ${esc(m.supplier)}</div></td>
-            <td class="py-2 px-2 text-right font-bold">${m.stock} ${esc(m.uom)}</td>
-            <td class="py-2 px-2 text-right">${formatINR(m.rate)}</td>
-            <td class="py-2 px-2 text-center"><span class="inline-block w-2.5 h-2.5 rounded-full ${dot}"></span></td>
-            <td class="py-2 px-2 text-center">
-              <button type="button" onclick="deleteMaterialMaster(${idx})" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button>
-            </td>
-          </tr>
-        `;
-      }).join('');
-
-      document.getElementById('partMasterTableBody').innerHTML = t.parts.map((p, idx) => {
-        const z = evaluateHealthZone(p.stock, p.minStock, p.reorderStock);
-        const dot = z === 'RED' ? 'bg-rose-600' : z === 'YELLOW' ? 'bg-amber-500' : 'bg-emerald-600';
-        return `
-          <tr>
-            <td class="py-2 px-2 mono font-bold text-indigo-700">${esc(p.partNo)}</td>
-            <td class="py-2 px-2 font-semibold">${esc(p.name)}</td>
-            <td class="py-2 px-2 text-slate-600">${esc(p.customer)}</td>
-            <td class="py-2 px-2 text-right font-bold">${p.stock} Nos</td>
-            <td class="py-2 px-2 text-right">${formatINR(p.price)}</td>
-            <td class="py-2 px-2 text-center"><span class="inline-block w-2.5 h-2.5 rounded-full ${dot}"></span></td>
-            <td class="py-2 px-2 text-center">
-              <button type="button" onclick="deletePartMaster(${idx})" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button>
-            </td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    function deleteCategoryMaster(idx) {
-      const t = getActiveTenant();
-      const cat = t.categories[idx];
-      if (!cat) return;
-      requestDeleteConfirmation(
-        `Delete Category ${cat.code}?`,
-        `Are you sure you want to remove category "${cat.code} - ${cat.name}"?`,
-        () => {
-          t.categories.splice(idx, 1);
-          persistState(`Category ${cat.code} deleted`);
-          refreshAllModules();
-        }
-      );
-    }
-
-    function deleteMaterialMaster(idx) {
-      const t = getActiveTenant();
-      const mat = t.materials[idx];
-      if (!mat) return;
-      requestDeleteConfirmation(
-        `Delete Material ${mat.code}?`,
-        `Remove "${mat.code} - ${mat.name}" from Material Master?`,
-        () => {
-          t.materials.splice(idx, 1);
-          persistState(`Material ${mat.code} deleted`);
-          refreshAllModules();
-        }
-      );
-    }
-
-    function deletePartMaster(idx) {
-      const t = getActiveTenant();
-      const part = t.parts[idx];
-      if (!part) return;
-      requestDeleteConfirmation(
-        `Delete FG Part ${part.partNo}?`,
-        `Remove "${part.partNo} - ${part.name}" from Part Master?`,
-        () => {
-          t.parts.splice(idx, 1);
-          persistState(`FG Part ${part.partNo} deleted`);
-          refreshAllModules();
-        }
-      );
-    }
-
-    function addCategoryMaster(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const code = document.getElementById('catCodeInput').value.trim().toUpperCase();
-      if (t.categories.some(c => c.code === code)) {
-        showToast('Category code already exists.', 'error');
-        return;
-      }
-      t.categories.push({
-        code,
-        name: document.getElementById('catNameInput').value.trim(),
-        group: document.getElementById('catGroupSelect').value
-      });
-      e.target.reset();
-      persistState(`Category ${code} added`);
-      refreshAllModules();
-    }
-
-    function addMaterialMaster(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const code = document.getElementById('matCodeInput').value.trim().toUpperCase();
-      if (t.materials.some(m => m.code === code)) {
-        showToast('Material code already exists.', 'error');
-        return;
-      }
-      t.materials.push({
-        code,
-        category: document.getElementById('matCategorySelect').value,
-        name: document.getElementById('matNameInput').value.trim(),
-        grade: document.getElementById('matGradeInput').value.trim(),
-        supplier: document.getElementById('matSupplierInput').value.trim(),
-        uom: document.getElementById('matUomSelect').value,
-        rate: Number(document.getElementById('matRateInput').value),
-        stock: 0,
-        minStock: Number(document.getElementById('matMinInput').value),
-        reorderStock: Number(document.getElementById('matReorderInput').value)
-      });
-      e.target.reset();
-      persistState(`Material ${code} saved`);
-      refreshAllModules();
-    }
-
-    function addPartMaster(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const partNo = document.getElementById('partNoInput').value.trim().toUpperCase();
-      if (t.parts.some(p => p.partNo === partNo)) {
-        showToast('Part Number already exists.', 'error');
-        return;
-      }
-      t.parts.push({
-        partNo,
-        category: 'FG',
-        name: document.getElementById('partNameInput').value.trim(),
-        customer: document.getElementById('partCustomerInput').value.trim(),
-        bomMat: document.getElementById('partBomMatSelect').value,
-        bomQty: Number(document.getElementById('partBomQtyInput').value),
-        price: Number(document.getElementById('partPriceInput').value),
-        stock: 0,
-        minStock: Number(document.getElementById('partMinInput').value),
-        reorderStock: Number(document.getElementById('partReorderInput').value)
-      });
-      e.target.reset();
-      persistState(`FG Part ${partNo} saved`);
-      refreshAllModules();
-    }
-
-    // =========================================================
-    // MULTI-ITEM INWARD GRN & DUPLICATE PREVENTION ENGINE
-    // =========================================================
-    function generateUniqueGrnNumber() {
-      const t = getActiveTenant();
-      const dt = (document.getElementById('inwDateInput')?.value || TODAY_STR).replace(/-/g, '').slice(0, 6);
-      const existingGrns = new Set(t.grns.map(g => g.grnNo.toUpperCase()));
-      let seq = existingGrns.size + 1;
-      let candidate = `GRN-${dt}-${String(seq).padStart(4, '0')}`;
-      while (existingGrns.has(candidate)) {
-        seq++;
-        candidate = `GRN-${dt}-${String(seq).padStart(4, '0')}`;
-      }
-      return candidate;
-    }
-
-    function refreshNextGrnHeaderNo() {
-      const el = document.getElementById('inwHeaderGrnNo');
-      if (el) el.value = generateUniqueGrnNumber();
-    }
-
-    function autoGenerateUniqueInwardLot() {
-      const t = getActiveTenant();
-      const code = document.getElementById('inwMaterialSelect').value || 'MAT';
-      const dt = (document.getElementById('inwDateInput').value || TODAY_STR).replace(/-/g, '').slice(2);
-      const existingLots = new Set([
-        ...t.grns.map(g => g.lotNo.toUpperCase()),
-        ...grnCart.map(c => c.lotNo.toUpperCase())
-      ]);
-      let seq = existingLots.size + 1;
-      let candidate = `LOT-${code.replace(/[^A-Z0-9]/gi, '')}-${dt}-${String(seq).padStart(3, '0')}`;
-      while (existingLots.has(candidate.toUpperCase())) {
-        seq++;
-        candidate = `LOT-${code.replace(/[^A-Z0-9]/gi, '')}-${dt}-${String(seq).padStart(3, '0')}`;
-      }
-      document.getElementById('inwLotInput').value = candidate.toUpperCase();
-    }
-
-    function renderInwardModule() {
-      const t = getActiveTenant();
-      refreshNextGrnHeaderNo();
-      const sel = document.getElementById('inwMaterialSelect');
-      sel.innerHTML = t.materials.map(m =>
-        `<option value="${esc(m.code)}">${esc(m.code)} • ${esc(m.name)} (${esc(m.category)})</option>`
-      ).join('');
-      autoFetchInwardMaterial();
-      renderGrnCartTable();
-
-      document.getElementById('grnRegisterTableBody').innerHTML = t.grns.map((g, idx) => `
-        <tr>
-          <td class="py-2 px-2 mono font-bold text-blue-700">${esc(g.grnNo)}</td>
-          <td class="py-2 px-2">${esc(g.date)}</td>
-          <td class="py-2 px-2 font-semibold">${esc(g.materialName)}</td>
-          <td class="py-2 px-2 mono font-semibold">${esc(g.lotNo)}</td>
-          <td class="py-2 px-2 text-right font-bold">${g.qty}</td>
-          <td class="py-2 px-2 text-right font-extrabold text-emerald-700">${g.balanceQty}</td>
-          <td class="py-2 px-2 text-center">
-            <div class="flex items-center justify-center gap-1">
-              <button type="button" onclick="previewGrnTag(${idx})" class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold text-[10px]">
-                Item Tag
-              </button>
-              <button type="button" onclick="previewFullGrnBundle('${esc(g.grnNo)}')" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-[10px]">
-                Full GRN
-              </button>
-            </div>
-          </td>
-          <td class="py-2 px-2 text-center">
-            <button type="button" onclick="deleteGrnEntry(${idx})" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button>
-          </td>
-        </tr>
-      `).join('');
-    }
-
-    function deleteGrnEntry(idx) {
-      const t = getActiveTenant();
-      const g = t.grns[idx];
-      if (!g) return;
-      requestDeleteConfirmation(
-        `Delete GRN Entry ${g.grnNo}?`,
-        `Delete Lot "${g.lotNo}" (${g.materialName}, Qty: ${g.qty})? Material closing stock will be reduced accordingly.`,
-        () => {
-          const mat = t.materials.find(m => m.code === g.materialCode);
-          if (mat) mat.stock = Math.max(0, Number(mat.stock) - Number(g.balanceQty));
-          t.grns.splice(idx, 1);
-          persistState(`GRN ${g.grnNo} (${g.lotNo}) deleted`);
-          refreshAllModules();
-        }
-      );
-    }
-
-    function autoFetchInwardMaterial() {
-      const t = getActiveTenant();
-      const code = document.getElementById('inwMaterialSelect').value;
-      const mat = t.materials.find(m => m.code === code);
-      if (!mat) return;
-      document.getElementById('inwFetchSpec').textContent = `${mat.category} • ${mat.grade}`;
-      document.getElementById('inwFetchSupplier').textContent = mat.supplier;
-      document.getElementById('inwFetchStock').textContent = `${mat.stock} ${mat.uom}`;
-    }
-
-    function renderGrnCartTable() {
-      document.getElementById('grnCartCount').textContent = grnCart.length;
-      document.getElementById('grnCartTableBody').innerHTML = grnCart.length ? grnCart.map((item, i) => `
-        <tr>
-          <td class="py-1.5 px-2 font-semibold">${esc(item.materialCode)} • ${esc(item.materialName)}</td>
-          <td class="py-1.5 px-2 mono font-bold text-blue-700">${esc(item.lotNo)}</td>
-          <td class="py-1.5 px-2 text-right font-bold">${item.qty}</td>
-          <td class="py-1.5 px-2 text-center">
-            <button type="button" onclick="removeGrnCartItem(${i})" class="text-rose-600 font-bold hover:underline">✕</button>
-          </td>
-        </tr>
-      `).join('') : `<tr><td colspan="4" class="py-3 text-center text-slate-400">No items added to GRN cart yet</td></tr>`;
-    }
-
-    function removeGrnCartItem(idx) {
-      grnCart.splice(idx, 1);
-      renderGrnCartTable();
-    }
-
-    function clearGrnCart() {
-      grnCart = [];
-      renderGrnCartTable();
-    }
-
-    function addGrnCartItem(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const code = document.getElementById('inwMaterialSelect').value;
-      const mat = t.materials.find(m => m.code === code);
-      if (!mat) return;
-
-      const lotNo = document.getElementById('inwLotInput').value.trim().toUpperCase();
-      const qty = Number(document.getElementById('inwQtyInput').value);
-
-      if (!lotNo || qty <= 0) {
-        showToast('Enter a valid Lot Number and Quantity.', 'error');
-        return;
-      }
-
-      const duplicateInDb = t.grns.some(g => g.lotNo.toUpperCase() === lotNo);
-      const duplicateInCart = grnCart.some(c => c.lotNo.toUpperCase() === lotNo);
-      if (duplicateInDb || duplicateInCart) {
-        showToast(`Duplicate Lot Number "${lotNo}" blocked! Every Lot Number must be unique.`, 'error');
-        return;
-      }
-
-      grnCart.push({
-        materialCode: mat.code,
-        materialName: mat.name,
-        category: mat.category,
-        lotNo,
-        qty,
-        rate: mat.rate
-      });
-
-      document.getElementById('inwLotInput').value = '';
-      document.getElementById('inwQtyInput').value = '';
-      renderGrnCartTable();
-      showToast(`Added ${mat.name} (Lot: ${lotNo}) to GRN cart`, 'info');
-    }
-
-    function postMultiItemGrn() {
-      const t = getActiveTenant();
-      if (grnCart.length === 0) {
-        showToast('Add at least one material line item to the GRN cart first.', 'error');
-        return;
-      }
-
-      const grnNo = generateUniqueGrnNumber();
-      const date = document.getElementById('inwDateInput').value || TODAY_STR;
-      const invoiceNo = document.getElementById('inwInvoiceInput').value.trim().toUpperCase() || 'CHALLAN-NA';
-
-      if (t.grns.some(g => g.grnNo.toUpperCase() === grnNo.toUpperCase())) {
-        showToast(`Duplicate GRN Number ${grnNo} prevented!`, 'error');
-        refreshNextGrnHeaderNo();
-        return;
-      }
-
-      grnCart.forEach(item => {
-        const mat = t.materials.find(m => m.code === item.materialCode);
-        if (mat) mat.stock += item.qty;
-
-        t.grns.unshift({
-          grnNo,
-          date,
-          materialCode: item.materialCode,
-          materialName: item.materialName,
-          category: item.category,
-          lotNo: item.lotNo,
-          invoiceNo,
-          qty: item.qty,
-          balanceQty: item.qty,
-          rate: item.rate
-        });
-      });
-
-      const count = grnCart.length;
-      grnCart = [];
-      document.getElementById('inwInvoiceInput').value = '';
-      persistState(`Multi-Item GRN ${grnNo} (${count} items) posted!`);
-      refreshAllModules();
-      setTimeout(() => previewFullGrnBundle(grnNo), 80);
-    }
-
-    // =========================================================
-    // MULTI-ITEM MATERIAL ISSUE (FIFO AUTO-FETCH + MACHINE NO)
-    // =========================================================
-    function renderIssueModule() {
-      const t = getActiveTenant();
-      const sel = document.getElementById('issMaterialSelect');
-      sel.innerHTML = t.materials.map(m =>
-        `<option value="${esc(m.code)}">${esc(m.code)} • ${esc(m.name)} (Bal: ${m.stock} ${esc(m.uom)})</option>`
-      ).join('');
-      autoFetchFifoLots();
-      renderIssueCartTable();
-
-      document.getElementById('issueRegisterTableBody').innerHTML = t.issues.map((iss, idx) => `
-        <tr>
-          <td class="py-2 px-2 mono font-bold text-amber-800">${esc(iss.slipNo)}</td>
-          <td class="py-2 px-2">${esc(iss.date)}</td>
-          <td class="py-2 px-2 font-semibold">${esc(iss.materialName)}</td>
-          <td class="py-2 px-2 mono text-xs">${esc(iss.lotNo)} <span class="text-slate-400">(${esc(iss.grnNo)})</span></td>
-          <td class="py-2 px-2 mono font-bold text-slate-800">${esc(iss.machineNo)}</td>
-          <td class="py-2 px-2 text-right font-bold text-rose-700">-${iss.qty}</td>
-          <td class="py-2 px-2 text-center">
-            <button type="button" onclick="previewFullIssueSlip('${esc(iss.slipNo)}')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold text-[11px]">
-              Print Slip
-            </button>
-          </td>
-          <td class="py-2 px-2 text-center">
-            <button type="button" onclick="deleteIssueEntry(${idx})" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button>
-          </td>
-        </tr>
-      `).join('');
-    }
-
-    function deleteIssueEntry(idx) {
-      const t = getActiveTenant();
-      const iss = t.issues[idx];
-      if (!iss) return;
-      requestDeleteConfirmation(
-        `Delete Material Issue ${iss.slipNo}?`,
-        `Reverse issue of ${iss.qty} ${iss.materialName} (Lot: ${iss.lotNo})? Stock and lot balance will be restored.`,
-        () => {
-          const mat = t.materials.find(m => m.code === iss.materialCode);
-          if (mat) mat.stock = Number(mat.stock) + Number(iss.qty);
-          const grn = t.grns.find(g => g.grnNo === iss.grnNo && g.lotNo === iss.lotNo);
-          if (grn) grn.balanceQty = Number(grn.balanceQty) + Number(iss.qty);
-          t.issues.splice(idx, 1);
-          persistState(`Issue ${iss.slipNo} deleted & stock restored`);
-          refreshAllModules();
-        }
-      );
-    }
-
-    function getEffectiveLotBalance(grn) {
-      const stagedQty = issueCart
-        .filter(c => c.grnNo === grn.grnNo && c.lotNo === grn.lotNo)
-        .reduce((s, c) => s + Number(c.qty), 0);
-      return Math.max(0, Number(grn.balanceQty) - stagedQty);
-    }
-
-    function autoFetchFifoLots() {
-      const t = getActiveTenant();
-      const code = document.getElementById('issMaterialSelect').value;
-      const availLots = t.grns
-        .filter(g => g.materialCode === code && getEffectiveLotBalance(g) > 0)
-        .slice()
-        .reverse();
-
-      const lotSel = document.getElementById('issLotSelect');
-      if (availLots.length === 0) {
-        lotSel.innerHTML = `<option value="">No active lot balance available</option>`;
-        document.getElementById('issAutoGrnDisplay').textContent = 'N/A';
-        document.getElementById('issAutoLotDisplay').textContent = 'N/A';
-        document.getElementById('issAutoBalDisplay').textContent = '0';
-      } else {
-        lotSel.innerHTML = availLots.map((g, i) => {
-          const effBal = getEffectiveLotBalance(g);
-          return `<option value="${esc(g.grnNo)}|${esc(g.lotNo)}">${i === 0 ? '[FIFO OLDEST] ' : ''}${esc(g.lotNo)} | ${esc(g.grnNo)} (Bal: ${effBal})</option>`;
-        }).join('');
-        syncSelectedFifoDisplay();
-      }
-    }
-
-    function syncSelectedFifoDisplay() {
-      const t = getActiveTenant();
-      const val = document.getElementById('issLotSelect').value;
-      if (!val) return;
-      const [grnNo, lotNo] = val.split('|');
-      const grn = t.grns.find(g => g.grnNo === grnNo && g.lotNo === lotNo);
-      if (!grn) return;
-      document.getElementById('issAutoGrnDisplay').textContent = grn.grnNo;
-      document.getElementById('issAutoLotDisplay').textContent = grn.lotNo;
-      document.getElementById('issAutoBalDisplay').textContent = `${getEffectiveLotBalance(grn)}`;
-    }
-
-    function renderIssueCartTable() {
-      document.getElementById('issueCartCount').textContent = issueCart.length;
-      document.getElementById('issueCartTableBody').innerHTML = issueCart.length ? issueCart.map((item, i) => `
-        <tr>
-          <td class="py-1.5 px-2 font-semibold">${esc(item.materialCode)} • ${esc(item.materialName)}</td>
-          <td class="py-1.5 px-2 mono text-blue-700">${esc(item.lotNo)} (${esc(item.grnNo)})</td>
-          <td class="py-1.5 px-2 text-right font-bold text-rose-700">${item.qty}</td>
-          <td class="py-1.5 px-2 text-center">
-            <button type="button" onclick="removeIssueCartItem(${i})" class="text-rose-600 font-bold hover:underline">✕</button>
-          </td>
-        </tr>
-      `).join('') : `<tr><td colspan="4" class="py-3 text-center text-slate-400">No items added to Issue Slip yet</td></tr>`;
-    }
-
-    function removeIssueCartItem(idx) {
-      issueCart.splice(idx, 1);
-      renderIssueCartTable();
-      autoFetchFifoLots();
-    }
-
-    function clearIssueCart() {
-      issueCart = [];
-      renderIssueCartTable();
-      autoFetchFifoLots();
-    }
-
-    function addIssueCartItem(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const code = document.getElementById('issMaterialSelect').value;
-      const val = document.getElementById('issLotSelect').value;
-      const qty = Number(document.getElementById('issQtyInput').value);
-
-      if (!val) {
-        showToast('No available FIFO lot selected.', 'error');
-        return;
-      }
-      const [grnNo, lotNo] = val.split('|');
-      const mat = t.materials.find(m => m.code === code);
-      const grn = t.grns.find(g => g.grnNo === grnNo && g.lotNo === lotNo);
-      const effBal = grn ? getEffectiveLotBalance(grn) : 0;
-
-      if (!mat || !grn || qty <= 0 || qty > effBal) {
-        showToast(`Insufficient FIFO lot balance (Max available: ${effBal})!`, 'error');
-        return;
-      }
-
-      issueCart.push({
-        materialCode: mat.code,
-        materialName: mat.name,
-        category: mat.category,
-        lotNo: grn.lotNo,
-        grnNo: grn.grnNo,
-        qty,
-        rate: mat.rate
-      });
-
-      document.getElementById('issQtyInput').value = '';
-      renderIssueCartTable();
-      autoFetchFifoLots();
-      showToast(`Added ${mat.name} to Issue Slip`, 'info');
-    }
-
-    function postMultiItemIssue() {
-      const t = getActiveTenant();
-      if (issueCart.length === 0) {
-        showToast('Add at least one material line item to the Issue Slip first.', 'error');
-        return;
-      }
-
-      const machineNo = document.getElementById('issMachineInput').value.trim().toUpperCase();
-      if (!machineNo) {
-        showToast('Machine Number / Line is mandatory for Material Issue!', 'error');
-        return;
-      }
-
-      const date = document.getElementById('issDateInput').value || TODAY_STR;
-      const receiver = document.getElementById('issReceiverInput').value.trim() || 'Shopfloor';
-      const existingSlips = new Set(t.issues.map(i => i.slipNo.toUpperCase()));
-      let seq = existingSlips.size + 1;
-      let slipNo = `ISS-${date.replace(/-/g, '').slice(0, 6)}-${String(seq).padStart(4, '0')}`;
-      while (existingSlips.has(slipNo)) {
-        seq++;
-        slipNo = `ISS-${date.replace(/-/g, '').slice(0, 6)}-${String(seq).padStart(4, '0')}`;
-      }
-
-      issueCart.forEach(item => {
-        const mat = t.materials.find(m => m.code === item.materialCode);
-        const grn = t.grns.find(g => g.grnNo === item.grnNo && g.lotNo === item.lotNo);
-        if (grn) grn.balanceQty = Math.max(0, grn.balanceQty - item.qty);
-        if (mat) mat.stock = Math.max(0, mat.stock - item.qty);
-
-        t.issues.unshift({
-          slipNo,
-          date,
-          materialCode: item.materialCode,
-          materialName: item.materialName,
-          category: item.category,
-          lotNo: item.lotNo,
-          grnNo: item.grnNo,
-          qty: item.qty,
-          machineNo,
-          receiver,
-          rate: item.rate
-        });
-      });
-
-      const count = issueCart.length;
-      issueCart = [];
-      document.getElementById('issMachineInput').value = '';
-      persistState(`Multi-Item Issue Slip ${slipNo} (${count} items) posted!`);
-      refreshAllModules();
-      setTimeout(() => previewFullIssueSlip(slipNo), 80);
-    }
-
-    // =========================================================
-    // FG PRODUCTION INWARD & FG PART OUTWARD / DISPATCH
-    // =========================================================
-    function renderFgModule() {
-      const t = getActiveTenant();
-      const opts = t.parts.map(p => `<option value="${esc(p.partNo)}">${esc(p.partNo)} • ${esc(p.name)} (Bal: ${p.stock} Nos)</option>`).join('');
-      document.getElementById('fgPartSelect').innerHTML = opts;
-      document.getElementById('fgOutPartSelect').innerHTML = opts;
-
-      autoFetchFgBom();
-      autoFetchFgOutwardDetails();
-
-      document.getElementById('fgLotTableBody').innerHTML = t.fgLots.map((f, idx) => `
-        <tr>
-          <td class="py-2 px-2 mono font-bold text-emerald-700">${esc(f.fgLotNo)}</td>
-          <td class="py-2 px-2 font-semibold">${esc(f.partNo)} • ${esc(f.partName)}</td>
-          <td class="py-2 px-2 mono text-xs">${esc(f.sourceRmLot)}</td>
-          <td class="py-2 px-2 text-right font-extrabold">${f.balanceQty ?? f.qty} Nos</td>
-          <td class="py-2 px-2 text-center">
-            <button type="button" onclick="previewFgTag(${idx})" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold text-[11px]">
-              FG Tag
-            </button>
-          </td>
-          <td class="py-2 px-2 text-center">
-            <button type="button" onclick="deleteFgLotEntry(${idx})" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button>
-          </td>
-        </tr>
-      `).join('');
-
-      document.getElementById('fgOutwardTableBody').innerHTML = t.dispatches.map((d, idx) => `
-        <tr>
-          <td class="py-2 px-2"><div class="mono font-bold text-indigo-700">${esc(d.docketNo)}</div><div class="text-[10px] text-slate-500">${esc(d.date)}</div></td>
-          <td class="py-2 px-2"><div class="font-semibold">${esc(d.customer)}</div><div class="text-[10px] text-slate-500">${esc(d.partNo)} • ${esc(d.partName)}</div></td>
-          <td class="py-2 px-2 mono font-semibold">${esc(d.fgLotNo)}</td>
-          <td class="py-2 px-2 text-right font-extrabold text-rose-700">-${d.qty} Nos</td>
-          <td class="py-2 px-2 text-center">
-            <button type="button" onclick="previewFgOutwardTag(${idx})" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-semibold text-[11px]">
-              Out Tag
-            </button>
-          </td>
-          <td class="py-2 px-2 text-center">
-            <button type="button" onclick="deleteFgOutwardEntry(${idx})" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button>
-          </td>
-        </tr>
-      `).join('');
-    }
-
-    function deleteFgLotEntry(idx) {
-      const t = getActiveTenant();
-      const f = t.fgLots[idx];
-      if (!f) return;
-      const bal = Number(f.balanceQty ?? f.qty);
-      requestDeleteConfirmation(
-        `Delete FG Production Lot ${f.fgLotNo}?`,
-        `Remove FG Lot "${f.fgLotNo}" (${f.partName}, Bal: ${bal} Nos)? FG Part stock will be reduced by ${bal} Nos.`,
-        () => {
-          const part = t.parts.find(p => p.partNo === f.partNo);
-          if (part) part.stock = Math.max(0, Number(part.stock) - bal);
-          t.fgLots.splice(idx, 1);
-          persistState(`FG Lot ${f.fgLotNo} deleted`);
-          refreshAllModules();
-        }
-      );
-    }
-
-    function deleteFgOutwardEntry(idx) {
-      const t = getActiveTenant();
-      const d = t.dispatches[idx];
-      if (!d) return;
-      requestDeleteConfirmation(
-        `Delete FG Outward / Dispatch ${d.docketNo}?`,
-        `Reverse outward dispatch of ${d.qty} Nos (${d.partName}, Lot: ${d.fgLotNo})? FG Part stock & FG Lot balance will be restored.`,
-        () => {
-          const part = t.parts.find(p => p.partNo === d.partNo);
-          if (part) part.stock = Number(part.stock) + Number(d.qty);
-          const lotObj = t.fgLots.find(f => f.fgLotNo === d.fgLotNo);
-          if (lotObj) {
-            lotObj.balanceQty = Number(lotObj.balanceQty ?? lotObj.qty) + Number(d.qty);
-          }
-          t.dispatches.splice(idx, 1);
-          persistState(`Dispatch ${d.docketNo} deleted & FG stock restored`);
-          refreshAllModules();
-        }
-      );
-    }
-
-    function autoFetchFgBom() {
-      const t = getActiveTenant();
-      const partNo = document.getElementById('fgPartSelect').value;
-      const part = t.parts.find(p => p.partNo === partNo);
-      if (!part) return;
-      const oldestLot = t.grns.filter(g => g.materialCode === part.bomMat && g.balanceQty > 0).slice().reverse()[0];
-      document.getElementById('fgFetchCust').textContent = part.customer;
-      document.getElementById('fgFetchBom').textContent = `${part.bomMat} (${part.bomQty}/unit) • FIFO Lot: ${oldestLot ? oldestLot.lotNo : 'No Active Lot'}`;
-    }
-
-    function createFgProduction(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const partNo = document.getElementById('fgPartSelect').value;
-      const part = t.parts.find(p => p.partNo === partNo);
-      const qty = Number(document.getElementById('fgQtyInput').value);
-      const shift = document.getElementById('fgShiftSelect').value;
-      const date = document.getElementById('fgDateInput').value || TODAY_STR;
-
-      if (!part || qty <= 0) return;
-
-      const oldestLot = t.grns.filter(g => g.materialCode === part.bomMat && g.balanceQty > 0).slice().reverse()[0];
-      const sourceRmLot = oldestLot ? oldestLot.lotNo : 'DIRECT-LOT';
-      const fgLotNo = `FGLOT-${date.replace(/-/g, '').slice(2)}-${String(t.fgLots.length + 1).padStart(3, '0')}`;
-
-      part.stock += qty;
-      t.fgLots.unshift({
-        fgLotNo,
-        date,
-        partNo: part.partNo,
-        partName: part.name,
-        customer: part.customer,
-        sourceRmLot,
-        qty,
-        balanceQty: qty,
-        shift
-      });
-
-      e.target.reset();
-      document.getElementById('fgDateInput').value = date;
-      persistState(`Auto-Generated FG Lot ${fgLotNo} (+${qty} Nos)`);
-      refreshAllModules();
-      setTimeout(() => previewFgTag(0), 80);
-    }
-
-    function autoFetchFgOutwardDetails() {
-      const t = getActiveTenant();
-      const partNo = document.getElementById('fgOutPartSelect').value;
-      const part = t.parts.find(p => p.partNo === partNo);
-      if (!part) return;
-      document.getElementById('fgOutCustomerInput').value = part.customer;
-
-      const lots = t.fgLots.filter(f => f.partNo === partNo && (f.balanceQty ?? f.qty) > 0).slice().reverse();
-      const lotSel = document.getElementById('fgOutLotSelect');
-      if (lots.length === 0) {
-        lotSel.innerHTML = `<option value="GENERAL-FG-LOT">General FG Stock (Avail: ${part.stock} Nos)</option>`;
-      } else {
-        lotSel.innerHTML = lots.map((f, i) =>
-          `<option value="${esc(f.fgLotNo)}">${i === 0 ? '[FIFO] ' : ''}${esc(f.fgLotNo)} (Bal: ${f.balanceQty ?? f.qty} Nos)</option>`
-        ).join('');
-      }
-    }
-
-    function createFgOutward(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const partNo = document.getElementById('fgOutPartSelect').value;
-      const part = t.parts.find(p => p.partNo === partNo);
-      const qty = Number(document.getElementById('fgOutQtyInput').value);
-      const customer = document.getElementById('fgOutCustomerInput').value.trim();
-      const fgLotNo = document.getElementById('fgOutLotSelect').value;
-      const vehicleNo = document.getElementById('fgOutVehicleInput').value.trim().toUpperCase();
-      const date = document.getElementById('fgOutDateInput').value || TODAY_STR;
-
-      if (!part || qty <= 0 || qty > part.stock) {
-        showToast(`Insufficient FG Stock (Available: ${part ? part.stock : 0} Nos)!`, 'error');
-        return;
-      }
-
-      part.stock -= qty;
-      const lotObj = t.fgLots.find(f => f.fgLotNo === fgLotNo);
-      if (lotObj) {
-        const cur = lotObj.balanceQty ?? lotObj.qty;
-        lotObj.balanceQty = Math.max(0, cur - qty);
-      }
-
-      const docketNo = `DSP-${9001 + t.dispatches.length}`;
-      t.dispatches.unshift({
-        docketNo,
-        date,
-        partNo: part.partNo,
-        partName: part.name,
-        customer,
-        fgLotNo,
-        qty,
-        price: part.price,
-        vehicleNo,
-        podStatus: 'PENDING',
-        podDate: ''
-      });
-
-      e.target.reset();
-      document.getElementById('fgOutDateInput').value = date;
-      persistState(`FG Outward ${docketNo} (-${qty} Nos) posted & Tag Generated!`);
-      refreshAllModules();
-      setTimeout(() => previewFgOutwardTag(0), 80);
-    }
-
-    // =========================================================
-    // DISPATCH PLAN VS ACTUAL & POD TRACKING
-    // =========================================================
-    function setPlanFilterMode(mode) {
-      planFilterMode = mode;
-      const bD = document.getElementById('btnPlanModeDate');
-      const bM = document.getElementById('btnPlanModeMonth');
-      const iD = document.getElementById('planFilterDateInput');
-      const iM = document.getElementById('planFilterMonthInput');
-
-      if (mode === 'date') {
-        bD.className = 'px-3 py-1 rounded-lg bg-white text-blue-700 shadow-sm';
-        bM.className = 'px-3 py-1 rounded-lg text-slate-600';
-        iD.classList.remove('hidden');
-        iM.classList.add('hidden');
-      } else {
-        bM.className = 'px-3 py-1 rounded-lg bg-white text-blue-700 shadow-sm';
-        bD.className = 'px-3 py-1 rounded-lg text-slate-600';
-        iM.classList.remove('hidden');
-        iD.classList.add('hidden');
-      }
-      renderDispatchModule();
-    }
-
-    function renderDispatchModule() {
-      const t = getActiveTenant();
-      document.getElementById('planPartSelect').innerHTML = t.parts.map(p =>
-        `<option value="${esc(p.partNo)}">${esc(p.partNo)} • ${esc(p.name)}</option>`
-      ).join('');
-      autoFetchPlanCustomer();
-
-      const selDate = document.getElementById('planFilterDateInput').value || TODAY_STR;
-      const selMonth = document.getElementById('planFilterMonthInput').value || MONTH_STR;
-      const matchPeriod = (dt) => planFilterMode === 'date' ? dt === selDate : (dt || '').startsWith(selMonth);
-
-      const groupMap = {};
-      t.plans.filter(p => matchPeriod(p.date)).forEach(p => {
-        const key = `${p.customer}|${p.partNo}`;
-        if (!groupMap[key]) groupMap[key] = { customer: p.customer, partNo: p.partNo, plan: 0, actual: 0, planIds: [] };
-        groupMap[key].plan += Number(p.planQty);
-        groupMap[key].planIds.push(p.id);
-      });
-      t.dispatches.filter(d => matchPeriod(d.date)).forEach(d => {
-        const key = `${d.customer}|${d.partNo}`;
-        if (!groupMap[key]) groupMap[key] = { customer: d.customer, partNo: p.partNo, plan: 0, actual: 0, planIds: [] };
-        groupMap[key].actual += Number(d.qty);
-      });
-
-      const rows = Object.values(groupMap);
-      document.getElementById('planVsActualDetailBody').innerHTML = rows.length ? rows.map(r => {
-        const diff = r.actual - r.plan;
-        const pct = r.plan > 0 ? Math.round((r.actual / r.plan) * 100) : 100;
-        const delPlanBtn = r.planIds.length
-          ? `<button type="button" onclick="deleteDispatchPlansForRow('${esc(r.customer)}','${esc(r.partNo)}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del Plan</button>`
-          : `<span class="text-slate-300">-</span>`;
-        return `
-          <tr>
-            <td class="py-2 px-2 font-semibold">${esc(r.customer)}</td>
-            <td class="py-2 px-2 mono font-bold text-indigo-700">${esc(r.partNo)}</td>
-            <td class="py-2 px-2 text-right font-semibold">${r.plan}</td>
-            <td class="py-2 px-2 text-right font-bold text-blue-700">${r.actual}</td>
-            <td class="py-2 px-2 text-right font-semibold ${diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${diff >= 0 ? '+' + diff : diff}</td>
-            <td class="py-2 px-2 text-right font-bold">${pct}%</td>
-            <td class="py-2 px-2 text-center">${delPlanBtn}</td>
-          </tr>
-        `;
-      }).join('') : `<tr><td colspan="7" class="py-4 text-center text-slate-400">No plan or outward entries in selected filter</td></tr>`;
-
-      const filteredDispatches = t.dispatches.filter(d => matchPeriod(d.date));
-      document.getElementById('podTableBody').innerHTML = filteredDispatches.length ? filteredDispatches.map((d) => {
-        const realIdx = t.dispatches.indexOf(d);
-        const isVer = d.podStatus === 'VERIFIED';
-        return `
-          <tr>
-            <td class="py-2 px-2"><div class="mono font-bold text-blue-700">${esc(d.docketNo)}</div><div class="text-[10px] text-slate-500">${esc(d.date)}</div></td>
-            <td class="py-2 px-2"><div class="font-semibold">${esc(d.customer)}</div><div class="text-[10px] text-slate-500">${esc(d.partNo)}</div></td>
-            <td class="py-2 px-2 mono text-xs">${esc(d.fgLotNo)} • <strong>${d.qty} Nos</strong></td>
-            <td class="py-2 px-2 mono font-semibold">${esc(d.vehicleNo)}</td>
-            <td class="py-2 px-2">
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isVer ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                ${isVer ? 'VERIFIED (' + esc(d.podDate) + ')' : 'POD PENDING'}
-              </span>
-            </td>
-            <td class="py-2 px-2 text-center">
-              ${!isVer ? `<button type="button" onclick="verifyPod(${realIdx})" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold">Mark POD Verified</button>` : `<span class="text-emerald-600 font-bold text-[11px]">✓ Closed</span>`}
-            </td>
-            <td class="py-2 px-2 text-center">
-              <button type="button" onclick="deleteFgOutwardEntry(${realIdx})" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button>
-            </td>
-          </tr>
-        `;
-      }).join('') : `<tr><td colspan="7" class="py-4 text-center text-slate-400">No dispatch dockets in selected filter</td></tr>`;
-    }
-
-    function deleteDispatchPlansForRow(customer, partNo) {
-      const t = getActiveTenant();
-      const selDate = document.getElementById('planFilterDateInput').value || TODAY_STR;
-      const selMonth = document.getElementById('planFilterMonthInput').value || MONTH_STR;
-      const matchPeriod = (dt) => planFilterMode === 'date' ? dt === selDate : (dt || '').startsWith(selMonth);
-      requestDeleteConfirmation(
-        `Delete Dispatch Plan?`,
-        `Remove dispatch schedule plan for ${customer} (${partNo}) in the selected period?`,
-        () => {
-          t.plans = t.plans.filter(p => !(p.customer === customer && p.partNo === partNo && matchPeriod(p.date)));
-          persistState(`Dispatch Plan removed for ${partNo}`);
-          refreshAllModules();
-        }
-      );
-    }
-
-    function autoFetchPlanCustomer() {
-      const t = getActiveTenant();
-      const partNo = document.getElementById('planPartSelect').value;
-      const part = t.parts.find(p => p.partNo === partNo);
-      if (part) document.getElementById('planCustomerInput').value = part.customer;
-    }
-
-    function addDispatchPlan(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const partNo = document.getElementById('planPartSelect').value;
-      const part = t.parts.find(p => p.partNo === partNo);
-      t.plans.unshift({
-        id: 'PLN-' + Date.now(),
-        date: document.getElementById('planDateInput').value || TODAY_STR,
-        partNo,
-        partName: part ? part.name : partNo,
-        customer: document.getElementById('planCustomerInput').value.trim(),
-        planQty: Number(document.getElementById('planQtyInput').value)
-      });
-      e.target.reset();
-      document.getElementById('planDateInput').value = TODAY_STR;
-      persistState('Dispatch Plan added');
-      refreshAllModules();
-    }
-
-    function verifyPod(idx) {
-      const t = getActiveTenant();
-      if (!t.dispatches[idx]) return;
-      t.dispatches[idx].podStatus = 'VERIFIED';
-      t.dispatches[idx].podDate = TODAY_STR;
-      persistState(`POD Verified for ${t.dispatches[idx].docketNo}`);
-      refreshAllModules();
-    }
-
-    // =========================================================
-    // DAILY TASK CHECKLIST (PLAN VS ACTUAL)
-    // =========================================================
-    function renderTasksModule() {
-      const t = getActiveTenant();
-      const filterDt = document.getElementById('taskFilterDate').value || TODAY_STR;
-      const dayTasks = t.tasks.filter(tk => tk.date === filterDt);
-      const doneCount = dayTasks.filter(tk => tk.done).length;
-      const pct = dayTasks.length ? Math.round((doneCount / dayTasks.length) * 100) : 0;
-      document.getElementById('taskCompletionBadge').textContent = `${doneCount}/${dayTasks.length} Done (${pct}%)`;
-
-      document.getElementById('dailyTaskTableBody').innerHTML = dayTasks.length ? dayTasks.map(tk => {
-        const realIdx = t.tasks.indexOf(tk);
-        return `
-          <tr class="${tk.done ? 'bg-emerald-50/40' : ''}">
-            <td class="py-2.5 px-2 text-center">
-              <input type="checkbox" ${tk.done ? 'checked' : ''} onchange="toggleTaskDone(${realIdx})" class="w-4 h-4 accent-emerald-600 rounded cursor-pointer" />
-            </td>
-            <td class="py-2.5 px-2">
-              <div class="font-semibold ${tk.done ? 'line-through text-slate-500' : 'text-slate-900'}">${esc(tk.title)}</div>
-              <span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-600">${esc(tk.dept)}</span>
-            </td>
-            <td class="py-2.5 px-2 font-medium text-slate-700">${esc(tk.owner)}</td>
-            <td class="py-2.5 px-2 text-blue-800 font-semibold">${esc(tk.planTarget)}</td>
-            <td class="py-2.5 px-2">
-              <input type="text" value="${esc(tk.actualResult || '')}" onchange="updateTaskActual(${realIdx}, this.value)"
-                placeholder="Enter actual outcome..." class="crystal-input px-2 py-1 rounded-lg text-xs w-full" />
-            </td>
-            <td class="py-2.5 px-2 text-center">
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${tk.done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                ${tk.done ? 'COMPLETED' : 'IN PROGRESS'}
-              </span>
-            </td>
-            <td class="py-2.5 px-2 text-center">
-              <button type="button" onclick="deleteDailyTask(${realIdx})" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button>
-            </td>
-          </tr>
-        `;
-      }).join('') : `<tr><td colspan="7" class="py-5 text-center text-slate-400">No tasks scheduled for ${filterDt}</td></tr>`;
-    }
-
-    function deleteDailyTask(idx) {
-      const t = getActiveTenant();
-      const tk = t.tasks[idx];
-      if (!tk) return;
-      requestDeleteConfirmation(
-        `Delete Checklist Task?`,
-        `Remove "${tk.title}" from the daily checklist?`,
-        () => {
-          t.tasks.splice(idx, 1);
-          persistState('Checklist task deleted');
-          renderTasksModule();
-        }
-      );
-    }
-
-    function addDailyTask(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const dt = document.getElementById('taskDateInput').value || TODAY_STR;
-      t.tasks.unshift({
-        id: 'TSK-' + Date.now(),
-        date: dt,
-        title: document.getElementById('taskTitleInput').value.trim(),
-        dept: document.getElementById('taskDeptSelect').value,
-        owner: document.getElementById('taskOwnerInput').value.trim(),
-        planTarget: document.getElementById('taskPlanTargetInput').value.trim(),
-        actualResult: '',
-        done: false
-      });
-      e.target.reset();
-      document.getElementById('taskDateInput').value = dt;
-      document.getElementById('taskFilterDate').value = dt;
-      persistState('Daily Checklist Task added');
-      renderTasksModule();
-    }
-
-    function toggleTaskDone(idx) {
-      const t = getActiveTenant();
-      if (!t.tasks[idx]) return;
-      t.tasks[idx].done = !t.tasks[idx].done;
-      if (t.tasks[idx].done && !t.tasks[idx].actualResult) {
-        t.tasks[idx].actualResult = 'Completed as Planned';
-      }
-      persistState('Checklist updated');
-      renderTasksModule();
-    }
-
-    function updateTaskActual(idx, val) {
-      const t = getActiveTenant();
-      if (!t.tasks[idx]) return;
-      t.tasks[idx].actualResult = val.trim();
-      persistState('Actual task status saved');
-    }
-
-    // =========================================================
-    // SCANNABLE BARCODE / QR SVG GENERATORS & TAG PREVIEWS
-    // =========================================================
-    function generateBarcodeSvg(code) {
-      const str = String(code || 'AB-ERP');
-      let bars = '';
-      let x = 4;
-      for (let i = 0; i < str.length; i++) {
-        const c = str.charCodeAt(i);
-        const w1 = (c % 2) + 1.5;
-        const w2 = ((c >> 2) % 2) + 1.5;
-        bars += `<rect x="${x}" y="0" width="${w1}" height="32" fill="#0f172a"/>`;
-        x += w1 + 2;
-        bars += `<rect x="${x}" y="0" width="${w2}" height="32" fill="#0f172a"/>`;
-        x += w2 + 2.5;
-      }
-      return `<svg width="100%" height="34" viewBox="0 0 ${Math.max(120, x + 4)} 34" preserveAspectRatio="none">${bars}</svg>`;
-    }
-
-    function generateQrSvg(seedText) {
-      const str = String(seedText || 'AB');
-      let cells = '';
-      for (let r = 0; r < 7; r++) {
-        for (let c = 0; c < 7; c++) {
-          const isFinder = (r < 2 && c < 2) || (r < 2 && c > 4) || (r > 4 && c < 2);
-          const hash = (str.charCodeAt((r * 7 + c) % str.length) + r * 3 + c * 5) % 2 === 0;
-          if (isFinder || hash) {
-            cells += `<rect x="${c * 6}" y="${r * 6}" width="5.2" height="5.2" fill="#0f172a"/>`;
-          }
-        }
-      }
-      return `<svg width="44" height="44" viewBox="0 0 42 42">${cells}</svg>`;
-    }
-
-    function openTagPreviewModal(title, htmlContent) {
-      document.getElementById('tagPreviewTitle').textContent = title;
-      document.getElementById('tagPreviewBody').innerHTML = htmlContent;
-      activeTagPrintHtml = htmlContent;
-      document.getElementById('tagPreviewModal').classList.remove('hidden');
       if (typeof lucide !== 'undefined') lucide.createIcons();
     }
 
@@ -4057,8 +2669,8 @@
     }
 
     window.onload = function () {
-      init3dLiquidCrystal();
-      lucide.createIcons();
+      try { init3dLiquidCrystal(); } catch (e) {}
+      try { if (typeof lucide !== 'undefined') lucide.createIcons(); } catch (e) {}
       pullCloudStateIfConfigured();
     };
   </script>
