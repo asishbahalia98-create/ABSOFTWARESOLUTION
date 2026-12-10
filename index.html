@@ -1572,16 +1572,23 @@
     }
 
     function loadState() {
+      const seed = buildSeedDatabase();
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) {
-          const seed = buildSeedDatabase();
           localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
           return seed;
         }
-        return JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return seed;
+        if (!parsed.masterAdmin || !parsed.masterAdmin.email) parsed.masterAdmin = seed.masterAdmin;
+        if (!Array.isArray(parsed.companies) || parsed.companies.length === 0) parsed.companies = seed.companies;
+        if (!Array.isArray(parsed.users) || parsed.users.length === 0) parsed.users = seed.users;
+        if (!parsed.tenants || typeof parsed.tenants !== 'object') parsed.tenants = seed.tenants;
+        if (!parsed.activeCompanyId) parsed.activeCompanyId = parsed.companies[0].id;
+        return parsed;
       } catch (e) {
-        return buildSeedDatabase();
+        return seed;
       }
     }
 
@@ -3416,76 +3423,6 @@
           sheet.innerHTML = '';
         }, 1200);
       }, 250);
-    }
-
-    function executeUniversalPrint(htmlBody, docTitle = 'AB_ERP_Document') {
-      const fullDoc = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="UTF-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-          <title>${esc(docTitle)}</title>
-          <style>
-            @page { size: auto; margin: 10mm; }
-            body {
-              margin: 0;
-              padding: 12px;
-              font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
-              color: #0f172a;
-              background: #ffffff;
-              -webkit-print-color-adjust: exact !important;
-              print-color-adjust: exact !important;
-            }
-            img { max-width: 100%; height: auto; }
-            table { border-collapse: collapse; width: 100%; }
-          </style>
-        </head>
-        <body>${htmlBody}</body>
-        </html>
-      `;
-
-      try {
-        const frame = document.getElementById('universalPrintFrame');
-        const fDoc = frame.contentWindow || frame.contentDocument;
-        const doc = fDoc.document || fDoc;
-        doc.open();
-        doc.write(fullDoc);
-        doc.close();
-
-        setTimeout(() => {
-          try {
-            frame.contentWindow.focus();
-            frame.contentWindow.print();
-          } catch (err) {
-            fallbackWindowPrint(fullDoc);
-          }
-        }, 350);
-      } catch (e) {
-        fallbackWindowPrint(fullDoc);
-      }
-    }
-
-    function fallbackWindowPrint(fullDoc) {
-      const win = window.open('', '_blank');
-      if (win) {
-        win.document.open();
-        win.document.write(fullDoc);
-        win.document.close();
-        setTimeout(() => {
-          win.focus();
-          win.print();
-        }, 400);
-      } else {
-        const blob = new Blob([fullDoc], { type: 'text/html;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `AB_ERP_Printable_Report_${TODAY_STR}.html`;
-        a.click();
-        URL.revokeObjectURL(url);
-        showToast('Printable file downloaded — open & press Print/Save PDF', 'info');
-      }
     }
 
     function previewGrnTag(idx) {
