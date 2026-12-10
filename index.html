@@ -276,6 +276,9 @@
               <button type="button" onclick="manualForceSyncNow()" title="Sync Desktop & Mobile Now" class="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
                 ↻ Sync
               </button>
+              <button type="button" onclick="openCloudConfigModal()" title="Set Cloud Sync Room / Link" class="px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-[10px] font-bold">
+                ☁ Link
+              </button>
             </div>
           </div>
         </div>
@@ -1424,13 +1427,21 @@
         <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900">
           <div class="font-bold flex items-center gap-1.5">
             <i data-lucide="cloud-check" class="w-4 h-4 text-emerald-600"></i>
-            Built-in Cloud Cluster Sync: <span id="cloudClusterBadge" class="underline">Connecting...</span>
+            Cross-Device Cloud Sync: <span id="cloudClusterBadge" class="underline">ACTIVE</span>
           </div>
-          <p class="text-[11px] mt-1">All Companies, Admins, Sub-Users & Stock entries auto-sync across devices connected to the same workspace URL.</p>
+          <p class="text-[11px] mt-1">Keep the same <strong>Cloud Sync Room Code</strong> on both Desktop & Mobile so every entry & user syncs automatically.</p>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-blue-50/80 border border-blue-200 space-y-2">
+          <label class="font-bold text-blue-950 block">Shared Cloud Sync Room Code (Same on Desktop & Mobile):</label>
+          <div class="flex gap-2">
+            <input type="text" id="cloudRoomIdInput" placeholder="e.g., AB-ERP-GPIPL-2026" class="crystal-input flex-1 px-3 py-2 rounded-xl font-mono text-xs uppercase font-bold" />
+            <button type="button" onclick="saveCloudRoomId()" class="crystal-btn px-4 py-2 rounded-xl font-semibold whitespace-nowrap">Connect Room</button>
+          </div>
         </div>
 
         <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-          <div class="font-bold text-slate-800">1-Tap Instant Sync Code (If opening offline / separate link on Mobile):</div>
+          <div class="font-bold text-slate-800">1-Tap Instant Sync Code (Manual Copy / Paste Backup):</div>
           <p class="text-[11px] text-slate-500">Copy the Sync Code from your Laptop/Desktop and paste it on your Mobile to instantly load all newly added Companies & Sub-Users:</p>
           <div class="flex gap-2">
             <input type="text" id="syncPayloadBox" placeholder="Paste Sync Code here on Mobile..." class="crystal-input flex-1 px-3 py-2 rounded-xl font-mono text-[11px]" />
@@ -1587,146 +1598,168 @@
   <script>
     const STORAGE_KEY = 'AB_ERP_ENTERPRISE_CLUSTER_DB_V2';
     const CLOUD_URL_KEY = 'AB_ERP_FIREBASE_SYNC_URL';
+    const CLOUD_ROOM_KEY = 'AB_ERP_SHARED_CLOUD_ROOM_ID';
+    const DEFAULT_CLOUD_ROOM = 'AB-ERP-GLOBAL-CLUSTER-2026';
     const TODAY_STR = new Date().toISOString().split('T')[0];
     const MONTH_STR = TODAY_STR.slice(0, 7);
-    let memoryFallbackStorage = {};
+    const memoryFallbackStorage = {};
 
     function safeGetItem(key) {
       try {
-        return window.localStorage.getItem(key);
+        const val = window.localStorage.getItem(key);
+        if (val !== null) return val;
+      } catch (e) { /* sandboxed mobile webview fallback */ }
+      return memoryFallbackStorage[key] || null;
+    }
+
+    async function manualForceSyncNow() {
+      const btn = document.querySelector('button[onclick="manualForceSyncNow()"]');
+      if (btn) btn.textContent = '↻ Syncing...';
+      try {
+        await pushCloudStateIfConfigured();
+        await pullCloudStateIfConfigured();
+        showToast('Cloud Sync completed across devices!', 'success');
       } catch (e) {
-        return memoryFallbackStorage[key] || null;
+        showToast('Sync check finished.', 'info');
+      } finally {
+        if (btn) btn.textContent = '↻ Sync';
       }
+    }
+
+    async function saveCloudRoomId() {
+      const room = document.getElementById('cloudRoomIdInput').value.trim().toUpperCase();
+      if (!room) {
+        showToast('Please enter a Room Code.', 'error');
+        return;
+      }
+      safeSetItem(CLOUD_ROOM_KEY, room);
+      closeModal('cloudConfigModal');
+      await manualForceSyncNow();
     }
 
     function safeSetItem(key, val) {
       memoryFallbackStorage[key] = val;
       try {
         window.localStorage.setItem(key, val);
-      } catch (e) { /* sandboxed mobile webview fallback */ }
+      } catch (e) { /* ignore storage quota/sandbox error */ }
     }
 
-    function safeRemoveItem(key) {
-      delete memoryFallbackStorage[key];
-      try {
-        window.localStorage.removeItem(key);
-      } catch (e) { /* ignore */ }
+    function getActiveCloudRoom() {
+      const saved = safeGetItem(CLOUD_ROOM_KEY);
+      return (saved && saved.trim()) ? saved.trim().toUpperCase() : DEFAULT_CLOUD_ROOM;
     }
 
-    let loginRoleMode = 'master';
-    let currentSession = null;
-    let dashHorizon = 'day';
-    let planFilterMode = 'date';
-    let activeTagPrintHtml = '';
-    let grnCart = [];
-    let issueCart = [];
-
-    let syncChannel = null;
-    try {
-      if ('BroadcastChannel' in window) {
-        syncChannel = new BroadcastChannel('AB_ERP_LIVE_SYNC_CHANNEL');
-        syncChannel.onmessage = (ev) => {
-          if (ev.data && ev.data.type === 'STATE_UPDATED') {
-            erpState = loadState();
-            if (currentSession) refreshAllModules();
-          }
-        };
-      }
-    } catch (e) { syncChannel = null; }
+    const syncChannel = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('ab_erp_realtime_sync_v2') : null;
+    if (syncChannel) {
+      syncChannel.onmessage = (e) => {
+        if (e.data && e.data.type === 'STATE_UPDATED') {
+          dbState = loadState();
+          refreshActiveScreenAfterSync();
+        }
+      };
+    }
 
     function buildSeedDatabase() {
       return {
-        activeCompanyId: 'CMP-101',
         masterAdmin: {
-          id: 'MASTER-01',
           name: 'Asish Bahalia (Master Admin)',
           email: 'admin@absoftware.in',
           password: '123',
           role: 'MASTER_ADMIN'
         },
         companies: [
-          { id: 'CMP-101', name: 'Apex Precision Auto Components Pvt Ltd', gstin: '24AABCA9921F1Z2' },
-          { id: 'CMP-102', name: 'Bharat Forge & Engineering Works', gstin: '27AABCB4412K1Z8' }
+          {
+            id: 'CMP-101',
+            name: 'Apex Precision Components Pvt Ltd',
+            gst: '24AABCA9921F1Z2',
+            adminName: 'Rajesh Sharma',
+            adminEmail: 'rajesh@apex.in',
+            adminPassword: '123'
+          },
+          {
+            id: 'CMP-102',
+            name: 'Bharat Auto Forge Ltd',
+            gst: '27AAACB4419M1Z8',
+            adminName: 'Vikram Patel',
+            adminEmail: 'vikram@bharat.in',
+            adminPassword: '123'
+          }
         ],
         users: [
-          { id: 'U-101', companyId: 'CMP-101', name: 'Rajesh Sharma', email: 'rajesh@apex.in', password: '123', role: 'COMPANY_ADMIN' },
-          { id: 'U-102', companyId: 'CMP-101', name: 'Suresh Store Exec', email: 'store@apex.in', password: '123', role: 'STORE_EXEC' },
-          { id: 'U-201', companyId: 'CMP-102', name: 'Vikram Deshmukh', email: 'vikram@bharatforge.in', password: '123', role: 'COMPANY_ADMIN' }
+          { id: 'USR-1', companyId: 'CMP-101', name: 'Rajesh Sharma', email: 'rajesh@apex.in', password: '123', role: 'COMPANY_ADMIN' },
+          { id: 'USR-2', companyId: 'CMP-101', name: 'Suresh Store Exec', email: 'store@apex.in', password: '123', role: 'STORE_EXEC' },
+          { id: 'USR-3', companyId: 'CMP-102', name: 'Vikram Patel', email: 'vikram@bharat.in', password: '123', role: 'COMPANY_ADMIN' }
         ],
         tenants: {
           'CMP-101': {
             categories: [
               { code: 'RM', name: 'Raw Material', group: 'INPUT' },
-              { code: 'BOP', name: 'Bought-Out Parts', group: 'INPUT' },
+              { code: 'BOP', name: 'Bought-Out Part', group: 'INPUT' },
               { code: 'PACK', name: 'Packaging Material', group: 'INPUT' },
               { code: 'FG', name: 'Finished Goods', group: 'OUTPUT' }
             ],
             materials: [
-              { code: 'RM-101', category: 'RM', name: 'CRCA Steel Coil 2.0mm', grade: 'IS-513 D', supplier: 'Tata Steel Ltd', uom: 'KG', rate: 72, stock: 420, minStock: 500, reorderStock: 900 },
-              { code: 'RM-102', category: 'RM', name: 'EN8 Alloy Round Bar 40mm', grade: 'BS970', supplier: 'JSW Special Steel', uom: 'KG', rate: 95, stock: 780, minStock: 400, reorderStock: 850 },
-              { code: 'BOP-201', category: 'BOP', name: 'M10 High-Tensile Flange Bolt', grade: 'Grade 10.9', supplier: 'Sundram Fasteners', uom: 'NOS', rate: 14, stock: 3400, minStock: 1000, reorderStock: 2000 },
-              { code: 'BOP-202', category: 'BOP', name: 'Nitrile Oil Seal 45x65x10', grade: 'NBR-70', supplier: 'SKF India', uom: 'NOS', rate: 48, stock: 160, minStock: 250, reorderStock: 450 }
+              { code: 'RM-101', category: 'RM', name: 'CRCA Cold Rolled Steel Sheet', grade: 'IS-513 D', supplier: 'Tata Steel BSL', uom: 'KG', rate: 74, stock: 1250, minStock: 500, reorderStock: 900 },
+              { code: 'RM-102', category: 'RM', name: 'EN8 Alloy Round Bar 32mm', grade: 'EN8-Bright', supplier: 'JSW Steel Ltd', uom: 'KG', rate: 88, stock: 340, minStock: 400, reorderStock: 750 },
+              { code: 'BOP-201', category: 'BOP', name: 'SKF Deep Groove Bearing 6205', grade: 'ZZ-C3', supplier: 'SKF India', uom: 'NOS', rate: 215, stock: 165, minStock: 100, reorderStock: 200 },
+              { code: 'BOP-202', category: 'BOP', name: 'High Tensile Flange Bolt M10', grade: 'Grade 10.9', supplier: 'Sundram Fasteners', uom: 'NOS', rate: 18, stock: 2800, minStock: 1000, reorderStock: 2000 }
             ],
             parts: [
-              { partNo: 'FG-401', category: 'FG', name: 'Chassis Cross Member Bracket', customer: 'Tata Motors', bomMat: 'RM-101', bomQty: 2.5, price: 480, stock: 240, minStock: 150, reorderStock: 300 },
-              { partNo: 'FG-402', category: 'FG', name: 'Drive Axle Hub Flange', customer: 'Mahindra & Mahindra', bomMat: 'RM-102', bomQty: 3.2, price: 790, stock: 95, minStock: 120, reorderStock: 220 },
-              { partNo: 'FG-403', category: 'FG', name: 'Suspension Control Arm Assy', customer: 'Maruti Suzuki', bomMat: 'BOP-201', bomQty: 4, price: 620, stock: 310, minStock: 100, reorderStock: 200 }
+              { partNo: 'FG-401', name: 'EV Motor Rotor Housing', customer: 'Tata Motors EV', bomMatCode: 'RM-101', bomQty: 2.5, price: 890, stock: 190, minStock: 80, reorderStock: 150 },
+              { partNo: 'FG-402', name: 'Axle Hub Flange Assembly', customer: 'Mahindra Auto', bomMatCode: 'RM-102', bomQty: 1.8, price: 640, stock: 55, minStock: 70, reorderStock: 120 }
             ],
             grns: [
-              { grnNo: 'GRN-202612-0001', date: TODAY_STR, materialCode: 'RM-101', materialName: 'CRCA Steel Coil 2.0mm', category: 'RM', lotNo: 'LOT-TS-881', invoiceNo: 'TS/26/901', qty: 600, balanceQty: 420, rate: 72 },
-              { grnNo: 'GRN-202612-0002', date: TODAY_STR, materialCode: 'RM-102', materialName: 'EN8 Alloy Round Bar 40mm', category: 'RM', lotNo: 'LOT-JSW-442', invoiceNo: 'JSW/26/311', qty: 900, balanceQty: 780, rate: 95 },
-              { grnNo: 'GRN-202612-0003', date: TODAY_STR, materialCode: 'BOP-201', materialName: 'M10 High-Tensile Flange Bolt', category: 'BOP', lotNo: 'LOT-SF-119', invoiceNo: 'SF/26/774', qty: 4000, balanceQty: 3400, rate: 14 },
-              { grnNo: 'GRN-202612-0004', date: TODAY_STR, materialCode: 'BOP-202', materialName: 'Nitrile Oil Seal 45x65x10', category: 'BOP', lotNo: 'LOT-SKF-09', invoiceNo: 'SKF/26/552', qty: 300, balanceQty: 160, rate: 48 }
+              { grnNo: 'GRN-202612-0001', date: TODAY_STR, invoice: 'INV-TS-881', matCode: 'RM-101', matName: 'CRCA Cold Rolled Steel Sheet', category: 'RM', uom: 'KG', supplier: 'Tata Steel BSL', lotNo: 'LOT-TS-01A', qty: 800, balance: 650, rate: 74 },
+              { grnNo: 'GRN-202612-0001', date: TODAY_STR, invoice: 'INV-TS-881', matCode: 'RM-101', matName: 'CRCA Cold Rolled Steel Sheet', category: 'RM', uom: 'KG', supplier: 'Tata Steel BSL', lotNo: 'LOT-TS-02B', qty: 600, balance: 600, rate: 74 },
+              { grnNo: 'GRN-202612-0002', date: TODAY_STR, invoice: 'INV-JSW-192', matCode: 'RM-102', matName: 'EN8 Alloy Round Bar 32mm', category: 'RM', uom: 'KG', supplier: 'JSW Steel Ltd', lotNo: 'LOT-JSW-09', qty: 340, balance: 340, rate: 88 },
+              { grnNo: 'GRN-202612-0003', date: TODAY_STR, invoice: 'INV-SKF-551', matCode: 'BOP-201', matName: 'SKF Deep Groove Bearing 6205', category: 'BOP', uom: 'NOS', supplier: 'SKF India', lotNo: 'LOT-SKF-22', qty: 165, balance: 165, rate: 215 }
             ],
             issues: [
-              { slipNo: 'ISS-202612-0001', date: TODAY_STR, materialCode: 'RM-101', materialName: 'CRCA Steel Coil 2.0mm', category: 'RM', lotNo: 'LOT-TS-881', grnNo: 'GRN-202612-0001', qty: 180, machineNo: 'PRESS-250T-01', receiver: 'Manoj K.', rate: 72 },
-              { slipNo: 'ISS-202612-0002', date: TODAY_STR, materialCode: 'BOP-201', materialName: 'M10 High-Tensile Flange Bolt', category: 'BOP', lotNo: 'LOT-SF-119', grnNo: 'GRN-202612-0003', qty: 600, machineNo: 'ASSY-LINE-02', receiver: 'Deepak P.', rate: 14 }
+              { slipNo: 'ISS-202612-0001', date: TODAY_STR, matCode: 'RM-101', matName: 'CRCA Cold Rolled Steel Sheet', category: 'RM', uom: 'KG', lotNo: 'LOT-TS-01A', grnNo: 'GRN-202612-0001', qty: 150, machineNo: 'PRESS-01', receiver: 'Ramesh Operator', value: 11100 }
             ],
             fgLots: [
-              { fgLotNo: 'FGLOT-261210-001', date: TODAY_STR, partNo: 'FG-401', partName: 'Chassis Cross Member Bracket', customer: 'Tata Motors', sourceRmLot: 'LOT-TS-881', qty: 180, balanceQty: 140, shift: 'SHIFT-A' },
-              { fgLotNo: 'FGLOT-261210-002', date: TODAY_STR, partNo: 'FG-402', partName: 'Drive Axle Hub Flange', customer: 'Mahindra & Mahindra', sourceRmLot: 'LOT-JSW-442', qty: 140, balanceQty: 95, shift: 'SHIFT-A' }
+              { fgLotNo: 'FGLOT-2612-0001', date: TODAY_STR, partNo: 'FG-401', partName: 'EV Motor Rotor Housing', customer: 'Tata Motors EV', qty: 190, balance: 190, shift: 'SHIFT-A', sourceRmLot: 'LOT-TS-01A' },
+              { fgLotNo: 'FGLOT-2612-0002', date: TODAY_STR, partNo: 'FG-402', partName: 'Axle Hub Flange Assembly', customer: 'Mahindra Auto', qty: 55, balance: 55, shift: 'SHIFT-B', sourceRmLot: 'LOT-JSW-09' }
             ],
             plans: [
-              { id: 'PLN-1', date: TODAY_STR, partNo: 'FG-401', partName: 'Chassis Cross Member Bracket', customer: 'Tata Motors', planQty: 200 },
-              { id: 'PLN-2', date: TODAY_STR, partNo: 'FG-402', partName: 'Drive Axle Hub Flange', customer: 'Mahindra & Mahindra', planQty: 150 },
-              { id: 'PLN-3', date: TODAY_STR, partNo: 'FG-403', partName: 'Suspension Control Arm Assy', customer: 'Maruti Suzuki', planQty: 180 }
+              { id: 'PLN-1', date: TODAY_STR, partNo: 'FG-401', customer: 'Tata Motors EV', planQty: 250 },
+              { id: 'PLN-2', date: TODAY_STR, partNo: 'FG-402', customer: 'Mahindra Auto', planQty: 150 }
             ],
             dispatches: [
-              { docketNo: 'DSP-9001', date: TODAY_STR, partNo: 'FG-401', partName: 'Chassis Cross Member Bracket', customer: 'Tata Motors', fgLotNo: 'FGLOT-261210-001', qty: 180, price: 480, vehicleNo: 'GJ-01-HT-8821', podStatus: 'VERIFIED', podDate: TODAY_STR },
-              { docketNo: 'DSP-9002', date: TODAY_STR, partNo: 'FG-402', partName: 'Drive Axle Hub Flange', customer: 'Mahindra & Mahindra', fgLotNo: 'FGLOT-261210-002', qty: 120, price: 790, vehicleNo: 'MH-12-PQ-3310', podStatus: 'PENDING', podDate: '' }
+              { docketNo: 'DSP-202612-0001', date: TODAY_STR, partNo: 'FG-401', partName: 'EV Motor Rotor Housing', customer: 'Tata Motors EV', fgLotNo: 'FGLOT-2612-0001', qty: 210, vehicleNo: 'GJ-01-HT-9021', podStatus: 'VERIFIED', podTime: TODAY_STR + ' 11:30' },
+              { docketNo: 'DSP-202612-0002', date: TODAY_STR, partNo: 'FG-402', partName: 'Axle Hub Flange Assembly', customer: 'Mahindra Auto', fgLotNo: 'FGLOT-2612-0002', qty: 110, vehicleNo: 'MH-12-PQ-4410', podStatus: 'PENDING', podTime: '' }
             ],
             tasks: [
-              { id: 'TSK-1', date: TODAY_STR, title: 'Verify Morning GRN Tags & FIFO Bin Placement', dept: 'STORE', owner: 'Suresh Store Exec', planTarget: '100% GRNs Tagged', actualResult: '4/4 GRNs Tagged & Verified', done: true },
-              { id: 'TSK-2', date: TODAY_STR, title: 'Press Line-01 Preventive Die & Stroke Check', dept: 'PRODUCTION', owner: 'Manoj K.', planTarget: 'Zero Downtime', actualResult: 'Completed in Shift A', done: true },
-              { id: 'TSK-3', date: TODAY_STR, title: 'Collect Signed POD Copy for Docket DSP-9002', dept: 'DISPATCH', owner: 'Dispatch Desk', planTarget: 'Upload POD by 6 PM', actualResult: 'Awaiting Transporter Copy', done: false }
+              { id: 'TSK-1', date: TODAY_STR, title: 'Morning RM FIFO Bin & Lot Tag Audit', dept: 'STORE', owner: 'Suresh Store Exec', planTarget: '100% GRN Tags Verified', actualResult: 'All 4 GRN lots verified', done: true },
+              { id: 'TSK-2', date: TODAY_STR, title: 'Press Line-01 Preventive Stroke Check', dept: 'PRODUCTION', owner: 'Manoj Supervisor', planTarget: 'Zero Downtime Shift-A', actualResult: 'In Progress', done: false }
             ]
           },
           'CMP-102': {
             categories: [
               { code: 'RM', name: 'Raw Material', group: 'INPUT' },
-              { code: 'BOP', name: 'Bought-Out Parts', group: 'INPUT' },
+              { code: 'BOP', name: 'Bought-Out Part', group: 'INPUT' },
               { code: 'FG', name: 'Finished Goods', group: 'OUTPUT' }
             ],
             materials: [
-              { code: 'RM-501', category: 'RM', name: 'Forging Billet 65mm 20MnCr5', grade: 'DIN 17210', supplier: 'Kalyani Steels', uom: 'KG', rate: 88, stock: 310, minStock: 400, reorderStock: 750 }
+              { code: 'RM-901', category: 'RM', name: 'Forging Billet 42CrMo4', grade: 'DIN 1.7225', supplier: 'Kalyani Steels', uom: 'KG', rate: 105, stock: 950, minStock: 300, reorderStock: 600 }
             ],
             parts: [
-              { partNo: 'FG-801', category: 'FG', name: 'Transmission Bevel Gear Blank', customer: 'Ashok Leyland', bomMat: 'RM-501', bomQty: 4.1, price: 940, stock: 190, minStock: 100, reorderStock: 200 }
+              { partNo: 'FG-901', name: 'Heavy Steering Knuckle', customer: 'Ashok Leyland', bomMatCode: 'RM-901', bomQty: 4.2, price: 1450, stock: 120, minStock: 50, reorderStock: 90 }
             ],
             grns: [
-              { grnNo: 'GRN-202612-0001', date: TODAY_STR, materialCode: 'RM-501', materialName: 'Forging Billet 65mm 20MnCr5', category: 'RM', lotNo: 'LOT-KS-77', invoiceNo: 'KS/26/104', qty: 500, balanceQty: 310, rate: 88 }
+              { grnNo: 'GRN-202612-0001', date: TODAY_STR, invoice: 'INV-KS-101', matCode: 'RM-901', matName: 'Forging Billet 42CrMo4', category: 'RM', uom: 'KG', supplier: 'Kalyani Steels', lotNo: 'LOT-KS-77', qty: 950, balance: 950, rate: 105 }
             ],
             issues: [],
             fgLots: [
-              { fgLotNo: 'FGLOT-261210-101', date: TODAY_STR, partNo: 'FG-801', partName: 'Transmission Bevel Gear Blank', customer: 'Ashok Leyland', sourceRmLot: 'LOT-KS-77', qty: 190, balanceQty: 190, shift: 'SHIFT-A' }
+              { fgLotNo: 'FGLOT-2612-0001', date: TODAY_STR, partNo: 'FG-901', partName: 'Heavy Steering Knuckle', customer: 'Ashok Leyland', qty: 120, balance: 120, shift: 'SHIFT-A', sourceRmLot: 'LOT-KS-77' }
             ],
             plans: [
-              { id: 'PLN-21', date: TODAY_STR, partNo: 'FG-801', partName: 'Transmission Bevel Gear Blank', customer: 'Ashok Leyland', planQty: 160 }
+              { id: 'PLN-10', date: TODAY_STR, partNo: 'FG-901', customer: 'Ashok Leyland', planQty: 140 }
             ],
-            dispatches: [],
-            tasks: [
-              { id: 'TSK-21', date: TODAY_STR, title: 'Billet Heat Lot Verification', dept: 'QUALITY', owner: 'Vikram Deshmukh', planTarget: '100% Lot Check', actualResult: 'Verified', done: true }
-            ]
+            dispatches: [
+              { docketNo: 'DSP-202612-0001', date: TODAY_STR, partNo: 'FG-901', partName: 'Heavy Steering Knuckle', customer: 'Ashok Leyland', fgLotNo: 'FGLOT-2612-0001', qty: 130, vehicleNo: 'TN-01-AB-7712', podStatus: 'VERIFIED', podTime: TODAY_STR + ' 14:10' }
+            ],
+            tasks: []
           }
         }
       };
@@ -1736,2428 +1769,296 @@
       const seed = buildSeedDatabase();
       try {
         const raw = safeGetItem(STORAGE_KEY);
-        if (!raw) {
-          safeSetItem(STORAGE_KEY, JSON.stringify(seed));
-          return seed;
-        }
-        const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object') return seed;
-        if (!parsed.masterAdmin || !parsed.masterAdmin.email) parsed.masterAdmin = seed.masterAdmin;
-        if (!Array.isArray(parsed.companies) || parsed.companies.length === 0) parsed.companies = seed.companies;
-        if (!Array.isArray(parsed.users) || parsed.users.length === 0) parsed.users = seed.users;
-        if (!parsed.tenants || typeof parsed.tenants !== 'object') parsed.tenants = seed.tenants;
-        if (!parsed.activeCompanyId) parsed.activeCompanyId = parsed.companies[0].id;
-        return parsed;
-      } catch (e) {
-        return seed;
-      }
-    }
-
-    let erpState = loadState();
-    window.lastCloudTimestamp = 0;
-
-    window.getSerializedErpState = function () {
-      return JSON.stringify(erpState);
-    };
-
-    function mergeTenantData(localT, remoteT) {
-      if (!remoteT) return localT;
-      if (!localT) return remoteT;
-      return {
-        categories: Array.isArray(remoteT.categories) && remoteT.categories.length ? remoteT.categories : (localT.categories || []),
-        materials: Array.isArray(remoteT.materials) ? remoteT.materials : (localT.materials || []),
-        parts: Array.isArray(remoteT.parts) ? remoteT.parts : (localT.parts || []),
-        grns: Array.isArray(remoteT.grns) ? remoteT.grns : (localT.grns || []),
-        issues: Array.isArray(remoteT.issues) ? remoteT.issues : (localT.issues || []),
-        fgLots: Array.isArray(remoteT.fgLots) ? remoteT.fgLots : (localT.fgLots || []),
-        plans: Array.isArray(remoteT.plans) ? remoteT.plans : (localT.plans || []),
-        dispatches: Array.isArray(remoteT.dispatches) ? remoteT.dispatches : (localT.dispatches || []),
-        tasks: Array.isArray(remoteT.tasks) ? remoteT.tasks : (localT.tasks || [])
-      };
-    }
-
-    window.applyRemoteCloudState = function (jsonPayload, remoteTs, forceApply = false) {
-      if (!forceApply && remoteTs && remoteTs < window.lastCloudTimestamp) return;
-      try {
-        const parsed = JSON.parse(jsonPayload);
-        if (parsed && parsed.tenants && Array.isArray(parsed.companies) && Array.isArray(parsed.users)) {
-          window.lastCloudTimestamp = Math.max(window.lastCloudTimestamp, remoteTs || Date.now());
-
-          const mergedCompanies = [...parsed.companies];
-          erpState.companies.forEach(lc => {
-            if (!mergedCompanies.some(rc => rc.id === lc.id)) mergedCompanies.push(lc);
-          });
-
-          const mergedUsers = [...parsed.users];
-          erpState.users.forEach(lu => {
-            if (!mergedUsers.some(ru => ru.id === lu.id || (ru.companyId === lu.companyId && ru.email === lu.email))) {
-              mergedUsers.push(lu);
-            }
-          });
-
-          const mergedTenants = { ...erpState.tenants };
-          Object.keys(parsed.tenants).forEach(cid => {
-            mergedTenants[cid] = mergeTenantData(erpState.tenants[cid], parsed.tenants[cid]);
-          });
-
-          erpState = {
-            ...erpState,
-            ...parsed,
-            companies: mergedCompanies,
-            users: mergedUsers,
-            tenants: mergedTenants
-          };
-
-          const finalSerialized = JSON.stringify(erpState);
-          safeSetItem(STORAGE_KEY, finalSerialized);
-          const syncBox = document.getElementById('syncPayloadBox');
-          if (syncBox && !document.getElementById('cloudConfigModal').classList.contains('hidden')) {
-            syncBox.value = finalSerialized;
-          }
-          if (currentSession) {
-            configureTenantHeader();
-            refreshAllModules();
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            parsed.masterAdmin = Object.assign({}, seed.masterAdmin, parsed.masterAdmin || {});
+            if (!Array.isArray(parsed.companies) || parsed.companies.length === 0) parsed.companies = seed.companies;
+            if (!Array.isArray(parsed.users) || parsed.users.length === 0) parsed.users = seed.users;
+            if (!parsed.tenants || typeof parsed.tenants !== 'object') parsed.tenants = seed.tenants;
+            return parsed;
           }
         }
-      } catch (e) { /* ignore malformed payload */ }
-    };
-
-    async function manualForceSyncNow() {
-      showToast('Syncing with cloud...', 'info');
-      await pullCloudStateIfConfigured();
-      if (typeof window.abPushToFirestore === 'function') {
-        await window.abPushToFirestore(erpState);
-      }
-      if (currentSession) {
-        configureTenantHeader();
-        refreshAllModules();
-      }
-      showToast('Desktop & Mobile Data Synced!', 'success');
+      } catch (e) { /* reset to clean seed */ }
+      safeSetItem(STORAGE_KEY, JSON.stringify(seed));
+      return seed;
     }
 
-    async function persistState(toastMsg) {
-      const serialized = JSON.stringify(erpState);
-      window.lastCloudTimestamp = Date.now();
-      safeSetItem(STORAGE_KEY, serialized);
+    let dbState = loadState();
+    let currentUser = null;
+    let activeTenantId = 'CMP-101';
+    let loginRoleMode = 'master';
+    let dashboardHorizon = 'day';
+    let planFilterMode = 'date';
+    let grnCart = [];
+    let issueCart = [];
+    let activeTagPrintHtml = '';
+    let pendingConfirmCallback = null;
 
-      if (syncChannel) {
-        try { syncChannel.postMessage({ type: 'STATE_UPDATED', ts: window.lastCloudTimestamp }); } catch (e) {}
-      }
-
-      if (typeof window.abPushToFirestore === 'function') {
-        await window.abPushToFirestore(erpState);
-      } else {
-        setTimeout(() => {
-          if (typeof window.abPushToFirestore === 'function') window.abPushToFirestore(erpState);
-        }, 1200);
-      }
-
-      const cloudUrl = safeGetItem(CLOUD_URL_KEY);
-      if (cloudUrl) {
-        try {
-          await fetch(`${cloudUrl.replace(/\/$/, '')}/ab_erp_state.json`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: serialized
-          });
-        } catch (e) {
-          console.warn('Cloud push deferred:', e);
-        }
-      }
-      if (toastMsg) showToast(toastMsg, 'success');
-    }
-
-    async function pullCloudStateIfConfigured() {
-      if (typeof window.abForcePullFirestore === 'function') {
-        await window.abForcePullFirestore();
-      }
-      const cloudUrl = safeGetItem(CLOUD_URL_KEY);
-      if (!cloudUrl) return;
-      try {
-        const res = await fetch(`${cloudUrl.replace(/\/$/, '')}/ab_erp_state.json?t=${Date.now()}`);
-        if (res.ok) {
-          const remote = await res.json();
-          if (remote && remote.tenants) {
-            window.applyRemoteCloudState(JSON.stringify(remote), Date.now(), true);
-          }
-        }
-      } catch (e) { /* offline fallback */ }
-    }
-
-    function openCloudConfigModal() {
-      document.getElementById('firebaseUrlInput').value = safeGetItem(CLOUD_URL_KEY) || '';
-      document.getElementById('syncPayloadBox').value = JSON.stringify(erpState);
-      const badge = document.getElementById('cloudClusterBadge');
-      if (badge) badge.textContent = window.abCloudSyncReady ? 'LIVE CLOUD CONNECTED' : 'LOCAL + MANUAL SYNC CODE READY';
-      document.getElementById('cloudConfigModal').classList.remove('hidden');
-      if (typeof lucide !== 'undefined') lucide.createIcons();
-    }
-
-    function copySyncCodeToClipboard() {
-      const box = document.getElementById('syncPayloadBox');
-      box.value = JSON.stringify(erpState);
-      box.select();
-      box.setSelectionRange(0, 999999);
-      try {
-        document.execCommand('copy');
-        showToast('Sync Code copied! Paste it on your Mobile to load all Companies & Users.', 'success');
-      } catch (e) {
-        showToast('Select and copy the text inside the Sync Code box.', 'info');
-      }
-    }
-
-    function importSyncCodeFromBox() {
-      const raw = document.getElementById('syncPayloadBox').value.trim();
-      if (!raw) {
-        showToast('Please paste the Sync Code first.', 'error');
-        return;
-      }
-      try {
-        const parsed = JSON.parse(raw);
-        if (!parsed || !parsed.companies || !parsed.users || !parsed.tenants) {
-          showToast('Invalid Sync Code format.', 'error');
-          return;
-        }
-        erpState = parsed;
-        safeSetItem(STORAGE_KEY, JSON.stringify(erpState));
-        if (typeof window.abPushToFirestore === 'function') window.abPushToFirestore(erpState);
-        closeModal('cloudConfigModal');
-        if (currentSession) {
-          configureTenantHeader();
-          refreshAllModules();
-        }
-        showToast(`Synced ${erpState.companies.length} Companies & ${erpState.users.length} Users!`, 'success');
-      } catch (e) {
-        showToast('Could not read Sync Code. Copy the complete code and try again.', 'error');
-      }
-    }
-
-    async function saveCloudSyncUrl() {
-      const url = document.getElementById('firebaseUrlInput').value.trim();
-      if (!url) return;
-      safeSetItem(CLOUD_URL_KEY, url);
-      closeModal('cloudConfigModal');
-      await persistState('Cloud Multi-Device Sync Connected!');
-    }
-
-    function clearCloudSyncUrl() {
-      safeRemoveItem(CLOUD_URL_KEY);
-      closeModal('cloudConfigModal');
-      showToast('Switched to Local Browser Multi-Tab Sync', 'info');
-    }
-
-    function getActiveTenant() {
-      const cid = currentSession.role === 'MASTER_ADMIN' ? erpState.activeCompanyId : currentSession.companyId;
-      return erpState.tenants[cid];
-    }
-
-    function getActiveCompanyMeta() {
-      const cid = currentSession.role === 'MASTER_ADMIN' ? erpState.activeCompanyId : currentSession.companyId;
-      return erpState.companies.find(c => c.id === cid) || erpState.companies[0];
-    }
-
-    function esc(str) {
-      return String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-    }
-
-    function formatINR(num) {
-      return '₹ ' + Number(num || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
-    }
-
-    function showToast(msg, type = 'info') {
-      const container = document.getElementById('toastContainer');
-      const colors = {
-        success: 'bg-emerald-600 text-white',
-        error: 'bg-rose-600 text-white',
-        info: 'bg-slate-900 text-white'
-      };
-      const el = document.createElement('div');
-      el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl text-xs font-semibold flex items-center gap-2 spring-in ${colors[type] || colors.info}`;
-      el.textContent = msg;
-      container.appendChild(el);
-      setTimeout(() => el.remove(), 3500);
-    }
-
-    function closeModal(id) {
-      document.getElementById(id).classList.add('hidden');
-    }
-
-    let pendingDeleteCallback = null;
-    function requestDeleteConfirmation(title, message, onConfirm) {
-      document.getElementById('confirmDeleteTitle').textContent = title;
-      document.getElementById('confirmDeleteMessage').textContent = message;
-      pendingDeleteCallback = onConfirm;
-      document.getElementById('confirmDeleteModal').classList.remove('hidden');
-      if (typeof lucide !== 'undefined') lucide.createIcons();
-    }
-    document.getElementById('confirmDeleteBtn').addEventListener('click', () => {
-      closeModal('confirmDeleteModal');
-      if (typeof pendingDeleteCallback === 'function') {
-        pendingDeleteCallback();
-        pendingDeleteCallback = null;
-      }
-    });
-
-    // =========================================================
-    // 3D LIQUID CRYSTAL ANIMATION ENGINE (Three.js)
-    // =========================================================
-    function init3dLiquidCrystal() {
-      const canvas = document.getElementById('bg3dCanvas');
-      if (!canvas || typeof THREE === 'undefined') return;
-
-      const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      renderer.setSize(window.innerWidth, window.innerHeight);
-
-      const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-      camera.position.set(0, 0, 14);
-
-      const ambient = new THREE.AmbientLight(0xffffff, 0.9);
-      scene.add(ambient);
-      const dir1 = new THREE.DirectionalLight(0x38bdf8, 1.3);
-      dir1.position.set(6, 8, 10);
-      scene.add(dir1);
-      const dir2 = new THREE.DirectionalLight(0x6366f1, 1.1);
-      dir2.position.set(-8, -6, 6);
-      scene.add(dir2);
-
-      const crystals = [];
-      const geos = [
-        new THREE.IcosahedronGeometry(1.4, 0),
-        new THREE.OctahedronGeometry(1.1, 0),
-        new THREE.TorusKnotGeometry(0.9, 0.28, 64, 12)
-      ];
-      const mats = [
-        new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22, roughness: 0.12, metalness: 0.1 }),
-        new THREE.MeshPhysicalMaterial({ color: 0x2563eb, transparent: true, opacity: 0.18, roughness: 0.15, metalness: 0.15 }),
-        new THREE.MeshPhysicalMaterial({ color: 0x818cf8, transparent: true, opacity: 0.20, roughness: 0.1, metalness: 0.1 })
-      ];
-
-      for (let i = 0; i < 12; i++) {
-        const mesh = new THREE.Mesh(geos[i % geos.length], mats[i % mats.length]);
-        mesh.position.set((Math.random() - 0.5) * 18, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 6);
-        mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
-        const s = 0.6 + Math.random() * 0.9;
-        mesh.scale.set(s, s, s);
-        scene.add(mesh);
-        crystals.push({ mesh, rx: (Math.random() - 0.5) * 0.008, ry: (Math.random() - 0.5) * 0.01, phase: Math.random() * 6.28 });
-      }
-
-      let targetX = 0, targetY = 0;
-      window.addEventListener('mousemove', (e) => {
-        targetX = (e.clientX / window.innerWidth - 0.5) * 1.4;
-        targetY = -(e.clientY / window.innerHeight - 0.5) * 1.4;
-      });
-
-      window.addEventListener('resize', () => {
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
-      });
-
-      let clock = 0;
-      function animate() {
-        requestAnimationFrame(animate);
-        clock += 0.012;
-        camera.position.x += (targetX - camera.position.x) * 0.04;
-        camera.position.y += (targetY - camera.position.y) * 0.04;
-        camera.lookAt(0, 0, 0);
-        crystals.forEach((c) => {
-          c.mesh.rotation.x += c.rx;
-          c.mesh.rotation.y += c.ry;
-          c.mesh.position.y += Math.sin(clock + c.phase) * 0.003;
-        });
-        renderer.render(scene, camera);
-      }
-      animate();
-    }
-
-    // =========================================================
-    // AUTHENTICATION & STRICT TENANT ISOLATION
-    // =========================================================
-    function switchLoginRole(role) {
-      loginRoleMode = role;
-      const tabMaster = document.getElementById('tabMasterRole');
-      const tabComp = document.getElementById('tabCompanyRole');
-      const compWrap = document.getElementById('companyCodeFieldWrap');
-
-      if (role === 'master') {
-        tabMaster.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold transition-all bg-white text-blue-700 shadow-sm flex items-center justify-center gap-2';
-        tabComp.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-2';
-        compWrap.classList.add('hidden');
-      } else {
-        tabComp.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold transition-all bg-white text-blue-700 shadow-sm flex items-center justify-center gap-2';
-        tabMaster.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-2';
-        compWrap.classList.remove('hidden');
-      }
-    }
-
-    function togglePasswordVisibility() {
-      const inp = document.getElementById('loginPassword');
-      inp.type = inp.type === 'password' ? 'text' : 'password';
-    }
-
-    function instantDemoLogin(mode) {
-      if (mode === 'master') {
-        switchLoginRole('master');
-        document.getElementById('loginEmail').value = erpState.masterAdmin.email;
-        document.getElementById('loginPassword').value = erpState.masterAdmin.password;
-        currentSession = { role: 'MASTER_ADMIN', companyId: erpState.activeCompanyId, user: erpState.masterAdmin };
-        enterWorkspace();
-      } else {
-        switchLoginRole('company');
-        const cUser = erpState.users.find(u => u.companyId === 'CMP-101') || erpState.users[0];
-        if (cUser) {
-          document.getElementById('loginCompanyCode').value = cUser.companyId;
-          document.getElementById('loginEmail').value = cUser.email;
-          document.getElementById('loginPassword').value = cUser.password;
-          currentSession = { role: cUser.role, companyId: cUser.companyId, user: cUser };
-          enterWorkspace();
-        }
-      }
-    }
-
-    async function handleLogin(e) {
-      if (e) e.preventDefault();
-      await pullCloudStateIfConfigured();
-
-      const email = document.getElementById('loginEmail').value.replace(/\s+/g, '').toLowerCase();
-      const pass = document.getElementById('loginPassword').value.trim();
-      const compId = document.getElementById('loginCompanyCode').value.replace(/\s+/g, '').toUpperCase();
-
-      if ((email === erpState.masterAdmin.email.toLowerCase() || email === 'admin') && pass === erpState.masterAdmin.password) {
-        currentSession = { role: 'MASTER_ADMIN', companyId: erpState.activeCompanyId, user: erpState.masterAdmin };
-        enterWorkspace();
-        return;
-      }
-
-      let matchedUser = erpState.users.find(u =>
-        (!compId || u.companyId.toUpperCase() === compId) &&
-        u.email.replace(/\s+/g, '').toLowerCase() === email &&
-        String(u.password).trim() === pass
-      );
-
-      if (!matchedUser && typeof window.abForcePullFirestore === 'function') {
-        await window.abForcePullFirestore();
-        matchedUser = erpState.users.find(u =>
-          (!compId || u.companyId.toUpperCase() === compId) &&
-          u.email.replace(/\s+/g, '').toLowerCase() === email &&
-          String(u.password).trim() === pass
-        );
-      }
-
-      if (matchedUser) {
-        currentSession = { role: matchedUser.role, companyId: matchedUser.companyId, user: matchedUser };
-        enterWorkspace();
-        return;
-      }
-
-      showToast('Invalid ID or Password. Check credentials or open Multi-Device Sync & Link.', 'error');
-    }
-    function getActiveTenant() {
-      const cid = currentSession.role === 'MASTER_ADMIN' ? erpState.activeCompanyId : currentSession.companyId;
-      if (!erpState.tenants[cid]) {
-        erpState.tenants[cid] = {
+    function getTenantData(cid = activeTenantId) {
+      if (!dbState.tenants[cid]) {
+        dbState.tenants[cid] = {
           categories: [
             { code: 'RM', name: 'Raw Material', group: 'INPUT' },
-            { code: 'BOP', name: 'Bought-Out Parts', group: 'INPUT' },
+            { code: 'BOP', name: 'Bought-Out Part', group: 'INPUT' },
             { code: 'FG', name: 'Finished Goods', group: 'OUTPUT' }
           ],
           materials: [], parts: [], grns: [], issues: [], fgLots: [], plans: [], dispatches: [], tasks: []
         };
       }
-      return erpState.tenants[cid];
+      const t = dbState.tenants[cid];
+      t.categories = t.categories || [];
+      t.materials = t.materials || [];
+      t.parts = t.parts || [];
+      t.grns = t.grns || [];
+      t.issues = t.issues || [];
+      t.fgLots = t.fgLots || [];
+      t.plans = t.plans || [];
+      t.dispatches = t.dispatches || [];
+      t.tasks = t.tasks || [];
+      return t;
     }
 
-    function enterWorkspace() {
-      document.getElementById('loginScreen').classList.add('hidden');
-      document.getElementById('erpShell').classList.remove('hidden');
+    function persistState() {
+      safeSetItem(STORAGE_KEY, JSON.stringify(dbState));
+      if (syncChannel) {
+        try { syncChannel.postMessage({ type: 'STATE_UPDATED' }); } catch (e) { /* ignore */ }
+      }
+      pushCloudStateIfConfigured().catch(() => {});
+    }
 
-      document.getElementById('dashFilterDate').value = TODAY_STR;
-      document.getElementById('dashFilterMonth').value = MONTH_STR;
-      document.getElementById('inwDateInput').value = TODAY_STR;
-      document.getElementById('issDateInput').value = TODAY_STR;
-      document.getElementById('fgDateInput').value = TODAY_STR;
-      document.getElementById('fgOutDateInput').value = TODAY_STR;
-      document.getElementById('planDateInput').value = TODAY_STR;
-      document.getElementById('planFilterDateInput').value = TODAY_STR;
-      document.getElementById('planFilterMonthInput').value = MONTH_STR;
-      document.getElementById('taskFilterDate').value = TODAY_STR;
-      document.getElementById('taskDateInput').value = TODAY_STR;
-      document.getElementById('reportFilterDate').value = TODAY_STR;
-      document.getElementById('reportFilterMonth').value = MONTH_STR;
+    window.getSerializedErpState = () => JSON.stringify(dbState);
 
-      grnCart = [];
-      issueCart = [];
+    window.applyRemoteCloudState = (payloadStr, remoteTs, forceApply = false) => {
+      try {
+        const parsed = typeof payloadStr === 'string' ? JSON.parse(payloadStr) : payloadStr;
+        if (!parsed || typeof parsed !== 'object') return;
+        const localTs = window.lastCloudTimestamp || 0;
+        if (!forceApply && remoteTs && remoteTs < localTs - 500) return;
+        if (remoteTs) window.lastCloudTimestamp = Math.max(localTs, remoteTs);
 
-      configureTenantHeader();
+        if (Array.isArray(parsed.companies)) {
+          const compMap = new Map();
+          (dbState.companies || []).forEach(c => compMap.set(c.id, c));
+          parsed.companies.forEach(c => compMap.set(c.id, c));
+          dbState.companies = Array.from(compMap.values());
+        }
+        if (Array.isArray(parsed.users)) {
+          const usrMap = new Map();
+          (dbState.users || []).forEach(u => usrMap.set((u.companyId + '|' + u.email).toLowerCase(), u));
+          parsed.users.forEach(u => usrMap.set((u.companyId + '|' + u.email).toLowerCase(), u));
+          dbState.users = Array.from(usrMap.values());
+        }
+        if (parsed.tenants && typeof parsed.tenants === 'object') {
+          Object.keys(parsed.tenants).forEach(cid => {
+            if (!dbState.tenants[cid]) {
+              dbState.tenants[cid] = parsed.tenants[cid];
+            } else {
+              const localT = getTenantData(cid);
+              const remoteT = parsed.tenants[cid];
+              if (Array.isArray(remoteT.categories)) localT.categories = remoteT.categories;
+              if (Array.isArray(remoteT.materials)) localT.materials = remoteT.materials;
+              if (Array.isArray(remoteT.parts)) localT.parts = remoteT.parts;
+              if (Array.isArray(remoteT.grns)) localT.grns = remoteT.grns;
+              if (Array.isArray(remoteT.issues)) localT.issues = remoteT.issues;
+              if (Array.isArray(remoteT.fgLots)) localT.fgLots = remoteT.fgLots;
+              if (Array.isArray(remoteT.plans)) localT.plans = remoteT.plans;
+              if (Array.isArray(remoteT.dispatches)) localT.dispatches = remoteT.dispatches;
+              if (Array.isArray(remoteT.tasks)) localT.tasks = remoteT.tasks;
+            }
+          });
+        }
+        safeSetItem(STORAGE_KEY, JSON.stringify(dbState));
+        refreshActiveScreenAfterSync();
+      } catch (e) {
+        console.warn('Failed to apply cloud state:', e);
+      }
+    };
+
+    function refreshActiveScreenAfterSync() {
+      if (!currentUser) return;
+      if (currentUser.role === 'MASTER_ADMIN') {
+        populateMasterTenantDropdown();
+      }
+      renderAllModules();
+    }
+
+    // =========================================================
+    // AUTHENTICATION & ROLE ROUTING
+    // =========================================================
+    function switchLoginRole(mode) {
+      loginRoleMode = mode;
+      const tabM = document.getElementById('tabMasterRole');
+      const tabC = document.getElementById('tabCompanyRole');
+      const compWrap = document.getElementById('companyCodeFieldWrap');
+
+      if (mode === 'master') {
+        if (tabM) tabM.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold transition-all bg-white text-blue-700 shadow-sm flex items-center justify-center gap-2';
+        if (tabC) tabC.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-2';
+        if (compWrap) compWrap.classList.add('hidden');
+      } else {
+        if (tabC) tabC.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold transition-all bg-white text-blue-700 shadow-sm flex items-center justify-center gap-2';
+        if (tabM) tabM.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-2';
+        if (compWrap) compWrap.classList.remove('hidden');
+      }
+    }
+
+    function togglePasswordVisibility() {
+      const inp = document.getElementById('loginPassword');
+      if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
+    }
+
+    function instantDemoLogin(type) {
+      dbState = loadState();
+      if (type === 'master') {
+        switchLoginRole('master');
+        const emailEl = document.getElementById('loginEmail');
+        const passEl = document.getElementById('loginPassword');
+        if (emailEl) emailEl.value = dbState.masterAdmin.email;
+        if (passEl) passEl.value = dbState.masterAdmin.password;
+      } else {
+        switchLoginRole('company');
+        const firstComp = dbState.companies[0] || { id: 'CMP-101', adminEmail: 'rajesh@apex.in', adminPassword: '123' };
+        const compEl = document.getElementById('loginCompanyCode');
+        const emailEl = document.getElementById('loginEmail');
+        const passEl = document.getElementById('loginPassword');
+        if (compEl) compEl.value = firstComp.id;
+        if (emailEl) emailEl.value = firstComp.adminEmail;
+        if (passEl) passEl.value = firstComp.adminPassword;
+      }
+      handleLogin();
+    }
+
+    function handleLogin(e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      dbState = loadState();
+      const emailEl = document.getElementById('loginEmail');
+      const passEl = document.getElementById('loginPassword');
+      const compEl = document.getElementById('loginCompanyCode');
+
+      const email = (emailEl ? emailEl.value : '').trim().toLowerCase();
+      const pass = (passEl ? passEl.value : '').trim();
+      const compCode = (compEl ? compEl.value : '').trim().toUpperCase();
+
+      if (!email || !pass) {
+        showToast('Please enter User ID / Email and Password.', 'error');
+        return;
+      }
+
+      if (email === dbState.masterAdmin.email.toLowerCase() && pass === dbState.masterAdmin.password) {
+        currentUser = Object.assign({}, dbState.masterAdmin);
+        activeTenantId = (dbState.companies[0] && dbState.companies[0].id) || 'CMP-101';
+        launchWorkspace();
+        pullCloudStateIfConfigured().catch(() => {});
+        return;
+      }
+
+      let matchedUser = null;
+      if (compCode) {
+        matchedUser = dbState.users.find(u => u.companyId === compCode && u.email.toLowerCase() === email && u.password === pass);
+        if (!matchedUser) {
+          const comp = dbState.companies.find(c => c.id === compCode && c.adminEmail.toLowerCase() === email && c.adminPassword === pass);
+          if (comp) {
+            matchedUser = { id: 'ADM-' + comp.id, companyId: comp.id, name: comp.adminName, email: comp.adminEmail, password: comp.adminPassword, role: 'COMPANY_ADMIN' };
+          }
+        }
+      } else {
+        matchedUser = dbState.users.find(u => u.email.toLowerCase() === email && u.password === pass);
+        if (!matchedUser) {
+          const comp = dbState.companies.find(c => c.adminEmail.toLowerCase() === email && c.adminPassword === pass);
+          if (comp) {
+            matchedUser = { id: 'ADM-' + comp.id, companyId: comp.id, name: comp.adminName, email: comp.adminEmail, password: comp.adminPassword, role: 'COMPANY_ADMIN' };
+          }
+        }
+      }
+
+      if (!matchedUser) {
+        showToast('Invalid Company ID, User Email, or Security Password.', 'error');
+        return;
+      }
+
+      currentUser = matchedUser;
+      activeTenantId = matchedUser.companyId;
+      launchWorkspace();
+      pullCloudStateIfConfigured().catch(() => {});
+    }
+
+    function launchWorkspace() {
+      const loginEl = document.getElementById('loginScreen');
+      const shellEl = document.getElementById('erpShell');
+      if (loginEl) loginEl.classList.add('hidden');
+      if (shellEl) shellEl.classList.remove('hidden');
+
+      const dashDate = document.getElementById('dashFilterDate');
+      const dashMonth = document.getElementById('dashFilterMonth');
+      const inwDate = document.getElementById('inwDateInput');
+      const issDate = document.getElementById('issDateInput');
+      const fgDate = document.getElementById('fgDateInput');
+      const fgOutDate = document.getElementById('fgOutDateInput');
+      const planDate = document.getElementById('planDateInput');
+      const planFilterD = document.getElementById('planFilterDateInput');
+      const planFilterM = document.getElementById('planFilterMonthInput');
+      const taskFilterD = document.getElementById('taskFilterDate');
+      const taskD = document.getElementById('taskDateInput');
+      const repD = document.getElementById('reportFilterDate');
+      const repM = document.getElementById('reportFilterMonth');
+
+      if (dashDate) dashDate.value = TODAY_STR;
+      if (dashMonth) dashMonth.value = MONTH_STR;
+      if (inwDate) inwDate.value = TODAY_STR;
+      if (issDate) issDate.value = TODAY_STR;
+      if (fgDate) fgDate.value = TODAY_STR;
+      if (fgOutDate) fgOutDate.value = TODAY_STR;
+      if (planDate) planDate.value = TODAY_STR;
+      if (planFilterD) planFilterD.value = TODAY_STR;
+      if (planFilterM) planFilterM.value = MONTH_STR;
+      if (taskFilterD) taskFilterD.value = TODAY_STR;
+      if (taskD) taskD.value = TODAY_STR;
+      if (repD) repD.value = TODAY_STR;
+      if (repM) repM.value = MONTH_STR;
+
+      const isMaster = currentUser.role === 'MASTER_ADMIN';
+      const isCompanyAdmin = currentUser.role === 'COMPANY_ADMIN';
+
+      const roleBadge = document.getElementById('roleBadge');
+      if (roleBadge) roleBadge.textContent = currentUser.role.replace('_', ' ');
+
+      const switcher = document.getElementById('masterTenantSwitcherWrap');
+      const masterCreateCard = document.getElementById('masterCompanyCreateCard');
+      const subUserCard = document.getElementById('companySubUserCard');
+      const subUserForm = document.getElementById('subUserForm');
+
+      if (isMaster) {
+        if (switcher) switcher.classList.remove('hidden');
+        if (masterCreateCard) masterCreateCard.classList.remove('hidden');
+        if (subUserCard) subUserCard.classList.remove('hidden');
+        if (subUserForm) subUserForm.classList.remove('hidden');
+        populateMasterTenantDropdown();
+      } else {
+        if (switcher) switcher.classList.add('hidden');
+        if (masterCreateCard) masterCreateCard.classList.add('hidden');
+        if (subUserCard) subUserCard.classList.remove('hidden');
+        if (subUserForm) {
+          if (isCompanyAdmin) subUserForm.classList.remove('hidden');
+          else subUserForm.classList.add('hidden');
+        }
+      }
+
+      updateTenantHeader();
+      renderAllModules();
       navigateModule('dashboard');
-      refreshAllModules();
 
-      const alerts = getItemsByZone('ALL_ALERTS');
-      if (alerts.length > 0) {
+      const alertItems = computeZoneItems('ALL_ALERTS');
+      if (alertItems.length > 0) {
         setTimeout(() => openStockAlertModal('ALL_ALERTS'), 350);
       }
-      showToast(`Welcome, ${currentSession.user.name}`, 'success');
-    }
-
-    function logoutUser() {
-      currentSession = null;
-      document.getElementById('erpShell').classList.add('hidden');
-      document.getElementById('loginScreen').classList.remove('hidden');
-    }
-
-    function configureTenantHeader() {
-      const comp = getActiveCompanyMeta();
-      const roleBadge = document.getElementById('roleBadge');
-      const switcherWrap = document.getElementById('masterTenantSwitcherWrap');
-
-      document.getElementById('activeTenantLabel').textContent = `${comp.id} • ${comp.name}`;
-
-      if (currentSession.role === 'MASTER_ADMIN') {
-        roleBadge.textContent = 'MASTER ADMIN';
-        switcherWrap.classList.remove('hidden');
-        const sel = document.getElementById('masterTenantSelect');
-        sel.innerHTML = erpState.companies.map(c =>
-          `<option value="${esc(c.id)}" ${c.id === erpState.activeCompanyId ? 'selected' : ''}>${esc(c.id)} - ${esc(c.name)}</option>`
-        ).join('');
-      } else {
-        roleBadge.textContent = currentSession.role.replace('_', ' ');
-        switcherWrap.classList.add('hidden');
-      }
-    }
-
-    function switchActiveTenant(companyId) {
-      if (currentSession.role !== 'MASTER_ADMIN') return;
-      erpState.activeCompanyId = companyId;
-      grnCart = [];
-      issueCart = [];
-      persistState(`Switched workspace to ${companyId}`);
-      configureTenantHeader();
-      refreshAllModules();
-    }
-
-    function navigateModule(modName) {
-      document.querySelectorAll('.module-view').forEach(el => el.classList.add('hidden'));
-      const target = document.getElementById(`mod-${modName}`);
-      if (target) target.classList.remove('hidden');
-
-      document.querySelectorAll('.nav-pill').forEach(btn => {
-        if (btn.dataset.nav === modName) {
-          btn.className = 'nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition bg-blue-600 text-white shadow-sm';
-        } else {
-          btn.className = 'nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition text-slate-600 hover:bg-white/80';
-        }
-      });
-      refreshAllModules();
-    }
-
-    function refreshAllModules() {
-      renderDashboard();
-      renderMastersModule();
-      renderInwardModule();
-      renderIssueModule();
-      renderFgModule();
-      renderDispatchModule();
-      renderTasksModule();
-      renderReportsModule();
-      renderAdminModule();
-      if (typeof lucide !== 'undefined') lucide.createIcons();
-    }
-
-    // =========================================================
-    // ZONE EVALUATION & STOCK DRILLDOWN MODAL
-    // =========================================================
-    function evaluateHealthZone(stock, minStock, reorderStock) {
-      if (Number(stock) <= Number(minStock)) return 'RED';
-      if (Number(stock) <= Number(reorderStock)) return 'YELLOW';
-      return 'GREEN';
-    }
-
-    function getItemsByZone(zoneFilter) {
-      const t = getActiveTenant();
-      const all = [];
-      t.materials.forEach(m => {
-        const z = evaluateHealthZone(m.stock, m.minStock, m.reorderStock);
-        all.push({ code: m.code, name: m.name, type: m.category, stock: m.stock, unit: m.uom, min: m.minStock, reorder: m.reorderStock, zone: z });
-      });
-      t.parts.forEach(p => {
-        const z = evaluateHealthZone(p.stock, p.minStock, p.reorderStock);
-        all.push({ code: p.partNo, name: p.name, type: 'FG', stock: p.stock, unit: 'Nos', min: p.minStock, reorder: p.reorderStock, zone: z });
-      });
-      if (zoneFilter === 'ALL_ALERTS') return all.filter(x => x.zone === 'RED' || x.zone === 'YELLOW');
-      return all.filter(x => x.zone === zoneFilter);
-    }
-
-    function openStockAlertModal(zoneFilter) {
-      const items = getItemsByZone(zoneFilter);
-      const titles = {
-        RED: 'Red Zone • Critical Low Stock Items',
-        YELLOW: 'Yellow Zone • Reorder Level Items',
-        GREEN: 'Green Zone • Healthy Stock Items',
-        ALL_ALERTS: 'Active Stock Alerts (Red & Yellow Zones)'
-      };
-      document.getElementById('alertModalTitle').textContent = titles[zoneFilter] || 'Stock Threshold Status';
-      document.getElementById('alertModalSub').textContent = `${items.length} item(s) matched in active company workspace`;
-
-      const list = document.getElementById('stockAlertList');
-      if (items.length === 0) {
-        list.innerHTML = `<div class="p-6 text-center text-xs text-slate-500">No items currently in this threshold zone.</div>`;
-      } else {
-        list.innerHTML = items.map(it => {
-          const badge = it.zone === 'RED' ? 'bg-rose-100 text-rose-800 border-rose-200' :
-                        it.zone === 'YELLOW' ? 'bg-amber-100 text-amber-800 border-amber-200' :
-                        'bg-emerald-100 text-emerald-800 border-emerald-200';
-          return `
-            <div class="p-3 rounded-2xl border ${badge} flex items-center justify-between text-xs">
-              <div>
-                <div class="font-bold">${esc(it.code)} • ${esc(it.name)} <span class="opacity-75">(${esc(it.type)})</span></div>
-                <div class="text-[11px] opacity-80">Min: ${it.min} ${esc(it.unit)} | Reorder: ${it.reorder} ${esc(it.unit)}</div>
-              </div>
-              <div class="text-right">
-                <div class="text-sm font-extrabold">${it.stock} ${esc(it.unit)}</div>
-                <div class="text-[10px] font-bold">${it.zone}</div>
-              </div>
-            </div>
-          `;
-        }).join('');
-      }
-      document.getElementById('stockAlertModal').classList.remove('hidden');
-      if (typeof lucide !== 'undefined') lucide.createIcons();
-    }
-
-    // =========================================================
-    // DASHBOARD & CANVAS CHARTS ENGINE
-    // =========================================================
-    function setDashboardHorizon(h) {
-      dashHorizon = h;
-      document.getElementById('btnHorizonDay').className = h === 'day' ? 'px-3 py-1.5 rounded-lg bg-white text-blue-700 shadow-sm' : 'px-3 py-1.5 rounded-lg text-slate-600';
-      document.getElementById('btnHorizonMonth').className = h === 'month' ? 'px-3 py-1.5 rounded-lg bg-white text-blue-700 shadow-sm' : 'px-3 py-1.5 rounded-lg text-slate-600';
-      if (h === 'day') {
-        document.getElementById('dashFilterDate').classList.remove('hidden');
-        document.getElementById('dashFilterMonth').classList.add('hidden');
-      } else {
-        document.getElementById('dashFilterDate').classList.add('hidden');
-        document.getElementById('dashFilterMonth').classList.remove('hidden');
-      }
-      renderDashboard();
-    }
-
-    function drawGroupedBarChart(canvasId, labels, datasets) {
-      const canvas = document.getElementById(canvasId);
-      if (!canvas) return;
-      const parent = canvas.parentElement;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = parent.clientWidth || 460;
-      const h = parent.clientHeight || 240;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      canvas.style.width = w + 'px';
-      canvas.style.height = h + 'px';
-
-      const ctx = canvas.getContext('2d');
-      ctx.scale(dpr, dpr);
-      ctx.clearRect(0, 0, w, h);
-
-      const padTop = 30, padBottom = 36, padLeft = 48, padRight = 14;
-      const chartW = w - padLeft - padRight;
-      const chartH = h - padTop - padBottom;
-
-      let legX = padLeft;
-      ctx.font = '600 10px Inter, sans-serif';
-      datasets.forEach(ds => {
-        ctx.fillStyle = ds.color;
-        ctx.fillRect(legX, 8, 9, 9);
-        ctx.fillStyle = '#334155';
-        ctx.fillText(ds.label, legX + 13, 16);
-        legX += ctx.measureText(ds.label).width + 26;
-      });
-
-      let maxVal = 10;
-      datasets.forEach(ds => ds.data.forEach(v => { if (Number(v) > maxVal) maxVal = Number(v); }));
-      maxVal = Math.ceil(maxVal * 1.15);
-
-      for (let i = 0; i <= 4; i++) {
-        const y = padTop + chartH - (i / 4) * chartH;
-        ctx.strokeStyle = '#e2e8f0';
-        ctx.beginPath();
-        ctx.moveTo(padLeft, y);
-        ctx.lineTo(w - padRight, y);
-        ctx.stroke();
-        ctx.fillStyle = '#64748b';
-        ctx.font = '500 10px Inter, sans-serif';
-        ctx.textAlign = 'right';
-        ctx.fillText(Math.round((i / 4) * maxVal), padLeft - 6, y + 3);
-      }
-
-      if (!labels.length) return;
-      const groupW = chartW / labels.length;
-      const barW = Math.min(24, Math.max(6, (groupW - 18) / datasets.length));
-
-      labels.forEach((lbl, idx) => {
-        const center = padLeft + idx * groupW + groupW / 2;
-        let sx = center - (datasets.length * barW + (datasets.length - 1) * 3) / 2;
-        datasets.forEach(ds => {
-          const val = Number(ds.data[idx]) || 0;
-          const bH = (val / maxVal) * chartH;
-          ctx.fillStyle = ds.color;
-          ctx.fillRect(sx, padTop + chartH - bH, barW, Math.max(2, bH));
-          sx += barW + 3;
-        });
-        ctx.fillStyle = '#1e293b';
-        ctx.font = '600 10px Inter, sans-serif';
-        ctx.textAlign = 'center';
-        const shortLbl = lbl.length > 11 ? lbl.slice(0, 10) + '…' : lbl;
-        ctx.fillText(shortLbl, center, padTop + chartH + 16);
-      });
-    }
-
-    function renderDashboard() {
-      const t = getActiveTenant();
-      const selDate = document.getElementById('dashFilterDate')?.value || TODAY_STR;
-      const selMonth = document.getElementById('dashFilterMonth')?.value || MONTH_STR;
-      const matchPeriod = (dt) => dashHorizon === 'day' ? dt === selDate : (dt || '').startsWith(selMonth);
-      const periodLabel = dashHorizon === 'day' ? `Day-Wise (${selDate})` : `Month-Wise (${selMonth})`;
-
-      let rmVal = 0, bopVal = 0, fgVal = 0, rmCount = 0, bopCount = 0, fgQty = 0;
-      t.materials.forEach(m => {
-        const v = Number(m.stock) * Number(m.rate);
-        if (m.category === 'BOP') { bopVal += v; bopCount++; }
-        else { rmVal += v; rmCount++; }
-      });
-      t.parts.forEach(p => {
-        fgVal += Number(p.stock) * Number(p.price);
-        fgQty += Number(p.stock);
-      });
-
-      document.getElementById('kpiTotalValue').textContent = formatINR(rmVal + bopVal + fgVal);
-      document.getElementById('kpiRmValue').textContent = formatINR(rmVal);
-      document.getElementById('kpiRmQty').textContent = `${rmCount} Active RM SKUs`;
-      document.getElementById('kpiBopValue').textContent = formatINR(bopVal);
-      document.getElementById('kpiBopQty').textContent = `${bopCount} Active BOP SKUs`;
-      document.getElementById('kpiFgValue').textContent = formatINR(fgVal);
-      document.getElementById('kpiFgQty').textContent = `${fgQty} Ready FG Units`;
-
-      const redItems = getItemsByZone('RED');
-      const yellowItems = getItemsByZone('YELLOW');
-      const greenItems = getItemsByZone('GREEN');
-      document.getElementById('zoneRedCount').textContent = redItems.length;
-      document.getElementById('zoneYellowCount').textContent = yellowItems.length;
-      document.getElementById('zoneGreenCount').textContent = greenItems.length;
-      document.getElementById('alertCountBadge').textContent = redItems.length + yellowItems.length;
-
-      document.getElementById('chartHorizonBadge1').textContent = dashHorizon === 'day' ? 'DAY-WISE' : 'MONTH-WISE';
-      document.getElementById('chartStockSub').textContent = `${periodLabel} Category Volume Comparison`;
-      document.getElementById('chartPlanSub').textContent = `${periodLabel} Planned vs Actual Dispatch`;
-      document.getElementById('custPlanPeriodBadge').textContent = periodLabel;
-
-      const cats = ['RM', 'BOP', 'FG'];
-      const inData = [
-        t.grns.filter(g => g.category !== 'BOP' && matchPeriod(g.date)).reduce((s, g) => s + Number(g.qty), 0),
-        t.grns.filter(g => g.category === 'BOP' && matchPeriod(g.date)).reduce((s, g) => s + Number(g.qty), 0),
-        t.fgLots.filter(f => matchPeriod(f.date)).reduce((s, f) => s + Number(f.qty), 0)
-      ];
-      const outData = [
-        t.issues.filter(i => i.category !== 'BOP' && matchPeriod(i.date)).reduce((s, i) => s + Number(i.qty), 0),
-        t.issues.filter(i => i.category === 'BOP' && matchPeriod(i.date)).reduce((s, i) => s + Number(i.qty), 0),
-        t.dispatches.filter(d => matchPeriod(d.date)).reduce((s, d) => s + Number(d.qty), 0)
-      ];
-      const closeData = [
-        t.materials.filter(m => m.category !== 'BOP').reduce((s, m) => s + Number(m.stock), 0),
-        t.materials.filter(m => m.category === 'BOP').reduce((s, m) => s + Number(m.stock), 0),
-        t.parts.reduce((s, p) => s + Number(p.stock), 0)
-      ];
-
-      drawGroupedBarChart('canvasStockMovement', cats, [
-        { label: 'Inward', color: '#10b981', data: inData },
-        { label: 'Outward', color: '#f43f5e', data: outData },
-        { label: 'Closing Stock', color: '#2563eb', data: closeData }
-      ]);
-
-      const custMap = {};
-      t.plans.filter(p => matchPeriod(p.date)).forEach(p => {
-        if (!custMap[p.customer]) custMap[p.customer] = { plan: 0, actual: 0 };
-        custMap[p.customer].plan += Number(p.planQty);
-      });
-      t.dispatches.filter(d => matchPeriod(d.date)).forEach(d => {
-        if (!custMap[d.customer]) custMap[d.customer] = { plan: 0, actual: 0 };
-        custMap[d.customer].actual += Number(d.qty);
-      });
-      const custNames = Object.keys(custMap);
-      const totalPlan = custNames.reduce((s, k) => s + custMap[k].plan, 0);
-      const totalAct = custNames.reduce((s, k) => s + custMap[k].actual, 0);
-      const adherence = totalPlan > 0 ? Math.round((totalAct / totalPlan) * 100) : 100;
-      document.getElementById('planAdherenceBadge').textContent = `${adherence}% Adherence`;
-
-      drawGroupedBarChart('canvasPlanVsActual', custNames.length ? custNames : ['No Plan'], [
-        { label: 'Planned Qty', color: '#6366f1', data: custNames.length ? custNames.map(k => custMap[k].plan) : [0] },
-        { label: 'Actual Outward', color: '#10b981', data: custNames.length ? custNames.map(k => custMap[k].actual) : [0] }
-      ]);
-
-      document.getElementById('dashCustomerPlanTable').innerHTML = custNames.length ? custNames.map(c => {
-        const pl = custMap[c].plan;
-        const ac = custMap[c].actual;
-        const diff = ac - pl;
-        const pct = pl > 0 ? Math.round((ac / pl) * 100) : 100;
-        return `
-          <tr>
-            <td class="py-2 px-2 font-semibold">${esc(c)}</td>
-            <td class="py-2 px-2 text-right">${pl}</td>
-            <td class="py-2 px-2 text-right font-bold text-blue-700">${ac}</td>
-            <td class="py-2 px-2 text-right font-semibold ${diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${diff >= 0 ? '+' + diff : diff}</td>
-            <td class="py-2 px-2 text-right font-extrabold">${pct}%</td>
-          </tr>
-        `;
-      }).join('') : `<tr><td colspan="5" class="py-4 text-center text-slate-400">No dispatch schedules for selected period</td></tr>`;
-
-      const closingRows = buildClosingStockRows(dashHorizon, selDate, selMonth);
-      const totalClosingVal = closingRows.reduce((s, r) => s + r.value, 0);
-      document.getElementById('dashClosingStockSub').textContent = `${periodLabel} Opening, Inward, Outward & Closing Statement`;
-      document.getElementById('dashClosingTotalValBadge').textContent = `Closing Value: ${formatINR(totalClosingVal)}`;
-
-      drawGroupedBarChart('canvasDashClosingFlow', cats, [
-        { label: 'Opening', color: '#94a3b8', data: cats.map((_, idx) => Math.max(0, closeData[idx] - inData[idx] + outData[idx])) },
-        { label: 'Inward', color: '#10b981', data: inData },
-        { label: 'Outward', color: '#f43f5e', data: outData },
-        { label: 'Closing', color: '#2563eb', data: closeData }
-      ]);
-
-      document.getElementById('dashClosingTableBody').innerHTML = closingRows.map(r => `
-        <tr>
-          <td class="py-2 px-2.5 mono font-bold">${esc(r.code)}</td>
-          <td class="py-2 px-2.5 font-medium">${esc(r.name)}</td>
-          <td class="py-2 px-2.5 text-right">${r.opening}</td>
-          <td class="py-2 px-2.5 text-right text-emerald-700 font-semibold">+${r.inward}</td>
-          <td class="py-2 px-2.5 text-right text-rose-700 font-semibold">-${r.outward}</td>
-          <td class="py-2 px-2.5 text-right font-extrabold text-slate-900">${r.closing}</td>
-          <td class="py-2 px-2.5 text-right font-bold text-blue-700">${formatINR(r.value)}</td>
-        </tr>
-      `).join('');
-
-      const rmConsMap = {};
-      t.issues.filter(i => matchPeriod(i.date)).forEach(i => {
-        rmConsMap[i.materialCode] = (rmConsMap[i.materialCode] || 0) + Number(i.qty) * Number(i.rate || 1);
-      });
-      const topRmEntries = Object.entries(rmConsMap).sort((a, b) => b[1] - a[1]).slice(0, 10);
-      drawGroupedBarChart('canvasTop10Rm', topRmEntries.length ? topRmEntries.map(x => x[0]) : ['No Data'], [
-        { label: 'Consumption Value (₹)', color: '#0284c7', data: topRmEntries.length ? topRmEntries.map(x => Math.round(x[1])) : [0] }
-      ]);
-
-      const fgConsMap = {};
-      t.dispatches.filter(d => matchPeriod(d.date)).forEach(d => {
-        fgConsMap[d.partNo] = (fgConsMap[d.partNo] || 0) + Number(d.qty);
-      });
-      const topFgEntries = Object.entries(fgConsMap).sort((a, b) => b[1] - a[1]).slice(0, 10);
-      drawGroupedBarChart('canvasTop10Fg', topFgEntries.length ? topFgEntries.map(x => x[0]) : ['No Data'], [
-        { label: 'Dispatched Qty', color: '#059669', data: topFgEntries.length ? topFgEntries.map(x => x[1]) : [0] }
-      ]);
-
-      const periodDispatches = t.dispatches.filter(d => matchPeriod(d.date));
-      const verifiedPods = periodDispatches.filter(d => d.podStatus === 'VERIFIED').length;
-      document.getElementById('podTotalCount').textContent = periodDispatches.length;
-      document.getElementById('podVerifiedCount').textContent = verifiedPods;
-      document.getElementById('podPendingCount').textContent = periodDispatches.length - verifiedPods;
-    }
-
-    // =========================================================
-    // CATEGORY, MATERIAL & PART MASTERS
-    // =========================================================
-    function renderMastersModule() {
-      const t = getActiveTenant();
-      document.getElementById('categoryBadgesWrap').innerHTML = t.categories.map((c, idx) => `
-        <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold shadow-sm">
-          <span class="mono font-bold text-blue-700">${esc(c.code)}</span>
-          <span>${esc(c.name)}</span>
-          <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${esc(c.group)}</span>
-          <button type="button" onclick="deleteCategoryMaster(${idx})" class="text-rose-600 hover:text-rose-800 font-bold ml-1">×</button>
-        </span>
-      `).join('');
-
-      const inputCats = t.categories.filter(c => c.group === 'INPUT');
-      document.getElementById('matCategorySelect').innerHTML = (inputCats.length ? inputCats : t.categories)
-        .map(c => `<option value="${esc(c.code)}">${esc(c.code)} - ${esc(c.name)}</option>`).join('');
-
-      document.getElementById('partBomMatSelect').innerHTML = t.materials
-        .map(m => `<option value="${esc(m.code)}">${esc(m.code)} - ${esc(m.name)}</option>`).join('');
-
-      document.getElementById('materialMasterTableBody').innerHTML = t.materials.map((m, idx) => {
-        const z = evaluateHealthZone(m.stock, m.minStock, m.reorderStock);
-        const zCls = z === 'RED' ? 'bg-rose-100 text-rose-800' : z === 'YELLOW' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800';
-        return `
-          <tr>
-            <td class="py-2 px-2 mono font-bold">${esc(m.code)}</td>
-            <td class="py-2 px-2 font-semibold">${esc(m.category)}</td>
-            <td class="py-2 px-2">${esc(m.name)}<div class="text-[10px] text-slate-400">${esc(m.grade)} • ${esc(m.supplier)}</div></td>
-            <td class="py-2 px-2 text-right font-bold">${m.stock} ${esc(m.uom)}</td>
-            <td class="py-2 px-2 text-right">${formatINR(m.rate)}</td>
-            <td class="py-2 px-2 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${zCls}">${z}</span></td>
-            <td class="py-2 px-2 text-center"><button type="button" onclick="deleteMaterialMaster(${idx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
-          </tr>
-        `;
-      }).join('');
-
-      document.getElementById('partMasterTableBody').innerHTML = t.parts.map((p, idx) => {
-        const z = evaluateHealthZone(p.stock, p.minStock, p.reorderStock);
-        const zCls = z === 'RED' ? 'bg-rose-100 text-rose-800' : z === 'YELLOW' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800';
-        return `
-          <tr>
-            <td class="py-2 px-2 mono font-bold">${esc(p.partNo)}</td>
-            <td class="py-2 px-2">${esc(p.name)}<div class="text-[10px] text-slate-400">BOM: ${esc(p.bomMat)} (${p.bomQty}/u)</div></td>
-            <td class="py-2 px-2 font-medium">${esc(p.customer)}</td>
-            <td class="py-2 px-2 text-right font-bold">${p.stock} Nos</td>
-            <td class="py-2 px-2 text-right">${formatINR(p.price)}</td>
-            <td class="py-2 px-2 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${zCls}">${z}</span></td>
-            <td class="py-2 px-2 text-center"><button type="button" onclick="deletePartMaster(${idx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    function addCategoryMaster(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const code = document.getElementById('catCodeInput').value.trim().toUpperCase();
-      if (t.categories.some(c => c.code === code)) {
-        showToast('Category code already exists.', 'error');
-        return;
-      }
-      t.categories.push({
-        code,
-        name: document.getElementById('catNameInput').value.trim(),
-        group: document.getElementById('catGroupSelect').value
-      });
-      e.target.reset();
-      persistState(`Category ${code} added`);
-      renderMastersModule();
-    }
-
-    function deleteCategoryMaster(idx) {
-      const t = getActiveTenant();
-      const cat = t.categories[idx];
-      if (!cat) return;
-      requestDeleteConfirmation(`Delete Category ${cat.code}?`, `Remove category "${cat.name}" from masters?`, () => {
-        t.categories.splice(idx, 1);
-        persistState(`Category ${cat.code} deleted`);
-        renderMastersModule();
-      });
-    }
-
-    function addMaterialMaster(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const code = document.getElementById('matCodeInput').value.trim().toUpperCase();
-      if (t.materials.some(m => m.code === code)) {
-        showToast('Material code already exists.', 'error');
-        return;
-      }
-      t.materials.push({
-        code,
-        category: document.getElementById('matCategorySelect').value,
-        name: document.getElementById('matNameInput').value.trim(),
-        grade: document.getElementById('matGradeInput').value.trim(),
-        supplier: document.getElementById('matSupplierInput').value.trim(),
-        uom: document.getElementById('matUomSelect').value,
-        rate: Number(document.getElementById('matRateInput').value),
-        stock: 0,
-        minStock: Number(document.getElementById('matMinInput').value),
-        reorderStock: Number(document.getElementById('matReorderInput').value)
-      });
-      e.target.reset();
-      persistState(`Material ${code} saved`);
-      refreshAllModules();
-    }
-
-    function deleteMaterialMaster(idx) {
-      const t = getActiveTenant();
-      const m = t.materials[idx];
-      if (!m) return;
-      requestDeleteConfirmation(`Delete Material ${m.code}?`, `Remove "${m.name}" (${m.code}) from Material Master?`, () => {
-        t.materials.splice(idx, 1);
-        persistState(`Material ${m.code} deleted`);
-        refreshAllModules();
-      });
-    }
-
-    function addPartMaster(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const partNo = document.getElementById('partNoInput').value.trim().toUpperCase();
-      if (t.parts.some(p => p.partNo === partNo)) {
-        showToast('Part number already exists.', 'error');
-        return;
-      }
-      t.parts.push({
-        partNo,
-        category: 'FG',
-        name: document.getElementById('partNameInput').value.trim(),
-        customer: document.getElementById('partCustomerInput').value.trim(),
-        bomMat: document.getElementById('partBomMatSelect').value,
-        bomQty: Number(document.getElementById('partBomQtyInput').value),
-        price: Number(document.getElementById('partPriceInput').value),
-        stock: 0,
-        minStock: Number(document.getElementById('partMinInput').value),
-        reorderStock: Number(document.getElementById('partReorderInput').value)
-      });
-      e.target.reset();
-      persistState(`FG Part ${partNo} saved`);
-      refreshAllModules();
-    }
-
-    function deletePartMaster(idx) {
-      const t = getActiveTenant();
-      const p = t.parts[idx];
-      if (!p) return;
-      requestDeleteConfirmation(`Delete FG Part ${p.partNo}?`, `Remove "${p.name}" (${p.partNo}) from Part Master?`, () => {
-        t.parts.splice(idx, 1);
-        persistState(`Part ${p.partNo} deleted`);
-        refreshAllModules();
-      });
-    }
-
-    // =========================================================
-    // MULTI-ITEM INWARD GRN & LOT TRACKING
-    // =========================================================
-    function refreshNextGrnHeaderNo() {
-      const t = getActiveTenant();
-      const dt = document.getElementById('inwDateInput')?.value || TODAY_STR;
-      const ym = dt.slice(0, 7).replace('-', '');
-      let seq = t.grns.length + 1;
-      let candidate = `GRN-${ym}-${String(seq).padStart(4, '0')}`;
-      while (t.grns.some(g => g.grnNo === candidate)) {
-        seq++;
-        candidate = `GRN-${ym}-${String(seq).padStart(4, '0')}`;
-      }
-      const inp = document.getElementById('inwHeaderGrnNo');
-      if (inp) inp.value = candidate;
-    }
-
-    function autoGenerateUniqueInwardLot() {
-      const t = getActiveTenant();
-      let candidate = '';
-      do {
-        const rand = Math.floor(1000 + Math.random() * 9000);
-        candidate = `LOT-${TODAY_STR.slice(2).replace(/-/g, '')}-${rand}`;
-      } while (t.grns.some(g => g.lotNo === candidate) || grnCart.some(c => c.lotNo === candidate));
-      document.getElementById('inwLotInput').value = candidate;
-    }
-
-    function autoFetchInwardMaterial() {
-      const t = getActiveTenant();
-      const code = document.getElementById('inwMaterialSelect').value;
-      const mat = t.materials.find(m => m.code === code);
-      if (!mat) return;
-      document.getElementById('inwFetchSpec').textContent = mat.grade;
-      document.getElementById('inwFetchSupplier').textContent = mat.supplier;
-      document.getElementById('inwFetchStock').textContent = `${mat.stock} ${mat.uom}`;
-    }
-
-    function renderInwardModule() {
-      const t = getActiveTenant();
-      refreshNextGrnHeaderNo();
-      const sel = document.getElementById('inwMaterialSelect');
-      const prev = sel.value;
-      sel.innerHTML = t.materials.map(m => `<option value="${esc(m.code)}">${esc(m.code)} - ${esc(m.name)}</option>`).join('');
-      if (prev && t.materials.some(m => m.code === prev)) sel.value = prev;
-      autoFetchInwardMaterial();
-
-      document.getElementById('grnCartCount').textContent = grnCart.length;
-      document.getElementById('grnCartTableBody').innerHTML = grnCart.length ? grnCart.map((c, i) => `
-        <tr>
-          <td class="py-1.5 px-2 font-semibold">${esc(c.materialCode)}</td>
-          <td class="py-1.5 px-2 mono font-bold text-blue-700">${esc(c.lotNo)}</td>
-          <td class="py-1.5 px-2 text-right font-bold">${c.qty}</td>
-          <td class="py-1.5 px-2 text-center"><button type="button" onclick="removeGrnCartItem(${i})" class="text-rose-600 font-bold">×</button></td>
-        </tr>
-      `).join('') : `<tr><td colspan="4" class="py-3 text-center text-slate-400">Add 1 or more items to this GRN</td></tr>`;
-
-      document.getElementById('grnRegisterTableBody').innerHTML = t.grns.map((g, idx) => `
-        <tr>
-          <td class="py-2 px-2 mono font-bold text-blue-700">${esc(g.grnNo)}</td>
-          <td class="py-2 px-2">${esc(g.date)}</td>
-          <td class="py-2 px-2 font-medium">${esc(g.materialCode)} • ${esc(g.materialName)}</td>
-          <td class="py-2 px-2 mono font-bold">${esc(g.lotNo)}</td>
-          <td class="py-2 px-2 text-right font-semibold">${g.qty}</td>
-          <td class="py-2 px-2 text-right font-extrabold text-emerald-700">${g.balanceQty}</td>
-          <td class="py-2 px-2 text-center">
-            <button type="button" onclick="previewGrnTag(${idx})" class="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[10px]">Tag</button>
-            <button type="button" onclick="previewFullGrnBundle('${esc(g.grnNo)}')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px]">All</button>
-          </td>
-          <td class="py-2 px-2 text-center"><button type="button" onclick="deleteGrnEntry(${idx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
-        </tr>
-      `).join('');
-    }
-
-    function addGrnCartItem(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const materialCode = document.getElementById('inwMaterialSelect').value;
-      const mat = t.materials.find(m => m.code === materialCode);
-      const lotNo = document.getElementById('inwLotInput').value.trim().toUpperCase();
-      const qty = Number(document.getElementById('inwQtyInput').value);
-
-      if (!mat || qty <= 0) return;
-      if (t.grns.some(g => g.lotNo === lotNo) || grnCart.some(c => c.lotNo === lotNo)) {
-        showToast(`Duplicate Lot Number "${lotNo}" is not allowed! Use a unique Lot No.`, 'error');
-        return;
-      }
-
-      grnCart.push({ materialCode: mat.code, materialName: mat.name, category: mat.category, lotNo, qty, rate: mat.rate });
-      document.getElementById('inwLotInput').value = '';
-      document.getElementById('inwQtyInput').value = '';
-      renderInwardModule();
-    }
-
-    function removeGrnCartItem(idx) {
-      grnCart.splice(idx, 1);
-      renderInwardModule();
-    }
-
-    function clearGrnCart() {
-      grnCart = [];
-      renderInwardModule();
-    }
-
-    function postMultiItemGrn() {
-      const t = getActiveTenant();
-      const grnNo = document.getElementById('inwHeaderGrnNo').value.trim();
-      const date = document.getElementById('inwDateInput').value || TODAY_STR;
-      const invoiceNo = document.getElementById('inwInvoiceInput').value.trim().toUpperCase() || 'CHALLAN-DIRECT';
-
-      if (grnCart.length === 0) {
-        showToast('Please add at least one item to the GRN Cart first.', 'error');
-        return;
-      }
-      if (t.grns.some(g => g.grnNo === grnNo)) {
-        refreshNextGrnHeaderNo();
-        showToast('GRN Number refreshed to prevent duplicates. Click Post again.', 'info');
-        return;
-      }
-
-      grnCart.forEach(item => {
-        t.grns.unshift({
-          grnNo,
-          date,
-          materialCode: item.materialCode,
-          materialName: item.materialName,
-          category: item.category,
-          lotNo: item.lotNo,
-          invoiceNo,
-          qty: item.qty,
-          balanceQty: item.qty,
-          rate: item.rate
-        });
-        const mat = t.materials.find(m => m.code === item.materialCode);
-        if (mat) mat.stock = Number(mat.stock) + Number(item.qty);
-      });
-
-      grnCart = [];
-      document.getElementById('inwInvoiceInput').value = '';
-      persistState(`Multi-Item GRN ${grnNo} posted!`);
-      refreshAllModules();
-      previewFullGrnBundle(grnNo);
-    }
-
-    function deleteGrnEntry(idx) {
-      const t = getActiveTenant();
-      const g = t.grns[idx];
-      if (!g) return;
-      requestDeleteConfirmation(`Delete GRN Line ${g.grnNo} (${g.lotNo})?`, `Stock for ${g.materialCode} will be reduced by ${g.balanceQty}.`, () => {
-        const mat = t.materials.find(m => m.code === g.materialCode);
-        if (mat) mat.stock = Math.max(0, Number(mat.stock) - Number(g.balanceQty));
-        t.grns.splice(idx, 1);
-        persistState(`GRN line ${g.lotNo} deleted`);
-        refreshAllModules();
-      });
-    }
-
-    // =========================================================
-    // MULTI-ITEM MATERIAL ISSUE (FIFO AUTO-FETCH + MACHINE NO)
-    // =========================================================
-    function autoFetchFifoLots() {
-      const t = getActiveTenant();
-      const code = document.getElementById('issMaterialSelect').value;
-      const lotSel = document.getElementById('issLotSelect');
-      const availGrns = t.grns
-        .filter(g => g.materialCode === code && Number(g.balanceQty) > 0)
-        .slice()
-        .reverse();
-
-      if (availGrns.length === 0) {
-        lotSel.innerHTML = `<option value="">No FIFO Lot Stock Available</option>`;
-      } else {
-        lotSel.innerHTML = availGrns.map(g => {
-          const reserved = issueCart.filter(c => c.grnNo === g.grnNo && c.lotNo === g.lotNo).reduce((s, c) => s + Number(c.qty), 0);
-          const netBal = Math.max(0, Number(g.balanceQty) - reserved);
-          return `<option value="${esc(g.grnNo)}|${esc(g.lotNo)}" data-grn="${esc(g.grnNo)}" data-lot="${esc(g.lotNo)}" data-bal="${netBal}">FIFO: ${esc(g.lotNo)} (${esc(g.grnNo)}) • Bal: ${netBal}</option>`;
-        }).join('');
-      }
-      syncSelectedFifoDisplay();
-    }
-
-    function syncSelectedFifoDisplay() {
-      const lotSel = document.getElementById('issLotSelect');
-      const opt = lotSel.options[lotSel.selectedIndex];
-      if (!opt || !opt.value) {
-        document.getElementById('issAutoGrnDisplay').textContent = '-';
-        document.getElementById('issAutoLotDisplay').textContent = '-';
-        document.getElementById('issAutoBalDisplay').textContent = '0';
-        return;
-      }
-      document.getElementById('issAutoGrnDisplay').textContent = opt.dataset.grn;
-      document.getElementById('issAutoLotDisplay').textContent = opt.dataset.lot;
-      document.getElementById('issAutoBalDisplay').textContent = opt.dataset.bal;
-    }
-
-    function renderIssueModule() {
-      const t = getActiveTenant();
-      const sel = document.getElementById('issMaterialSelect');
-      const prev = sel.value;
-      sel.innerHTML = t.materials.map(m => `<option value="${esc(m.code)}">${esc(m.code)} - ${esc(m.name)}</option>`).join('');
-      if (prev && t.materials.some(m => m.code === prev)) sel.value = prev;
-      autoFetchFifoLots();
-
-      document.getElementById('issueCartCount').textContent = issueCart.length;
-      document.getElementById('issueCartTableBody').innerHTML = issueCart.length ? issueCart.map((c, i) => `
-        <tr>
-          <td class="py-1.5 px-2 font-semibold">${esc(c.materialCode)}</td>
-          <td class="py-1.5 px-2 mono text-blue-700">${esc(c.lotNo)} / ${esc(c.grnNo)}</td>
-          <td class="py-1.5 px-2 text-right font-bold">${c.qty}</td>
-          <td class="py-1.5 px-2 text-center"><button type="button" onclick="removeIssueCartItem(${i})" class="text-rose-600 font-bold">×</button></td>
-        </tr>
-      `).join('') : `<tr><td colspan="4" class="py-3 text-center text-slate-400">Add 1 or more FIFO materials to this slip</td></tr>`;
-
-      document.getElementById('issueRegisterTableBody').innerHTML = t.issues.map((iss, idx) => `
-        <tr>
-          <td class="py-2 px-2 mono font-bold text-amber-800">${esc(iss.slipNo)}</td>
-          <td class="py-2 px-2">${esc(iss.date)}</td>
-          <td class="py-2 px-2 font-medium">${esc(iss.materialCode)} • ${esc(iss.materialName)}</td>
-          <td class="py-2 px-2 mono">${esc(iss.lotNo)}<div class="text-[10px] text-slate-400">${esc(iss.grnNo)}</div></td>
-          <td class="py-2 px-2 mono font-bold text-blue-700">${esc(iss.machineNo)}</td>
-          <td class="py-2 px-2 text-right font-extrabold">${iss.qty}</td>
-          <td class="py-2 px-2 text-center"><button type="button" onclick="previewFullIssueSlip('${esc(iss.slipNo)}')" class="px-2 py-0.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[10px]">Slip</button></td>
-          <td class="py-2 px-2 text-center"><button type="button" onclick="deleteIssueEntry(${idx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
-        </tr>
-      `).join('');
-    }
-
-    function addIssueCartItem(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const materialCode = document.getElementById('issMaterialSelect').value;
-      const mat = t.materials.find(m => m.code === materialCode);
-      const lotSel = document.getElementById('issLotSelect');
-      const opt = lotSel.options[lotSel.selectedIndex];
-      const qty = Number(document.getElementById('issQtyInput').value);
-
-      if (!mat || !opt || !opt.value) {
-        showToast('No available FIFO lot selected.', 'error');
-        return;
-      }
-      const avail = Number(opt.dataset.bal);
-      if (qty <= 0 || qty > avail) {
-        showToast(`Issue quantity cannot exceed available FIFO balance (${avail}).`, 'error');
-        return;
-      }
-
-      issueCart.push({
-        materialCode: mat.code,
-        materialName: mat.name,
-        category: mat.category,
-        grnNo: opt.dataset.grn,
-        lotNo: opt.dataset.lot,
-        qty,
-        rate: mat.rate
-      });
-      document.getElementById('issQtyInput').value = '';
-      renderIssueModule();
-    }
-
-    function removeIssueCartItem(idx) {
-      issueCart.splice(idx, 1);
-      renderIssueModule();
-    }
-
-    function clearIssueCart() {
-      issueCart = [];
-      renderIssueModule();
-    }
-
-    function postMultiItemIssue() {
-      const t = getActiveTenant();
-      const date = document.getElementById('issDateInput').value || TODAY_STR;
-      const machineNo = document.getElementById('issMachineInput').value.trim().toUpperCase();
-      const receiver = document.getElementById('issReceiverInput').value.trim() || 'Line Operator';
-
-      if (!machineNo) {
-        showToast('Machine Number is mandatory for Material Issue.', 'error');
-        return;
-      }
-      if (issueCart.length === 0) {
-        showToast('Please add at least one item to the Issue Slip.', 'error');
-        return;
-      }
-
-      const ym = date.slice(0, 7).replace('-', '');
-      let seq = t.issues.length + 1;
-      let slipNo = `ISS-${ym}-${String(seq).padStart(4, '0')}`;
-      while (t.issues.some(i => i.slipNo === slipNo)) {
-        seq++;
-        slipNo = `ISS-${ym}-${String(seq).padStart(4, '0')}`;
-      }
-
-      issueCart.forEach(item => {
-        t.issues.unshift({
-          slipNo,
-          date,
-          materialCode: item.materialCode,
-          materialName: item.materialName,
-          category: item.category,
-          lotNo: item.lotNo,
-          grnNo: item.grnNo,
-          qty: item.qty,
-          machineNo,
-          receiver,
-          rate: item.rate
-        });
-        const grn = t.grns.find(g => g.grnNo === item.grnNo && g.lotNo === item.lotNo);
-        if (grn) grn.balanceQty = Math.max(0, Number(grn.balanceQty) - Number(item.qty));
-        const mat = t.materials.find(m => m.code === item.materialCode);
-        if (mat) mat.stock = Math.max(0, Number(mat.stock) - Number(item.qty));
-      });
-
-      issueCart = [];
-      persistState(`Issue Slip ${slipNo} posted!`);
-      refreshAllModules();
-      previewFullIssueSlip(slipNo);
-    }
-
-    function deleteIssueEntry(idx) {
-      const t = getActiveTenant();
-      const iss = t.issues[idx];
-      if (!iss) return;
-      requestDeleteConfirmation(`Delete Issue Line ${iss.slipNo}?`, `Restore ${iss.qty} back to ${iss.materialCode} (${iss.lotNo})?`, () => {
-        const grn = t.grns.find(g => g.grnNo === iss.grnNo && g.lotNo === iss.lotNo);
-        if (grn) grn.balanceQty = Number(grn.balanceQty) + Number(iss.qty);
-        const mat = t.materials.find(m => m.code === iss.materialCode);
-        if (mat) mat.stock = Number(mat.stock) + Number(iss.qty);
-        t.issues.splice(idx, 1);
-        persistState(`Issue entry restored`);
-        refreshAllModules();
-      });
-    }
-
-    // =========================================================
-    // FG PRODUCTION INWARD & FG PART OUTWARD / DISPATCH
-    // =========================================================
-    function autoFetchFgBom() {
-      const t = getActiveTenant();
-      const pNo = document.getElementById('fgPartSelect').value;
-      const part = t.parts.find(p => p.partNo === pNo);
-      if (!part) return;
-      document.getElementById('fgFetchCust').textContent = part.customer;
-      const fifoGrn = t.grns.filter(g => g.materialCode === part.bomMat && Number(g.balanceQty) > 0).slice().reverse()[0];
-      document.getElementById('fgFetchBom').textContent = fifoGrn
-        ? `${part.bomMat} • Lot ${fifoGrn.lotNo} (Bal: ${fifoGrn.balanceQty})`
-        : `${part.bomMat} • Standard Stock`;
-    }
-
-    function autoFetchFgOutwardDetails() {
-      const t = getActiveTenant();
-      const pNo = document.getElementById('fgOutPartSelect').value;
-      const part = t.parts.find(p => p.partNo === pNo);
-      if (!part) return;
-      document.getElementById('fgOutCustomerInput').value = part.customer;
-      const lots = t.fgLots.filter(f => f.partNo === pNo && Number(f.balanceQty) > 0).slice().reverse();
-      const lotSel = document.getElementById('fgOutLotSelect');
-      lotSel.innerHTML = lots.length
-        ? lots.map(l => `<option value="${esc(l.fgLotNo)}">${esc(l.fgLotNo)} (Bal: ${l.balanceQty})</option>`).join('')
-        : `<option value="">No FG Lot Balance Available</option>`;
-    }
-
-    function renderFgModule() {
-      const t = getActiveTenant();
-      const pOptions = t.parts.map(p => `<option value="${esc(p.partNo)}">${esc(p.partNo)} - ${esc(p.name)}</option>`).join('');
-      const selIn = document.getElementById('fgPartSelect');
-      const selOut = document.getElementById('fgOutPartSelect');
-      const prevIn = selIn.value, prevOut = selOut.value;
-      selIn.innerHTML = pOptions;
-      selOut.innerHTML = pOptions;
-      if (prevIn && t.parts.some(p => p.partNo === prevIn)) selIn.value = prevIn;
-      if (prevOut && t.parts.some(p => p.partNo === prevOut)) selOut.value = prevOut;
-      autoFetchFgBom();
-      autoFetchFgOutwardDetails();
-
-      document.getElementById('fgLotTableBody').innerHTML = t.fgLots.map((f, idx) => `
-        <tr>
-          <td class="py-2 px-2 mono font-bold text-emerald-700">${esc(f.fgLotNo)}</td>
-          <td class="py-2 px-2 font-medium">${esc(f.partNo)} • ${esc(f.partName)}</td>
-          <td class="py-2 px-2 mono text-slate-600">${esc(f.sourceRmLot)}</td>
-          <td class="py-2 px-2 text-right font-extrabold">${f.balanceQty} / ${f.qty}</td>
-          <td class="py-2 px-2 text-center"><button type="button" onclick="previewFgTag(${idx})" class="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[10px]">Tag</button></td>
-          <td class="py-2 px-2 text-center"><button type="button" onclick="deleteFgLotEntry(${idx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
-        </tr>
-      `).join('');
-
-      document.getElementById('fgOutwardTableBody').innerHTML = t.dispatches.map((d, idx) => `
-        <tr>
-          <td class="py-2 px-2 mono font-bold text-indigo-700">${esc(d.docketNo)}<div class="text-[10px] text-slate-400">${esc(d.date)}</div></td>
-          <td class="py-2 px-2 font-medium">${esc(d.customer)}<div class="text-[10px] text-slate-500">${esc(d.partNo)} • ${esc(d.partName)}</div></td>
-          <td class="py-2 px-2 mono font-bold">${esc(d.fgLotNo)}</td>
-          <td class="py-2 px-2 text-right font-extrabold">${d.qty} Nos</td>
-          <td class="py-2 px-2 text-center"><button type="button" onclick="previewFgOutwardTag(${idx})" class="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[10px]">Tag</button></td>
-          <td class="py-2 px-2 text-center"><button type="button" onclick="deleteFgOutwardEntry(${idx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
-        </tr>
-      `).join('');
-    }
-
-    function createFgProduction(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const partNo = document.getElementById('fgPartSelect').value;
-      const part = t.parts.find(p => p.partNo === partNo);
-      const qty = Number(document.getElementById('fgQtyInput').value);
-      const shift = document.getElementById('fgShiftSelect').value;
-      const date = document.getElementById('fgDateInput').value || TODAY_STR;
-      if (!part || qty <= 0) return;
-
-      const fifoGrn = t.grns.filter(g => g.materialCode === part.bomMat && Number(g.balanceQty) > 0).slice().reverse()[0];
-      const sourceRmLot = fifoGrn ? fifoGrn.lotNo : 'STD-RM-LOT';
-      const ymd = date.slice(2).replace(/-/g, '');
-      const fgLotNo = `FGLOT-${ymd}-${String(t.fgLots.length + 1).padStart(3, '0')}`;
-
-      t.fgLots.unshift({
-        fgLotNo,
-        date,
-        partNo: part.partNo,
-        partName: part.name,
-        customer: part.customer,
-        sourceRmLot,
-        qty,
-        balanceQty: qty,
-        shift
-      });
-      part.stock = Number(part.stock) + qty;
-      document.getElementById('fgQtyInput').value = '';
-      persistState(`FG Lot ${fgLotNo} generated!`);
-      refreshAllModules();
-      previewFgTag(0);
-    }
-
-    function deleteFgLotEntry(idx) {
-      const t = getActiveTenant();
-      const f = t.fgLots[idx];
-      if (!f) return;
-      requestDeleteConfirmation(`Delete FG Lot ${f.fgLotNo}?`, `Reduce FG stock for ${f.partNo} by ${f.balanceQty}?`, () => {
-        const part = t.parts.find(p => p.partNo === f.partNo);
-        if (part) part.stock = Math.max(0, Number(part.stock) - Number(f.balanceQty));
-        t.fgLots.splice(idx, 1);
-        persistState(`FG Lot ${f.fgLotNo} deleted`);
-        refreshAllModules();
-      });
-    }
-
-    function createFgOutward(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const partNo = document.getElementById('fgOutPartSelect').value;
-      const part = t.parts.find(p => p.partNo === partNo);
-      const customer = document.getElementById('fgOutCustomerInput').value.trim();
-      const fgLotNo = document.getElementById('fgOutLotSelect').value;
-      const qty = Number(document.getElementById('fgOutQtyInput').value);
-      const vehicleNo = document.getElementById('fgOutVehicleInput').value.trim().toUpperCase();
-      const date = document.getElementById('fgOutDateInput').value || TODAY_STR;
-
-      const lotObj = t.fgLots.find(f => f.fgLotNo === fgLotNo);
-      if (!part || !lotObj || qty <= 0 || qty > Number(lotObj.balanceQty)) {
-        showToast(`Outward qty must be within available FG Lot balance (${lotObj ? lotObj.balanceQty : 0}).`, 'error');
-        return;
-      }
-
-      const docketNo = `DSP-${9001 + t.dispatches.length}`;
-      t.dispatches.unshift({
-        docketNo,
-        date,
-        partNo: part.partNo,
-        partName: part.name,
-        customer,
-        fgLotNo,
-        qty,
-        price: part.price,
-        vehicleNo,
-        podStatus: 'PENDING',
-        podDate: ''
-      });
-      lotObj.balanceQty = Math.max(0, Number(lotObj.balanceQty) - qty);
-      part.stock = Math.max(0, Number(part.stock) - qty);
-
-      document.getElementById('fgOutQtyInput').value = '';
-      document.getElementById('fgOutVehicleInput').value = '';
-      persistState(`FG Outward ${docketNo} posted!`);
-      refreshAllModules();
-      previewFgOutwardTag(0);
-    }
-
-    function deleteFgOutwardEntry(idx) {
-      const t = getActiveTenant();
-      const d = t.dispatches[idx];
-      if (!d) return;
-      requestDeleteConfirmation(`Delete FG Outward ${d.docketNo}?`, `Restore ${d.qty} Nos back to FG Lot ${d.fgLotNo}?`, () => {
-        const lotObj = t.fgLots.find(f => f.fgLotNo === d.fgLotNo);
-        if (lotObj) lotObj.balanceQty = Number(lotObj.balanceQty) + Number(d.qty);
-        const part = t.parts.find(p => p.partNo === d.partNo);
-        if (part) part.stock = Number(part.stock) + Number(d.qty);
-        t.dispatches.splice(idx, 1);
-        persistState(`FG Outward ${d.docketNo} deleted`);
-        refreshAllModules();
-      });
-    }
-
-    // =========================================================
-    // DISPATCH PLAN VS ACTUAL & POD TRACKING
-    // =========================================================
-    function setPlanFilterMode(mode) {
-      planFilterMode = mode;
-      document.getElementById('btnPlanModeDate').className = mode === 'date' ? 'px-3 py-1 rounded-lg bg-white text-blue-700 shadow-sm' : 'px-3 py-1 rounded-lg text-slate-600';
-      document.getElementById('btnPlanModeMonth').className = mode === 'month' ? 'px-3 py-1 rounded-lg bg-white text-blue-700 shadow-sm' : 'px-3 py-1 rounded-lg text-slate-600';
-      if (mode === 'date') {
-        document.getElementById('planFilterDateInput').classList.remove('hidden');
-        document.getElementById('planFilterMonthInput').classList.add('hidden');
-      } else {
-        document.getElementById('planFilterDateInput').classList.add('hidden');
-        document.getElementById('planFilterMonthInput').classList.remove('hidden');
-      }
-      renderDispatchModule();
-    }
-
-    function autoFetchPlanCustomer() {
-      const t = getActiveTenant();
-      const pNo = document.getElementById('planPartSelect').value;
-      const part = t.parts.find(p => p.partNo === pNo);
-      if (part) document.getElementById('planCustomerInput').value = part.customer;
-    }
-
-    function renderDispatchModule() {
-      const t = getActiveTenant();
-      const sel = document.getElementById('planPartSelect');
-      const prev = sel.value;
-      sel.innerHTML = t.parts.map(p => `<option value="${esc(p.partNo)}">${esc(p.partNo)} - ${esc(p.name)}</option>`).join('');
-      if (prev && t.parts.some(p => p.partNo === prev)) sel.value = prev;
-      autoFetchPlanCustomer();
-
-      const fDate = document.getElementById('planFilterDateInput')?.value || TODAY_STR;
-      const fMonth = document.getElementById('planFilterMonthInput')?.value || MONTH_STR;
-      const matchPeriod = (dt) => planFilterMode === 'date' ? dt === fDate : (dt || '').startsWith(fMonth);
-
-      const periodPlans = t.plans.filter(p => matchPeriod(p.date));
-      const periodDispatches = t.dispatches.filter(d => matchPeriod(d.date));
-
-      document.getElementById('planVsActualDetailBody').innerHTML = periodPlans.length ? periodPlans.map((pl) => {
-        const actual = periodDispatches
-          .filter(d => d.partNo === pl.partNo && d.customer.toLowerCase() === pl.customer.toLowerCase())
-          .reduce((s, d) => s + Number(d.qty), 0);
-        const diff = actual - Number(pl.planQty);
-        const pct = Number(pl.planQty) > 0 ? Math.round((actual / Number(pl.planQty)) * 100) : 100;
-        return `
-          <tr>
-            <td class="py-2 px-2 font-semibold">${esc(pl.customer)}</td>
-            <td class="py-2 px-2 mono font-bold">${esc(pl.partNo)}</td>
-            <td class="py-2 px-2 text-right">${pl.planQty}</td>
-            <td class="py-2 px-2 text-right font-bold text-blue-700">${actual}</td>
-            <td class="py-2 px-2 text-right font-semibold ${diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${diff >= 0 ? '+' + diff : diff}</td>
-            <td class="py-2 px-2 text-right font-extrabold">${pct}%</td>
-            <td class="py-2 px-2 text-center"><button type="button" onclick="deleteDispatchPlan('${esc(pl.id)}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
-          </tr>
-        `;
-      }).join('') : `<tr><td colspan="7" class="py-4 text-center text-slate-400">No dispatch plans found for selected filter</td></tr>`;
-
-      document.getElementById('podTableBody').innerHTML = periodDispatches.length ? periodDispatches.map((d) => {
-        const realIdx = t.dispatches.indexOf(d);
-        const verified = d.podStatus === 'VERIFIED';
-        return `
-          <tr>
-            <td class="py-2 px-2 mono font-bold">${esc(d.docketNo)}<div class="text-[10px] text-slate-400">${esc(d.date)}</div></td>
-            <td class="py-2 px-2">${esc(d.customer)}<div class="text-[10px] text-slate-500">${esc(d.partNo)}</div></td>
-            <td class="py-2 px-2 mono">${esc(d.fgLotNo)} • <strong>${d.qty}</strong></td>
-            <td class="py-2 px-2 mono">${esc(d.vehicleNo)}</td>
-            <td class="py-2 px-2"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${esc(d.podStatus)}</span></td>
-            <td class="py-2 px-2 text-center">
-              <button type="button" onclick="togglePodStatus(${realIdx})" class="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[10px]">
-                ${verified ? 'Reopen' : 'Verify POD'}
-              </button>
-            </td>
-            <td class="py-2 px-2 text-center"><button type="button" onclick="deleteFgOutwardEntry(${realIdx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
-          </tr>
-        `;
-      }).join('') : `<tr><td colspan="7" class="py-4 text-center text-slate-400">No dispatches for selected filter</td></tr>`;
-    }
-
-    function addDispatchPlan(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      const partNo = document.getElementById('planPartSelect').value;
-      const part = t.parts.find(p => p.partNo === partNo);
-      t.plans.unshift({
-        id: 'PLN-' + Date.now(),
-        date: document.getElementById('planDateInput').value || TODAY_STR,
-        partNo,
-        partName: part ? part.name : partNo,
-        customer: document.getElementById('planCustomerInput').value.trim(),
-        planQty: Number(document.getElementById('planQtyInput').value)
-      });
-      document.getElementById('planQtyInput').value = '';
-      persistState('Dispatch plan added!');
-      refreshAllModules();
-    }
-
-    function deleteDispatchPlan(planId) {
-      const t = getActiveTenant();
-      requestDeleteConfirmation('Delete Dispatch Plan?', 'Remove this dispatch schedule entry?', () => {
-        t.plans = t.plans.filter(p => p.id !== planId);
-        persistState('Dispatch plan deleted');
-        refreshAllModules();
-      });
-    }
-
-    function togglePodStatus(idx) {
-      const t = getActiveTenant();
-      const d = t.dispatches[idx];
-      if (!d) return;
-      d.podStatus = d.podStatus === 'VERIFIED' ? 'PENDING' : 'VERIFIED';
-      d.podDate = d.podStatus === 'VERIFIED' ? TODAY_STR : '';
-      persistState(`POD marked ${d.podStatus}`);
-      refreshAllModules();
-    }
-
-    // =========================================================
-    // DAILY TASK CHECKLIST (PLAN VS ACTUAL)
-    // =========================================================
-    function renderTasksModule() {
-      const t = getActiveTenant();
-      const fDate = document.getElementById('taskFilterDate')?.value || TODAY_STR;
-      const list = t.tasks.filter(tk => tk.date === fDate);
-      const doneCount = list.filter(tk => tk.done).length;
-      const pct = list.length ? Math.round((doneCount / list.length) * 100) : 0;
-      document.getElementById('taskCompletionBadge').textContent = `${pct}% Done (${doneCount}/${list.length})`;
-
-      document.getElementById('dailyTaskTableBody').innerHTML = list.length ? list.map(tk => `
-        <tr>
-          <td class="py-2 px-2 text-center">
-            <input type="checkbox" ${tk.done ? 'checked' : ''} onchange="toggleTaskDone('${esc(tk.id)}')" class="w-4 h-4 accent-emerald-600 cursor-pointer" />
-          </td>
-          <td class="py-2 px-2 font-semibold ${tk.done ? 'line-through text-slate-400' : 'text-slate-900'}">
-            ${esc(tk.title)}
-            <span class="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-600">${esc(tk.dept)}</span>
-          </td>
-          <td class="py-2 px-2 text-slate-600">${esc(tk.owner)}</td>
-          <td class="py-2 px-2 font-medium text-blue-800">${esc(tk.planTarget)}</td>
-          <td class="py-2 px-2">
-            <input type="text" value="${esc(tk.actualResult)}" onchange="updateTaskActual('${esc(tk.id)}', this.value)"
-              placeholder="Enter actual..." class="crystal-input px-2 py-1 rounded-lg text-xs w-full" />
-          </td>
-          <td class="py-2 px-2 text-center">
-            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${tk.done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-              ${tk.done ? 'DONE' : 'OPEN'}
-            </span>
-          </td>
-          <td class="py-2 px-2 text-center"><button type="button" onclick="deleteDailyTask('${esc(tk.id)}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
-        </tr>
-      `).join('') : `<tr><td colspan="7" class="py-4 text-center text-slate-400">No tasks scheduled for ${esc(fDate)}</td></tr>`;
-    }
-
-    function addDailyTask(e) {
-      e.preventDefault();
-      const t = getActiveTenant();
-      t.tasks.unshift({
-        id: 'TSK-' + Date.now(),
-        date: document.getElementById('taskDateInput').value || TODAY_STR,
-        title: document.getElementById('taskTitleInput').value.trim(),
-        dept: document.getElementById('taskDeptSelect').value,
-        owner: document.getElementById('taskOwnerInput').value.trim(),
-        planTarget: document.getElementById('taskPlanTargetInput').value.trim(),
-        actualResult: 'Pending',
-        done: false
-      });
-      document.getElementById('taskTitleInput').value = '';
-      document.getElementById('taskPlanTargetInput').value = '';
-      persistState('Task added to checklist');
-      renderTasksModule();
-    }
-
-    function toggleTaskDone(id) {
-      const t = getActiveTenant();
-      const tk = t.tasks.find(x => x.id === id);
-      if (!tk) return;
-      tk.done = !tk.done;
-      if (tk.done && (!tk.actualResult || tk.actualResult === 'Pending')) tk.actualResult = 'Completed';
-      persistState('Checklist updated');
-      renderTasksModule();
-    }
-
-    function updateTaskActual(id, val) {
-      const t = getActiveTenant();
-      const tk = t.tasks.find(x => x.id === id);
-      if (!tk) return;
-      tk.actualResult = val;
-      persistState('Actual result saved');
-    }
-
-    function deleteDailyTask(id) {
-      const t = getActiveTenant();
-      requestDeleteConfirmation('Delete Checklist Task?', 'Remove this task from the daily log?', () => {
-        t.tasks = t.tasks.filter(x => x.id !== id);
-        persistState('Task removed');
-        renderTasksModule();
-      });
-    }
-
-    // =========================================================
-    // BARCODE / QR SVG GENERATORS & TAG MODAL
-    // =========================================================
-    function generateBarcodeSvg(codeText) {
-      const str = String(codeText || 'AB-ERP');
-      let bars = '';
-      let x = 4;
-      for (let i = 0; i < str.length; i++) {
-        const code = str.charCodeAt(i);
-        const w1 = (code % 3) + 1;
-        const w2 = ((code >> 2) % 2) + 1;
-        bars += `<rect x="${x}" y="0" width="${w1}" height="28" fill="#0f172a"/>`;
-        x += w1 + 2;
-        bars += `<rect x="${x}" y="0" width="${w2}" height="28" fill="#0f172a"/>`;
-        x += w2 + 2;
-      }
-      return `<svg width="100%" height="30" viewBox="0 0 ${Math.max(120, x + 4)} 30" preserveAspectRatio="none">${bars}</svg>`;
-    }
-
-    function generateQrSvg(seedText) {
-      const str = String(seedText || 'AB');
-      let hash = 0;
-      for (let i = 0; i < str.length; i++) hash = ((hash << 5) - hash) + str.charCodeAt(i);
-      let cells = '';
-      for (let r = 0; r < 7; r++) {
-        for (let c = 0; c < 7; c++) {
-          const isFinder = (r < 2 && c < 2) || (r < 2 && c > 4) || (r > 4 && c < 2);
-          const bit = ((hash >> ((r * 7 + c) % 24)) & 1) === 1;
-          if (isFinder || bit) {
-            cells += `<rect x="${c * 6}" y="${r * 6}" width="5" height="5" fill="#0f172a"/>`;
-          }
-        }
-      }
-      return `<svg width="42" height="42" viewBox="0 0 42 42">${cells}</svg>`;
-    }
-
-    function openTagPreviewModal(title, htmlContent) {
-      activeTagPrintHtml = htmlContent;
-      document.getElementById('tagPreviewTitle').textContent = title;
-      document.getElementById('tagPreviewBody').innerHTML = htmlContent;
-      document.getElementById('tagPreviewModal').classList.remove('hidden');
-      if (typeof lucide !== 'undefined') lucide.createIcons();
-    }
-
-    function downloadHtmlAsDirectPdf(htmlBody, fileTitle = 'AB_ERP_Document') {
-      const safeName = String(fileTitle || 'AB_ERP_Document')
-        .replace(/[^a-zA-Z0-9_-]+/g, '_')
-        .replace(/^_+|_+$/g, '') + '.pdf';
-
-      showToast('Generating PDF file, please wait...', 'info');
-
-      if (typeof html2pdf !== 'undefined') {
-        const wrapper = document.createElement('div');
-        wrapper.style.padding = '12px';
-        wrapper.style.background = '#ffffff';
-        wrapper.style.color = '#0f172a';
-        wrapper.style.width = '780px';
-        wrapper.innerHTML = htmlBody;
-        document.body.appendChild(wrapper);
-
-        const opt = {
-          margin: [8, 8, 8, 8],
-          filename: safeName,
-          image: { type: 'jpeg', quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true, logging: false },
-          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-        };
-
-        html2pdf().set(opt).from(wrapper).save().then(() => {
-          wrapper.remove();
-          showToast(`PDF Downloaded: ${safeName}`, 'success');
-        }).catch(() => {
-          wrapper.remove();
-          executeUniversalPrint(htmlBody, fileTitle);
-        });
-      } else {
-        executeUniversalPrint(htmlBody, fileTitle);
-      }
-    }
-
-    function executeUniversalPrint(htmlBody, docTitle = 'AB_ERP_Document') {
-      const sheet = document.getElementById('directPrintSheet');
-      sheet.innerHTML = htmlBody;
-      sheet.classList.remove('hidden');
-
-      setTimeout(() => {
-        try {
-          window.focus();
-          window.print();
-        } catch (e) {
-          downloadHtmlAsDirectPdf(htmlBody, docTitle);
-        }
-        setTimeout(() => {
-          sheet.classList.add('hidden');
-          sheet.innerHTML = '';
-        }, 1200);
-      }, 250);
-    }
-
-    function previewGrnTag(idx) {
-      const t = getActiveTenant();
-      const comp = getActiveCompanyMeta();
-      const g = t.grns[idx];
-      if (!g) return;
-      const html = `
-        <div style="border:2px solid #0f172a; border-radius:12px; padding:16px; width:400px; background:#fff; font-family:Inter,sans-serif;">
-          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #0f172a; padding-bottom:8px; margin-bottom:10px;">
-            <div>
-              <div style="font-size:13px; font-weight:800;">${esc(comp.name)}</div>
-              <div style="font-size:10px; color:#475569; font-weight:700;">INWARD GRN & LOT IDENTIFICATION TAG</div>
-            </div>
-            <div>${generateQrSvg(g.grnNo + g.lotNo)}</div>
-          </div>
-          <div style="font-size:12px; line-height:1.7;">
-            <div><strong>GRN NO:</strong> <span style="font-family:monospace; font-size:13px; font-weight:800;">${esc(g.grnNo)}</span></div>
-            <div><strong>UNIQUE LOT NO:</strong> <span style="font-family:monospace; font-size:13px; font-weight:800; color:#1d4ed8;">${esc(g.lotNo)}</span></div>
-            <div><strong>MATERIAL:</strong> ${esc(g.materialCode)} - ${esc(g.materialName)}</div>
-            <div><strong>INVOICE NO:</strong> ${esc(g.invoiceNo)} &nbsp;|&nbsp; <strong>DATE:</strong> ${esc(g.date)}</div>
-            <div><strong>RECEIVED QTY:</strong> <span style="font-size:15px; font-weight:800;">${g.qty}</span> &nbsp;|&nbsp; <strong>STATUS:</strong> <span style="color:#059669; font-weight:800;">QC PASSED</span></div>
-          </div>
-          <div style="margin-top:10px;">${generateBarcodeSvg(g.grnNo)}</div>
-          <div style="text-align:center; font-family:monospace; font-size:10px; margin-top:2px;">*${esc(g.grnNo)}*${esc(g.lotNo)}*</div>
-          <div style="text-align:right; font-size:9px; color:#64748b; margin-top:6px;">AB SOFTWARE SOLUTION</div>
-        </div>
-      `;
-      openTagPreviewModal(`GRN Tag Preview • ${g.grnNo} (${g.lotNo})`, html);
-    }
-
-    function previewFullGrnBundle(grnNo) {
-      const t = getActiveTenant();
-      const comp = getActiveCompanyMeta();
-      const items = t.grns.filter(g => g.grnNo === grnNo);
-      if (!items.length) return;
-      const tagsHtml = items.map(g => `
-        <div style="border:2px solid #0f172a; border-radius:10px; padding:12px; background:#fff; break-inside:avoid;">
-          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #cbd5e1; padding-bottom:6px; margin-bottom:6px;">
-            <div>
-              <div style="font-size:11px; font-weight:800;">${esc(comp.name)}</div>
-              <div style="font-size:9px; color:#1d4ed8; font-weight:700;">GRN: ${esc(g.grnNo)}</div>
-            </div>
-            <div>${generateQrSvg(g.grnNo + g.lotNo)}</div>
-          </div>
-          <div style="font-size:11px; line-height:1.55;">
-            <div><strong>UNIQUE LOT:</strong> <span style="font-family:monospace; font-weight:800; color:#1d4ed8;">${esc(g.lotNo)}</span></div>
-            <div><strong>ITEM:</strong> ${esc(g.materialCode)} - ${esc(g.materialName)}</div>
-            <div><strong>QTY:</strong> <strong>${g.qty}</strong> &nbsp;|&nbsp; <strong>DATE:</strong> ${esc(g.date)}</div>
-          </div>
-          <div style="margin-top:6px;">${generateBarcodeSvg(g.lotNo)}</div>
-        </div>
-      `).join('');
-
-      const html = `
-        <div style="width:100%; max-width:680px;">
-          <div style="font-size:12px; font-weight:800; margin-bottom:10px; color:#0f172a;">Multi-Item GRN Bundle: ${esc(grnNo)} (${items.length} Line Item Tags)</div>
-          <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:12px;">${tagsHtml}</div>
-        </div>
-      `;
-      openTagPreviewModal(`Multi-Item GRN Tags • ${grnNo}`, html);
-    }
-
-    function printAllGrnSheet() {
-      const t = getActiveTenant();
-      const comp = getActiveCompanyMeta();
-      const cards = t.grns.slice(0, 15).map(g => `
-        <div style="border:1.5px solid #0f172a; border-radius:8px; padding:8px; font-size:10px; background:#fff; break-inside:avoid;">
-          <div style="font-weight:800; border-bottom:1px solid #cbd5e1; padding-bottom:3px; margin-bottom:4px;">${esc(comp.name)} • GRN TAG</div>
-          <div><strong>GRN:</strong> ${esc(g.grnNo)}</div>
-          <div><strong>LOT:</strong> <strong>${esc(g.lotNo)}</strong></div>
-          <div><strong>ITEM:</strong> ${esc(g.materialName)}</div>
-          <div><strong>QTY:</strong> ${g.qty} | <strong>DATE:</strong> ${esc(g.date)}</div>
-          <div style="margin-top:4px;">${generateBarcodeSvg(g.grnNo)}</div>
-        </div>
-      `).join('');
-      const html = `<div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; font-family:Inter,sans-serif;">${cards}</div>`;
-      openTagPreviewModal('15-Up A4 GRN Tag Sheet', html);
-    }
-
-    function previewFullIssueSlip(slipNo) {
-      const t = getActiveTenant();
-      const comp = getActiveCompanyMeta();
-      const items = t.issues.filter(i => i.slipNo === slipNo);
-      if (!items.length) return;
-      const head = items[0];
-
-      const rowsHtml = items.map((iss, i) => `
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:6px; text-align:center;">${i + 1}</td>
-          <td style="border:1px solid #cbd5e1; padding:6px;"><strong>${esc(iss.materialCode)}</strong> - ${esc(iss.materialName)}</td>
-          <td style="border:1px solid #cbd5e1; padding:6px; font-family:monospace;">${esc(iss.lotNo)}<br/><span style="font-size:10px; color:#475569;">${esc(iss.grnNo)}</span></td>
-          <td style="border:1px solid #cbd5e1; padding:6px; text-align:right; font-weight:800;">${iss.qty}</td>
-        </tr>
-      `).join('');
-
-      const html = `
-        <div style="border:2px solid #0f172a; border-radius:12px; padding:18px; width:560px; background:#fff; font-family:Inter,sans-serif;">
-          <div style="display:flex; justify-content:space-between; border-bottom:2px solid #0f172a; padding-bottom:8px; margin-bottom:12px;">
-            <div>
-              <div style="font-size:15px; font-weight:800;">${esc(comp.name)}</div>
-              <div style="font-size:11px; color:#475569; font-weight:700;">MULTI-ITEM MATERIAL ISSUE SLIP (FIFO TRACEABLE)</div>
-            </div>
-            <div style="text-align:right; font-size:11px;">
-              <div><strong>SLIP NO:</strong> <span style="font-family:monospace; font-weight:800;">${esc(head.slipNo)}</span></div>
-              <div><strong>DATE:</strong> ${esc(head.date)}</div>
-              <div><strong>MACHINE NO:</strong> <span style="font-family:monospace; font-weight:800; color:#1d4ed8;">${esc(head.machineNo)}</span></div>
-            </div>
-          </div>
-          <table style="width:100%; border-collapse:collapse; font-size:11.5px; margin-bottom:12px;">
-            <thead>
-              <tr style="background:#f1f5f9;">
-                <th style="border:1px solid #cbd5e1; padding:6px; width:36px;">#</th>
-                <th style="border:1px solid #cbd5e1; padding:6px; text-align:left;">Material Description</th>
-                <th style="border:1px solid #cbd5e1; padding:6px; text-align:left;">FIFO Lot / GRN</th>
-                <th style="border:1px solid #cbd5e1; padding:6px; text-align:right;">Issued Qty</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-          <div style="margin-bottom:10px;">${generateBarcodeSvg(head.slipNo)}</div>
-          <div style="display:flex; justify-content:space-between; font-size:11px; margin-top:14px;">
-            <div><strong>Receiver:</strong> ${esc(head.receiver)}</div>
-            <div><strong>Machine Line:</strong> ${esc(head.machineNo)}</div>
-            <div><strong>Store Sign:</strong> ______________</div>
-          </div>
-          <div style="text-align:right; font-size:9px; color:#64748b; margin-top:8px;">AB SOFTWARE SOLUTION</div>
-        </div>
-      `;
-      openTagPreviewModal(`Multi-Item Material Issue Slip • ${slipNo}`, html);
-    }
-
-    function previewFgTag(idx) {
-      const t = getActiveTenant();
-      const comp = getActiveCompanyMeta();
-      const f = t.fgLots[idx];
-      if (!f) return;
-      const html = `
-        <div style="border:2px solid #065f46; border-radius:12px; padding:16px; width:400px; background:#fff; font-family:Inter,sans-serif;">
-          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #065f46; padding-bottom:8px; margin-bottom:10px;">
-            <div>
-              <div style="font-size:13px; font-weight:800;">${esc(comp.name)}</div>
-              <div style="font-size:10px; color:#059669; font-weight:700;">FINISHED GOODS (FG) IDENTIFICATION TAG</div>
-            </div>
-            <div>${generateQrSvg(f.fgLotNo)}</div>
-          </div>
-          <div style="font-size:12px; line-height:1.7;">
-            <div><strong>FG LOT NO:</strong> <span style="font-family:monospace; font-size:13px; font-weight:800; color:#059669;">${esc(f.fgLotNo)}</span></div>
-            <div><strong>FG PART:</strong> ${esc(f.partNo)} - ${esc(f.partName)}</div>
-            <div><strong>CUSTOMER:</strong> ${esc(f.customer)}</div>
-            <div><strong>RM SOURCE LOT:</strong> <span style="font-family:monospace;">${esc(f.sourceRmLot)}</span></div>
-            <div><strong>LOT QTY:</strong> <span style="font-size:15px; font-weight:800;">${f.qty} Nos</span> &nbsp;|&nbsp; <strong>SHIFT:</strong> ${esc(f.shift)}</div>
-          </div>
-          <div style="margin-top:10px;">${generateBarcodeSvg(f.fgLotNo)}</div>
-          <div style="text-align:center; font-family:monospace; font-size:10px; margin-top:2px;">*${esc(f.fgLotNo)}*</div>
-          <div style="text-align:right; font-size:9px; color:#64748b; margin-top:6px;">AB SOFTWARE SOLUTION</div>
-        </div>
-      `;
-      openTagPreviewModal(`FG Production Tag • ${f.fgLotNo}`, html);
-    }
-
-    function previewFgOutwardTag(idx) {
-      const t = getActiveTenant();
-      const comp = getActiveCompanyMeta();
-      const d = t.dispatches[idx];
-      if (!d) return;
-      const html = `
-        <div style="border:2px solid #3730a3; border-radius:12px; padding:16px; width:400px; background:#fff; font-family:Inter,sans-serif;">
-          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #3730a3; padding-bottom:8px; margin-bottom:10px;">
-            <div>
-              <div style="font-size:13px; font-weight:800;">${esc(comp.name)}</div>
-              <div style="font-size:10px; color:#4338ca; font-weight:700;">FG OUTWARD / DISPATCH & POD TAG</div>
-            </div>
-            <div>${generateQrSvg(d.docketNo + d.fgLotNo)}</div>
-          </div>
-          <div style="font-size:12px; line-height:1.7;">
-            <div><strong>DOCKET NO:</strong> <span style="font-family:monospace; font-weight:800;">${esc(d.docketNo)}</span> &nbsp;|&nbsp; <strong>DATE:</strong> ${esc(d.date)}</div>
-            <div><strong>CUSTOMER:</strong> <strong>${esc(d.customer)}</strong></div>
-            <div><strong>FG PART:</strong> ${esc(d.partNo)} - ${esc(d.partName)}</div>
-            <div><strong>FG LOT NO:</strong> <span style="font-family:monospace; font-weight:800; color:#4338ca;">${esc(d.fgLotNo)}</span></div>
-            <div><strong>DISPATCH QTY:</strong> <span style="font-size:15px; font-weight:800;">${d.qty} Nos</span> &nbsp;|&nbsp; <strong>VEHICLE:</strong> ${esc(d.vehicleNo)}</div>
-          </div>
-          <div style="margin-top:10px;">${generateBarcodeSvg(d.docketNo)}</div>
-          <div style="text-align:center; font-family:monospace; font-size:10px; margin-top:2px;">*${esc(d.docketNo)}*${esc(d.fgLotNo)}*</div>
-          <div style="text-align:right; font-size:9px; color:#64748b; margin-top:6px;">AB SOFTWARE SOLUTION</div>
-        </div>
-      `;
-      openTagPreviewModal(`FG Outward Dispatch Tag • ${d.docketNo}`, html);
-    }
-
-    // =========================================================
-    // CLOSING STOCK REPORT (INWARD, OUTWARD & GRAPHICAL PDF)
-    // =========================================================
-    function toggleReportHorizonInputs() {
-      const mode = document.getElementById('reportHorizonSelect').value;
-      if (mode === 'day') {
-        document.getElementById('reportFilterDate').classList.remove('hidden');
-        document.getElementById('reportFilterMonth').classList.add('hidden');
-      } else {
-        document.getElementById('reportFilterDate').classList.add('hidden');
-        document.getElementById('reportFilterMonth').classList.remove('hidden');
-      }
-      renderReportsModule();
-    }
-
-    function buildClosingStockRows(modeOverride, dateOverride, monthOverride) {
-      const t = getActiveTenant();
-      const mode = modeOverride || document.getElementById('reportHorizonSelect')?.value || 'month';
-      const selDate = dateOverride || document.getElementById('reportFilterDate')?.value || TODAY_STR;
-      const selMonth = monthOverride || document.getElementById('reportFilterMonth')?.value || MONTH_STR;
-      const matchPeriod = (dt) => mode === 'day' ? dt === selDate : (dt || '').startsWith(selMonth);
-      const rows = [];
-
-      t.materials.forEach(m => {
-        const inward = t.grns.filter(g => g.materialCode === m.code && matchPeriod(g.date)).reduce((s, g) => s + Number(g.qty), 0);
-        const outward = t.issues.filter(i => i.materialCode === m.code && matchPeriod(i.date)).reduce((s, i) => s + Number(i.qty), 0);
-        const closing = Number(m.stock);
-        const opening = Math.max(0, closing - inward + outward);
-        rows.push({
-          code: m.code, name: m.name, category: m.category, unit: m.uom,
-          opening, inward, outward, closing, rate: m.rate, value: closing * m.rate,
-          zone: evaluateHealthZone(m.stock, m.minStock, m.reorderStock)
-        });
-      });
-
-      t.parts.forEach(p => {
-        const inward = t.fgLots.filter(f => f.partNo === p.partNo && matchPeriod(f.date)).reduce((s, f) => s + Number(f.qty), 0);
-        const outward = t.dispatches.filter(d => d.partNo === p.partNo && matchPeriod(d.date)).reduce((s, d) => s + Number(d.qty), 0);
-        const closing = Number(p.stock);
-        const opening = Math.max(0, closing - inward + outward);
-        rows.push({
-          code: p.partNo, name: p.name, category: p.category || 'FG', unit: 'Nos',
-          opening, inward, outward, closing, rate: p.price, value: closing * p.price,
-          zone: evaluateHealthZone(p.stock, p.minStock, p.reorderStock)
-        });
-      });
-
-      return rows;
-    }
-
-    function renderReportsModule() {
-      const rows = buildClosingStockRows();
-      document.getElementById('auditReportTableBody').innerHTML = rows.map(r => `
-        <tr>
-          <td class="py-2.5 px-3 mono font-bold">${esc(r.code)}</td>
-          <td class="py-2.5 px-3 font-medium">${esc(r.name)}</td>
-          <td class="py-2.5 px-3 font-semibold">${esc(r.category)}</td>
-          <td class="py-2.5 px-3 text-right">${r.opening} ${esc(r.unit)}</td>
-          <td class="py-2.5 px-3 text-right text-emerald-700 font-semibold">+${r.inward}</td>
-          <td class="py-2.5 px-3 text-right text-rose-700 font-semibold">-${r.outward}</td>
-          <td class="py-2.5 px-3 text-right font-extrabold text-slate-900">${r.closing} ${esc(r.unit)}</td>
-          <td class="py-2.5 px-3 text-right">${formatINR(r.rate)}</td>
-          <td class="py-2.5 px-3 text-right font-extrabold text-blue-800">${formatINR(r.value)}</td>
-          <td class="py-2.5 px-3 text-center font-bold ${r.zone === 'RED' ? 'text-rose-600' : r.zone === 'YELLOW' ? 'text-amber-600' : 'text-emerald-600'}">${r.zone}</td>
-        </tr>
-      `).join('');
-    }
-
-    function exportCsvReport() {
-      const comp = getActiveCompanyMeta();
-      const rows = buildClosingStockRows();
-      let csv = 'Company,Code,Description,Category,Opening,Inward,Outward,Closing,Unit_Rate_INR,Closing_Value_INR,Status\n';
-      rows.forEach(r => {
-        csv += `"${comp.name}","${r.code}","${r.name}","${r.category}",${r.opening},${r.inward},${r.outward},${r.closing},${r.rate},${r.value},"${r.zone}"\n`;
-      });
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${comp.id}_closing_stock_report_${TODAY_STR}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('Closing Stock CSV downloaded', 'success');
-    }
-
-    function renderOffscreenChartPng(labels, datasets, title) {
-      const c = document.createElement('canvas');
-      c.width = 760;
-      c.height = 290;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, c.width, c.height);
-
-      ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 14px Inter, sans-serif';
-      ctx.fillText(title, 20, 24);
-
-      const padTop = 48, padBottom = 42, padLeft = 58, padRight = 20;
-      const chartW = c.width - padLeft - padRight;
-      const chartH = c.height - padTop - padBottom;
-
-      let legX = 20;
-      ctx.font = '600 11px Inter, sans-serif';
-      datasets.forEach(ds => {
-        ctx.fillStyle = ds.color;
-        ctx.fillRect(legX, 32, 10, 10);
-        ctx.fillStyle = '#334155';
-        ctx.fillText(ds.label, legX + 14, 41);
-        legX += ctx.measureText(ds.label).width + 32;
-      });
-
-      let maxVal = 10;
-      datasets.forEach(ds => ds.data.forEach(v => { if (v > maxVal) maxVal = v; }));
-      maxVal = Math.ceil(maxVal * 1.15);
-
-      for (let i = 0; i <= 4; i++) {
-        const y = padTop + chartH - (i / 4) * chartH;
-        ctx.strokeStyle = '#e2e8f0';
-        ctx.beginPath();
-        ctx.moveTo(padLeft, y);
-        ctx.lineTo(c.width - padRight, y);
-        ctx.stroke();
-        ctx.fillStyle = '#64748b';
-        ctx.textAlign = 'right';
-        ctx.fillText(Math.round((i / 4) * maxVal), padLeft - 8, y + 4);
-      }
-
-      const groupW = chartW / Math.max(1, labels.length);
-      const barW = Math.min(28, Math.max(8, (groupW - 24) / datasets.length));
-
-      labels.forEach((lbl, idx) => {
-        const center = padLeft + idx * groupW + groupW / 2;
-        let sx = center - (datasets.length * barW + (datasets.length - 1) * 4) / 2;
-        datasets.forEach(ds => {
-          const val = Number(ds.data[idx]) || 0;
-          const bH = (val / maxVal) * chartH;
-          ctx.fillStyle = ds.color;
-          ctx.fillRect(sx, padTop + chartH - bH, barW, Math.max(2, bH));
-          sx += barW + 4;
-        });
-        ctx.fillStyle = '#1e293b';
-        ctx.font = '600 11px Inter, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(lbl, center, padTop + chartH + 18);
-      });
-
-      return c.toDataURL('image/png');
-    }
-
-    function printGraphicalClosingStockPdf(source = 'reports', action = 'download') {
-      const comp = getActiveCompanyMeta();
-      const mode = source === 'dashboard' ? dashHorizon : (document.getElementById('reportHorizonSelect')?.value || 'month');
-      const selDate = source === 'dashboard'
-        ? (document.getElementById('dashFilterDate')?.value || TODAY_STR)
-        : (document.getElementById('reportFilterDate')?.value || TODAY_STR);
-      const selMonth = source === 'dashboard'
-        ? (document.getElementById('dashFilterMonth')?.value || MONTH_STR)
-        : (document.getElementById('reportFilterMonth')?.value || MONTH_STR);
-
-      const periodLabel = mode === 'day' ? `Day-Wise (${selDate})` : `Month-Wise (${selMonth})`;
-      const rows = buildClosingStockRows(mode, selDate, selMonth);
-
-      const sumByCat = {};
-      rows.forEach(r => {
-        if (!sumByCat[r.category]) sumByCat[r.category] = { open: 0, in: 0, out: 0, close: 0, val: 0 };
-        sumByCat[r.category].open += r.opening;
-        sumByCat[r.category].in += r.inward;
-        sumByCat[r.category].out += r.outward;
-        sumByCat[r.category].close += r.closing;
-        sumByCat[r.category].val += r.value;
-      });
-
-      const catLabels = Object.keys(sumByCat);
-      const chartImg1 = renderOffscreenChartPng(catLabels, [
-        { label: 'Opening', color: '#94a3b8', data: catLabels.map(k => sumByCat[k].open) },
-        { label: 'Inward', color: '#10b981', data: catLabels.map(k => sumByCat[k].in) },
-        { label: 'Outward', color: '#f43f5e', data: catLabels.map(k => sumByCat[k].out) },
-        { label: 'Closing Stock', color: '#2563eb', data: catLabels.map(k => sumByCat[k].close) }
-      ], `Category-Wise Opening, Inward, Outward & Closing Quantity — ${periodLabel}`);
-
-      const totalVal = rows.reduce((s, r) => s + r.value, 0);
-      const totalOpen = rows.reduce((s, r) => s + r.opening, 0);
-      const totalIn = rows.reduce((s, r) => s + r.inward, 0);
-      const totalOut = rows.reduce((s, r) => s + r.outward, 0);
-      const totalClose = rows.reduce((s, r) => s + r.closing, 0);
-
-      const tableRowsHtml = rows.map(r => `
-        <tr>
-          <td style="border:1px solid #cbd5e1; padding:5px; font-family:monospace; font-weight:700;">${esc(r.code)}</td>
-          <td style="border:1px solid #cbd5e1; padding:5px;">${esc(r.name)}</td>
-          <td style="border:1px solid #cbd5e1; padding:5px;">${esc(r.category)}</td>
-          <td style="border:1px solid #cbd5e1; padding:5px; text-align:right;">${r.opening}</td>
-          <td style="border:1px solid #cbd5e1; padding:5px; text-align:right; color:#059669; font-weight:700;">+${r.inward}</td>
-          <td style="border:1px solid #cbd5e1; padding:5px; text-align:right; color:#e11d48; font-weight:700;">-${r.outward}</td>
-          <td style="border:1px solid #cbd5e1; padding:5px; text-align:right; font-weight:800;">${r.closing} ${esc(r.unit)}</td>
-          <td style="border:1px solid #cbd5e1; padding:5px; text-align:right;">${formatINR(r.rate)}</td>
-          <td style="border:1px solid #cbd5e1; padding:5px; text-align:right; font-weight:700;">${formatINR(r.value)}</td>
-          <td style="border:1px solid #cbd5e1; padding:5px; text-align:center; font-weight:800;">${r.zone}</td>
-        </tr>
-      `).join('');
-
-      const reportHtml = `
-        <div style="font-family:Inter,sans-serif; color:#0f172a; max-width:960px; margin:0 auto;">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #0f172a; padding-bottom:10px; margin-bottom:12px;">
-            <div>
-              <h1 style="margin:0; font-size:18px; font-weight:800;">${esc(comp.name)} (${esc(comp.id)})</h1>
-              <p style="margin:3px 0 0; font-size:11px; color:#475569; font-weight:600;">GRAPHICAL CLOSING STOCK STATEMENT • ${esc(periodLabel)}</p>
-            </div>
-            <div style="text-align:right; font-size:11px;">
-              <div style="font-weight:800; color:#1d4ed8;">AB SOFTWARE SOLUTION</div>
-              <div>Total Closing Valuation: <strong>${formatINR(totalVal)}</strong></div>
-            </div>
-          </div>
-
-          <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:12px; font-size:11px;">
-            <div style="border:1px solid #cbd5e1; border-radius:8px; padding:8px; background:#f8fafc;">
-              <div style="color:#64748b;">Total Opening</div>
-              <div style="font-size:14px; font-weight:800;">${totalOpen}</div>
-            </div>
-            <div style="border:1px solid #a7f3d0; border-radius:8px; padding:8px; background:#ecfdf5;">
-              <div style="color:#065f46;">Total Inward (+)</div>
-              <div style="font-size:14px; font-weight:800; color:#059669;">+${totalIn}</div>
-            </div>
-            <div style="border:1px solid #fecdd3; border-radius:8px; padding:8px; background:#fff1f2;">
-              <div style="color:#9f1239;">Total Outward (-)</div>
-              <div style="font-size:14px; font-weight:800; color:#e11d48;">-${totalOut}</div>
-            </div>
-            <div style="border:1px solid #bfdbfe; border-radius:8px; padding:8px; background:#eff6ff;">
-              <div style="color:#1e40af;">Total Closing Stock</div>
-              <div style="font-size:14px; font-weight:800; color:#1d4ed8;">${totalClose}</div>
-            </div>
-          </div>
-
-          <div style="border:1px solid #cbd5e1; border-radius:10px; padding:8px; margin-bottom:14px; text-align:center; background:#ffffff;">
-            <img src="${chartImg1}" style="width:100%; max-height:240px; object-fit:contain;" />
-          </div>
-
-          <table style="width:100%; border-collapse:collapse; font-size:10px;">
-            <thead>
-              <tr style="background:#f1f5f9;">
-                <th style="border:1px solid #cbd5e1; padding:6px; text-align:left;">Code</th>
-                <th style="border:1px solid #cbd5e1; padding:6px; text-align:left;">Item Description</th>
-                <th style="border:1px solid #cbd5e1; padding:6px; text-align:left;">Cat</th>
-                <th style="border:1px solid #cbd5e1; padding:6px; text-align:right;">Opening</th>
-                <th style="border:1px solid #cbd5e1; padding:6px; text-align:right;">Inward</th>
-                <th style="border:1px solid #cbd5e1; padding:6px; text-align:right;">Outward</th>
-                <th style="border:1px solid #cbd5e1; padding:6px; text-align:right;">Closing</th>
-                <th style="border:1px solid #cbd5e1; padding:6px; text-align:right;">Rate</th>
-                <th style="border:1px solid #cbd5e1; padding:6px; text-align:right;">Value</th>
-                <th style="border:1px solid #cbd5e1; padding:6px; text-align:center;">Zone</th>
-              </tr>
-            </thead>
-            <tbody>${tableRowsHtml}</tbody>
-          </table>
-
-          <div style="margin-top:14px; font-size:9.5px; color:#64748b; display:flex; justify-content:space-between;">
-            <span>Generated on ${TODAY_STR} • Multi-Device ERP Print Ready</span>
-            <span>AB SOFTWARE SOLUTION • Asish Bahalia</span>
-          </div>
-        </div>
-      `;
-
-      const docTitle = `${comp.id}_Graphical_Closing_Stock_${mode}_${mode === 'day' ? selDate : selMonth}`;
-      if (action === 'print') {
-        executeUniversalPrint(reportHtml, docTitle);
-      } else {
-        downloadHtmlAsDirectPdf(reportHtml, docTitle);
-      }
-    }
-
-    // =========================================================
-    // STRICT ROLE-HIERARCHY COMPANY & SUB-USER CONTROL
-    // =========================================================
-    function renderAdminModule() {
-      const comp = getActiveCompanyMeta();
-      const masterCard = document.getElementById('masterCompanyCreateCard');
-      const subUserForm = document.getElementById('subUserForm');
-      document.getElementById('subUserTenantLabel').textContent = `${comp.id} (${comp.name})`;
-
-      if (currentSession.role === 'MASTER_ADMIN') {
-        masterCard.classList.remove('hidden');
-      } else {
-        masterCard.classList.add('hidden');
-      }
-
-      if (currentSession.role === 'COMPANY_ADMIN' || currentSession.role === 'MASTER_ADMIN') {
-        subUserForm.classList.remove('hidden');
-      } else {
-        subUserForm.classList.add('hidden');
-      }
-
-      document.getElementById('companyListTableBody').innerHTML = erpState.companies.map(c => {
-        const cAdmin = erpState.users.find(u => u.companyId === c.id && u.role === 'COMPANY_ADMIN');
-        return `
-          <tr>
-            <td class="py-2 px-2 mono font-bold text-blue-700">${esc(c.id)}</td>
-            <td class="py-2 px-2 font-semibold">${esc(c.name)}</td>
-            <td class="py-2 px-2 text-slate-600">${cAdmin ? esc(cAdmin.email) : '-'}</td>
-            <td class="py-2 px-2 text-center">
-              <button type="button" onclick="deleteCompanyTenant('${esc(c.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">
-                Remove
-              </button>
-            </td>
-          </tr>
-        `;
-      }).join('');
-
-      const tenantUsers = erpState.users.filter(u => u.companyId === comp.id);
-      document.getElementById('subUserTableBody').innerHTML = tenantUsers.map(u => `
-        <tr>
-          <td class="py-2 px-2 font-semibold">${esc(u.name)}</td>
-          <td class="py-2 px-2"><span class="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-bold">${esc(u.role)}</span></td>
-          <td class="py-2 px-2 text-slate-600">${esc(u.email)}</td>
-          <td class="py-2 px-2 text-center">
-            <button type="button" onclick="deleteSubUser('${esc(u.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">
-              Remove
-            </button>
-          </td>
-        </tr>
-      `).join('');
-    }
-
-    function deleteCompanyTenant(companyId) {
-      if (currentSession.role !== 'MASTER_ADMIN') {
-        showToast('Only Master Admin can remove company accounts.', 'error');
-        return;
-      }
-      if (erpState.companies.length <= 1) {
-        showToast('At least one active Company Account must remain.', 'error');
-        return;
-      }
-      const compObj = erpState.companies.find(c => c.id === companyId);
-      if (!compObj) return;
-
-      requestDeleteConfirmation(
-        `Remove Company ${compObj.id}?`,
-        `This will permanently delete "${compObj.name}" (${compObj.id}), its Company Admin, Sub-Users, and all inventory records.`,
-        () => {
-          erpState.companies = erpState.companies.filter(c => c.id !== companyId);
-          erpState.users = erpState.users.filter(u => u.companyId !== companyId);
-          delete erpState.tenants[companyId];
-
-          if (erpState.activeCompanyId === companyId) {
-            erpState.activeCompanyId = erpState.companies[0].id;
-            currentSession.companyId = erpState.activeCompanyId;
-          }
-          persistState(`Company ${companyId} removed`);
-          configureTenantHeader();
-          refreshAllModules();
-        }
-      );
-    }
-
-    function deleteSubUser(userId) {
-      if (currentSession.role !== 'COMPANY_ADMIN' && currentSession.role !== 'MASTER_ADMIN') {
-        showToast('Only Company Admin or Master Admin can remove users.', 'error');
-        return;
-      }
-      const uObj = erpState.users.find(u => u.id === userId);
-      if (!uObj) return;
-
-      if (currentSession.user && currentSession.user.id === userId) {
-        showToast('You cannot remove the currently logged-in account.', 'error');
-        return;
-      }
-
-      requestDeleteConfirmation(
-        `Remove User ${uObj.name}?`,
-        `Remove user "${uObj.name}" (${uObj.email}) from ${uObj.companyId}?`,
-        () => {
-          erpState.users = erpState.users.filter(u => u.id !== userId);
-          persistState(`User ${uObj.name} removed`);
-          renderAdminModule();
-        }
-      );
-    }
-
-    function createCompanyTenant(e) {
-      e.preventDefault();
-      if (currentSession.role !== 'MASTER_ADMIN') {
-        showToast('Only Master Admin can create new companies.', 'error');
-        return;
-      }
-      const id = document.getElementById('newCompId').value.trim().toUpperCase();
-      if (erpState.companies.some(c => c.id === id)) {
-        showToast('Company ID already exists.', 'error');
-        return;
-      }
-      const name = document.getElementById('newCompName').value.trim();
-      const gstin = document.getElementById('newCompGst').value.trim().toUpperCase();
-      const adminName = document.getElementById('newCompAdminName').value.trim();
-      const adminEmail = document.getElementById('newCompAdminEmail').value.trim().toLowerCase();
-      const adminPass = document.getElementById('newCompAdminPass').value.trim();
-
-      erpState.companies.push({ id, name, gstin });
-      erpState.users.push({
-        id: 'U-' + Date.now(),
-        companyId: id,
-        name: adminName,
-        email: adminEmail,
-        password: adminPass,
-        role: 'COMPANY_ADMIN'
-      });
-      erpState.tenants[id] = {
-        categories: [
-          { code: 'RM', name: 'Raw Material', group: 'INPUT' },
-          { code: 'BOP', name: 'Bought-Out Parts', group: 'INPUT' },
-          { code: 'FG', name: 'Finished Goods', group: 'OUTPUT' }
-        ],
-        materials: [], parts: [], grns: [], issues: [], fgLots: [], plans: [], dispatches: [], tasks: []
-      };
-
-      e.target.reset();
-      persistState(`Company ${id} & Company Admin provisioned!`);
-      configureTenantHeader();
-      renderAdminModule();
-    }
-
-    function createSubUser(e) {
-      e.preventDefault();
-      if (currentSession.role !== 'COMPANY_ADMIN' && currentSession.role !== 'MASTER_ADMIN') {
-        showToast('Only Company Admin can add Sub-Users.', 'error');
-        return;
-      }
-      const comp = getActiveCompanyMeta();
-      const email = document.getElementById('subUserEmail').value.trim().toLowerCase();
-      if (erpState.users.some(u => u.companyId === comp.id && u.email === email)) {
-        showToast('Sub-User email already exists in this company.', 'error');
-        return;
-      }
-      erpState.users.push({
-        id: 'U-' + Date.now(),
-        companyId: comp.id,
-        name: document.getElementById('subUserName').value.trim(),
-        role: document.getElementById('subUserRole').value,
-        email,
-        password: document.getElementById('subUserPass').value.trim()
-      });
-      e.target.reset();
-      persistState(`Sub-User added to ${comp.id} & synced!`);
-      renderAdminModule();
-    }
-
-    window.onload = function () {
-      try { init3dLiquidCrystal(); } catch (e) {}
-      try { if (typeof lucide !== 'undefined') lucide.createIcons(); } catch (e) {}
-      pullCloudStateIfConfigured();
-
-      setInterval(() => {
-        if (document.visibilityState === 'visible') {
-          pullCloudStateIfConfigured();
-        }
-      }, 5000);
-
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
-          pullCloudStateIfConfigured();
-        }
-      });
-    };
-  </script>
-</body>
-</html>
+      showToast('Welcome ' + currentUser.name, 'success');
+    }
+
+    window.switchLoginRole = switchLoginRole;
+    window.togglePasswordVisibility = togglePasswordVisibility;
+    window.instantDemoLogin = instantDemoLogin;
+    window.handleLogin = handleLogin;
+    window.manualForceSyncNow = manualForceSyncNow;
+    window.saveCloudRoomId = saveCloudRoomId;
+// ... existing code ... -->
