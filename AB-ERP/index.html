@@ -98,7 +98,19 @@
     }
     await show();
    }catch(e){
-    status.textContent=e.message||'Sign-in failed. Check email/password and Appwrite Authentication settings.';
+    // Appwrite may report an already-active session even if the first session
+    // check raced with page initialization. Re-read that session and continue.
+    const message=String(e.message||'');
+    if(message.toLowerCase().includes('session is prohibited') || message.toLowerCase().includes('session is active')){
+     try{
+      status.textContent='Existing session found. Opening your ERP…';
+      await show();
+     }catch(recheckError){
+      status.textContent=recheckError.message||message;
+     }
+    }else{
+     status.textContent=message||'Sign-in failed. Check email/password and Appwrite Authentication settings.';
+    }
    }finally{document.getElementById('signin').disabled=false;}
   };
 
