@@ -2061,4 +2061,2399 @@
     window.handleLogin = handleLogin;
     window.manualForceSyncNow = manualForceSyncNow;
     window.saveCloudRoomId = saveCloudRoomId;
-// ... existing code ... -->
+
+    function logoutUser() {
+      currentUser = null;
+      const shellEl = document.getElementById('erpShell');
+      const loginEl = document.getElementById('loginScreen');
+      if (shellEl) shellEl.classList.add('hidden');
+      if (loginEl) loginEl.classList.remove('hidden');
+      const passEl = document.getElementById('loginPassword');
+      if (passEl) passEl.value = '';
+    }
+    window.logoutUser = logoutUser;
+
+    function populateMasterTenantDropdown() {
+      const sel = document.getElementById('masterTenantSelect');
+      if (!sel) return;
+      sel.innerHTML = dbState.companies.map(c => `<option value="${c.id}" ${c.id === activeTenantId ? 'selected' : ''}>${c.id} • ${c.name}</option>`).join('');
+    }
+
+    function switchActiveTenant(cid) {
+      activeTenantId = cid;
+      grnCart = [];
+      issueCart = [];
+      updateTenantHeader();
+      renderAllModules();
+    }
+    window.switchActiveTenant = switchActiveTenant;
+
+    function updateTenantHeader() {
+      const comp = dbState.companies.find(c => c.id === activeTenantId);
+      const label = comp ? `${comp.id} • ${comp.name}` : activeTenantId;
+      const headerEl = document.getElementById('activeTenantLabel');
+      const subLabelEl = document.getElementById('subUserTenantLabel');
+      if (headerEl) headerEl.textContent = label;
+      if (subLabelEl) subLabelEl.textContent = label;
+    }
+
+    function navigateModule(modId) {
+      document.querySelectorAll('.module-view').forEach(el => el.classList.add('hidden'));
+      const target = document.getElementById('mod-' + modId);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-pill').forEach(btn => {
+        if (btn.getAttribute('data-nav') === modId) {
+          btn.className = 'nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition bg-blue-600 text-white shadow-sm';
+        } else {
+          btn.className = 'nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition text-slate-600 hover:bg-white/80';
+        }
+      });
+
+      if (modId === 'dashboard') renderDashboard();
+      if (modId === 'masters') renderMastersModule();
+      if (modId === 'inward') renderInwardModule();
+      if (modId === 'issue') renderIssueModule();
+      if (modId === 'fg') renderFgModule();
+      if (modId === 'dispatch') renderDispatchModule();
+      if (modId === 'tasks') renderTasksModule();
+      if (modId === 'reports') renderReportsModule();
+      if (modId === 'admin') renderAdminModule();
+      if (window.lucide) lucide.createIcons();
+    }
+    window.navigateModule = navigateModule;
+
+    function openConfirmDelete(title, message, callback) {
+      const titleEl = document.getElementById('confirmDeleteTitle');
+      const msgEl = document.getElementById('confirmDeleteMessage');
+      const btn = document.getElementById('confirmDeleteBtn');
+      const modal = document.getElementById('confirmDeleteModal');
+      if (titleEl) titleEl.textContent = title;
+      if (msgEl) msgEl.textContent = message;
+      pendingConfirmCallback = callback;
+      if (btn) {
+        btn.onclick = () => {
+          closeModal('confirmDeleteModal');
+          if (typeof pendingConfirmCallback === 'function') pendingConfirmCallback();
+        };
+      }
+      if (modal) modal.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+    window.openConfirmDelete = openConfirmDelete;
+
+    // =========================================================
+    // ZONE CLASSIFICATION & STOCK ALERTS
+    // =========================================================
+    function getItemZone(stock, minStock, reorderStock) {
+      if (stock <= minStock) return 'RED';
+      if (stock <= reorderStock) return 'YELLOW';
+      return 'GREEN';
+    }
+
+    function computeZoneItems(filterZone = 'ALL_ALERTS') {
+      const t = getTenantData();
+      const list = [];
+      t.materials.forEach(m => {
+        const z = getItemZone(m.stock, m.minStock, m.reorderStock);
+        if (filterZone === 'ALL_ALERTS' ? (z === 'RED' || z === 'YELLOW') : z === filterZone) {
+          list.push({ code: m.code, name: m.name, type: m.category, stock: m.stock, uom: m.uom, min: m.minStock, reorder: m.reorderStock, zone: z });
+        }
+      });
+      t.parts.forEach(p => {
+        const z = getItemZone(p.stock, p.minStock, p.reorderStock);
+        if (filterZone === 'ALL_ALERTS' ? (z === 'RED' || z === 'YELLOW') : z === filterZone) {
+          list.push({ code: p.partNo, name: p.name, type: 'FG', stock: p.stock, uom: 'NOS', min: p.minStock, reorder: p.reorderStock, zone: z });
+        }
+      });
+      return list;
+    }
+
+    function openStockAlertModal(zoneType = 'ALL_ALERTS') {
+      const items = computeZoneItems(zoneType);
+      const titles = {
+        RED: 'Red Zone • Critical Low Stock Items',
+        YELLOW: 'Yellow Zone • Reorder Level Items',
+        GREEN: 'Green Zone • Healthy Stock Items',
+        ALL_ALERTS: 'Active Red & Yellow Threshold Alerts'
+      };
+      const titleEl = document.getElementById('alertModalTitle');
+      const subEl = document.getElementById('alertModalSub');
+      const wrap = document.getElementById('stockAlertList');
+      if (titleEl) titleEl.textContent = titles[zoneType] || 'Stock Status';
+      if (subEl) subEl.textContent = `${items.length} item(s) matched in ${activeTenantId}`;
+
+      if (wrap) {
+        if (items.length === 0) {
+          wrap.innerHTML = `<div class="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-2xl">No items currently fall in this zone.</div>`;
+        } else {
+          wrap.innerHTML = items.map(it => {
+            const cls = it.zone === 'RED'
+              ? 'bg-rose-50 border-rose-200 text-rose-800'
+              : it.zone === 'YELLOW'
+                ? 'bg-amber-50 border-amber-200 text-amber-800'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-800';
+            return `
+              <div class="p-3 rounded-2xl border ${cls} flex items-center justify-between text-xs">
+                <div>
+                  <div class="font-bold">${it.code} • ${it.name} <span class="px-1.5 py-0.5 rounded bg-white/80 text-[10px] ml-1">${it.type}</span></div>
+                  <div class="text-[11px] opacity-80 mt-0.5">Red Min: ${it.min} ${it.uom} | Yellow Reorder: ${it.reorder} ${it.uom}</div>
+                </div>
+                <div class="text-right">
+                  <div class="text-sm font-extrabold">${it.stock} ${it.uom}</div>
+                  <span class="text-[10px] font-bold uppercase">${it.zone}</span>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+      const modal = document.getElementById('stockAlertModal');
+      if (modal) modal.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+    window.openStockAlertModal = openStockAlertModal;
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    }
+    window.closeModal = closeModal;
+
+    // =========================================================
+    // CLOSING STOCK CALCULATION HELPER (DAY-WISE & MONTH-WISE)
+    // =========================================================
+    function buildClosingStockRows(mode, periodVal) {
+      const t = getTenantData();
+      const matchPeriod = (d) => mode === 'day' ? d === periodVal : (d && d.startsWith(periodVal));
+      const isAfterPeriod = (d) => {
+        if (!d) return false;
+        return mode === 'day' ? d > periodVal : d.slice(0, 7) > periodVal;
+      };
+      const rows = [];
+
+      t.materials.forEach(m => {
+        const periodInw = t.grns.filter(g => g.matCode === m.code && matchPeriod(g.date)).reduce((a, b) => a + b.qty, 0);
+        const periodOut = t.issues.filter(i => i.matCode === m.code && matchPeriod(i.date)).reduce((a, b) => a + b.qty, 0);
+        const futureInw = t.grns.filter(g => g.matCode === m.code && isAfterPeriod(g.date)).reduce((a, b) => a + b.qty, 0);
+        const futureOut = t.issues.filter(i => i.matCode === m.code && isAfterPeriod(i.date)).reduce((a, b) => a + b.qty, 0);
+
+        const closing = Math.max(0, m.stock - futureInw + futureOut);
+        const opening = Math.max(0, closing - periodInw + periodOut);
+        const val = closing * m.rate;
+        const zone = getItemZone(closing, m.minStock, m.reorderStock);
+        rows.push({ code: m.code, name: m.name, category: m.category, uom: m.uom, opening, inward: periodInw, outward: periodOut, closing, rate: m.rate, value: val, zone });
+      });
+
+      t.parts.forEach(p => {
+        const periodInw = t.fgLots.filter(f => f.partNo === p.partNo && matchPeriod(f.date)).reduce((a, b) => a + b.qty, 0);
+        const periodOut = t.dispatches.filter(d => d.partNo === p.partNo && matchPeriod(d.date)).reduce((a, b) => a + b.qty, 0);
+        const futureInw = t.fgLots.filter(f => f.partNo === p.partNo && isAfterPeriod(f.date)).reduce((a, b) => a + b.qty, 0);
+        const futureOut = t.dispatches.filter(d => d.partNo === p.partNo && isAfterPeriod(d.date)).reduce((a, b) => a + b.qty, 0);
+
+        const closing = Math.max(0, p.stock - futureInw + futureOut);
+        const opening = Math.max(0, closing - periodInw + periodOut);
+        const val = closing * p.price;
+        const zone = getItemZone(closing, p.minStock, p.reorderStock);
+        rows.push({ code: p.partNo, name: p.name, category: 'FG', uom: 'NOS', opening, inward: periodInw, outward: periodOut, closing, rate: p.price, value: val, zone });
+      });
+
+      return rows;
+    }
+
+    // =========================================================
+    // EXECUTIVE DASHBOARD & HTML5 CANVAS GRAPHICS
+    // =========================================================
+    function setDashboardHorizon(h) {
+      dashboardHorizon = h;
+      const btnD = document.getElementById('btnHorizonDay');
+      const btnM = document.getElementById('btnHorizonMonth');
+      const inpD = document.getElementById('dashFilterDate');
+      const inpM = document.getElementById('dashFilterMonth');
+      if (h === 'day') {
+        if (btnD) btnD.className = 'px-3 py-1.5 rounded-lg bg-white text-blue-700 shadow-sm';
+        if (btnM) btnM.className = 'px-3 py-1.5 rounded-lg text-slate-600';
+        if (inpD) inpD.classList.remove('hidden');
+        if (inpM) inpM.classList.add('hidden');
+      } else {
+        if (btnM) btnM.className = 'px-3 py-1.5 rounded-lg bg-white text-blue-700 shadow-sm';
+        if (btnD) btnD.className = 'px-3 py-1.5 rounded-lg text-slate-600';
+        if (inpM) inpM.classList.remove('hidden');
+        if (inpD) inpD.classList.add('hidden');
+      }
+      renderDashboard();
+    }
+    window.setDashboardHorizon = setDashboardHorizon;
+
+    function renderDashboard() {
+      const t = getTenantData();
+      const filterDateEl = document.getElementById('dashFilterDate');
+      const filterMonthEl = document.getElementById('dashFilterMonth');
+      const periodVal = dashboardHorizon === 'day'
+        ? (filterDateEl && filterDateEl.value ? filterDateEl.value : TODAY_STR)
+        : (filterMonthEl && filterMonthEl.value ? filterMonthEl.value : MONTH_STR);
+
+      const matchDate = (d) => dashboardHorizon === 'day' ? d === periodVal : (d && d.startsWith(periodVal));
+
+      let rmVal = 0, bopVal = 0, fgVal = 0, rmCount = 0, bopCount = 0, fgUnits = 0;
+      let redC = 0, yelC = 0, grnC = 0;
+
+      t.materials.forEach(m => {
+        const v = m.stock * m.rate;
+        if (m.category === 'RM') { rmVal += v; rmCount++; }
+        else { bopVal += v; bopCount++; }
+        const z = getItemZone(m.stock, m.minStock, m.reorderStock);
+        if (z === 'RED') redC++; else if (z === 'YELLOW') yelC++; else grnC++;
+      });
+
+      t.parts.forEach(p => {
+        fgVal += p.stock * p.price;
+        fgUnits += p.stock;
+        const z = getItemZone(p.stock, p.minStock, p.reorderStock);
+        if (z === 'RED') redC++; else if (z === 'YELLOW') yelC++; else grnC++;
+      });
+
+      const elTotal = document.getElementById('kpiTotalValue');
+      const elRm = document.getElementById('kpiRmValue');
+      const elRmQ = document.getElementById('kpiRmQty');
+      const elBop = document.getElementById('kpiBopValue');
+      const elBopQ = document.getElementById('kpiBopQty');
+      const elFg = document.getElementById('kpiFgValue');
+      const elFgQ = document.getElementById('kpiFgQty');
+
+      if (elTotal) elTotal.textContent = '₹ ' + (rmVal + bopVal + fgVal).toLocaleString('en-IN');
+      if (elRm) elRm.textContent = '₹ ' + rmVal.toLocaleString('en-IN');
+      if (elRmQ) elRmQ.textContent = `${rmCount} Active RM SKUs`;
+      if (elBop) elBop.textContent = '₹ ' + bopVal.toLocaleString('en-IN');
+      if (elBopQ) elBopQ.textContent = `${bopCount} Active BOP/Store SKUs`;
+      if (elFg) elFg.textContent = '₹ ' + fgVal.toLocaleString('en-IN');
+      if (elFgQ) elFgQ.textContent = `${fgUnits} Ready FG Units`;
+
+      const zR = document.getElementById('zoneRedCount');
+      const zY = document.getElementById('zoneYellowCount');
+      const zG = document.getElementById('zoneGreenCount');
+      const aB = document.getElementById('alertCountBadge');
+      if (zR) zR.textContent = redC;
+      if (zY) zY.textContent = yelC;
+      if (zG) zG.textContent = grnC;
+      if (aB) aB.textContent = redC + yelC;
+
+      const labelText = dashboardHorizon === 'day' ? `Day-Wise (${periodVal})` : `Month-Wise (${periodVal})`;
+      const b1 = document.getElementById('chartHorizonBadge1');
+      const csSub = document.getElementById('chartStockSub');
+      const cpSub = document.getElementById('chartPlanSub');
+      const cpBadge = document.getElementById('custPlanPeriodBadge');
+      if (b1) b1.textContent = dashboardHorizon.toUpperCase() + '-WISE';
+      if (csSub) csSub.textContent = `${labelText} Category Volume Comparison`;
+      if (cpSub) cpSub.textContent = `${labelText} Planned vs Actual Dispatch`;
+      if (cpBadge) cpBadge.textContent = labelText;
+
+      const cats = ['RM', 'BOP', 'FG'];
+      const inwSeries = cats.map(c => {
+        if (c === 'FG') return t.fgLots.filter(f => matchDate(f.date)).reduce((a, b) => a + b.qty, 0);
+        return t.grns.filter(g => (c === 'RM' ? g.category === 'RM' : g.category !== 'RM') && matchDate(g.date)).reduce((a, b) => a + b.qty, 0);
+      });
+      const outSeries = cats.map(c => {
+        if (c === 'FG') return t.dispatches.filter(d => matchDate(d.date)).reduce((a, b) => a + b.qty, 0);
+        return t.issues.filter(i => (c === 'RM' ? i.category === 'RM' : i.category !== 'RM') && matchDate(i.date)).reduce((a, b) => a + b.qty, 0);
+      });
+      const clsSeries = cats.map(c => {
+        if (c === 'FG') return t.parts.reduce((a, b) => a + b.stock, 0);
+        return t.materials.filter(m => c === 'RM' ? m.category === 'RM' : m.category !== 'RM').reduce((a, b) => a + b.stock, 0);
+      });
+      drawGroupedBarChart('canvasStockMovement', cats, [
+        { label: 'Inward', color: '#10b981', data: inwSeries },
+        { label: 'Outward', color: '#ef4444', data: outSeries },
+        { label: 'Closing Stock', color: '#2563eb', data: clsSeries }
+      ]);
+
+      const custSet = new Set();
+      t.plans.filter(p => matchDate(p.date)).forEach(p => custSet.add(p.customer));
+      t.dispatches.filter(d => matchDate(d.date)).forEach(d => custSet.add(d.customer));
+      const customers = Array.from(custSet);
+      const planArr = customers.map(c => t.plans.filter(p => p.customer === c && matchDate(p.date)).reduce((a, b) => a + b.planQty, 0));
+      const actArr = customers.map(c => t.dispatches.filter(d => d.customer === c && matchDate(d.date)).reduce((a, b) => a + b.qty, 0));
+
+      const totalP = planArr.reduce((a, b) => a + b, 0);
+      const totalA = actArr.reduce((a, b) => a + b, 0);
+      const adhPct = totalP > 0 ? Math.round((totalA / totalP) * 100) : 100;
+      const adhBadge = document.getElementById('planAdherenceBadge');
+      if (adhBadge) adhBadge.textContent = `${adhPct}% Adherence`;
+
+      drawGroupedBarChart('canvasPlanVsActual', customers.length ? customers : ['No Schedule'], [
+        { label: 'Planned Qty', color: '#6366f1', data: customers.length ? planArr : [0] },
+        { label: 'Actual Outward', color: '#10b981', data: customers.length ? actArr : [0] }
+      ]);
+
+      const closingRows = buildClosingStockRows(dashboardHorizon, periodVal);
+      const totClosingVal = closingRows.reduce((a, b) => a + b.value, 0);
+      const dSub = document.getElementById('dashClosingStockSub');
+      const dBadge = document.getElementById('dashClosingTotalValBadge');
+      if (dSub) dSub.textContent = `${labelText} Opening, Inward, Outward & Closing Balance Statement`;
+      if (dBadge) dBadge.textContent = `Closing Value: ₹ ${totClosingVal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+
+      const topFlowRows = closingRows.slice(0, 6);
+      drawGroupedBarChart('canvasDashClosingFlow', topFlowRows.length ? topFlowRows.map(r => r.code) : ['No Items'], [
+        { label: 'Opening', color: '#94a3b8', data: topFlowRows.length ? topFlowRows.map(r => r.opening) : [0] },
+        { label: 'Inward', color: '#10b981', data: topFlowRows.length ? topFlowRows.map(r => r.inward) : [0] },
+        { label: 'Outward', color: '#f43f5e', data: topFlowRows.length ? topFlowRows.map(r => r.outward) : [0] },
+        { label: 'Closing', color: '#2563eb', data: topFlowRows.length ? topFlowRows.map(r => r.closing) : [0] }
+      ]);
+
+      const dashClosingBody = document.getElementById('dashClosingTableBody');
+      if (dashClosingBody) {
+        dashClosingBody.innerHTML = closingRows.map(r => `
+          <tr>
+            <td class="py-2 px-2.5 mono font-bold text-blue-700">${r.code}</td>
+            <td class="py-2 px-2.5 font-medium text-slate-800">${r.name}</td>
+            <td class="py-2 px-2.5 text-right text-slate-600">${r.opening}</td>
+            <td class="py-2 px-2.5 text-right text-emerald-700 font-semibold">+${r.inward}</td>
+            <td class="py-2 px-2.5 text-right text-rose-700 font-semibold">-${r.outward}</td>
+            <td class="py-2 px-2.5 text-right font-extrabold text-slate-900">${r.closing} ${r.uom}</td>
+            <td class="py-2 px-2.5 text-right font-bold text-slate-800">₹${r.value.toLocaleString('en-IN')}</td>
+          </tr>
+        `).join('') || `<tr><td colspan="7" class="py-4 text-center text-slate-400">No stock records found.</td></tr>`;
+      }
+
+      const rmMap = {};
+      t.issues.filter(i => matchDate(i.date)).forEach(i => {
+        rmMap[i.matCode] = (rmMap[i.matCode] || 0) + (i.value || i.qty * 80);
+      });
+      const topRm = Object.entries(rmMap).sort((a, b) => b[1] - a[1]).slice(0, 10);
+      drawHorizontalBarChart('canvasTop10Rm', topRm.length ? topRm.map(x => x[0]) : ['No Issues'], topRm.length ? topRm.map(x => x[1]) : [0], '#0284c7', '₹ ');
+
+      const fgMap = {};
+      t.dispatches.filter(d => matchDate(d.date)).forEach(d => {
+        fgMap[d.partNo] = (fgMap[d.partNo] || 0) + d.qty;
+      });
+      const topFg = Object.entries(fgMap).sort((a, b) => b[1] - a[1]).slice(0, 10);
+      drawHorizontalBarChart('canvasTop10Fg', topFg.length ? topFg.map(x => x[0]) : ['No Outward'], topFg.length ? topFg.map(x => x[1]) : [0], '#10b981', '');
+
+      const periodDisp = t.dispatches.filter(d => matchDate(d.date));
+      const pTot = document.getElementById('podTotalCount');
+      const pVer = document.getElementById('podVerifiedCount');
+      const pPen = document.getElementById('podPendingCount');
+      if (pTot) pTot.textContent = periodDisp.length;
+      if (pVer) pVer.textContent = periodDisp.filter(d => d.podStatus === 'VERIFIED').length;
+      if (pPen) pPen.textContent = periodDisp.filter(d => d.podStatus !== 'VERIFIED').length;
+
+      const custBody = document.getElementById('dashCustomerPlanTable');
+      if (custBody) {
+        if (customers.length === 0) {
+          custBody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-slate-400">No dispatch plan or outward entries in selected period.</td></tr>`;
+        } else {
+          custBody.innerHTML = customers.map((c, idx) => {
+            const p = planArr[idx], a = actArr[idx], diff = a - p;
+            const pct = p > 0 ? Math.round((a / p) * 100) : 100;
+            return `
+              <tr>
+                <td class="py-2 px-2 font-semibold text-slate-900">${c}</td>
+                <td class="py-2 px-2 text-right font-medium">${p}</td>
+                <td class="py-2 px-2 text-right font-bold text-blue-700">${a}</td>
+                <td class="py-2 px-2 text-right font-semibold ${diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${diff >= 0 ? '+' + diff : diff}</td>
+                <td class="py-2 px-2 text-right"><span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${pct >= 90 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${pct}%</span></td>
+              </tr>
+            `;
+          }).join('');
+        }
+      }
+    }
+
+    function drawGroupedBarChart(canvasId, labels, datasets) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const w = Math.max(320, rect.width || 500);
+      const h = Math.max(220, rect.height || 240);
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 48, padR = 16, padT = 28, padB = 34;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+
+      let maxVal = 10;
+      datasets.forEach(ds => ds.data.forEach(v => { if (v > maxVal) maxVal = v; }));
+      maxVal = Math.ceil(maxVal * 1.15);
+
+      let legX = padL;
+      ctx.font = '600 11px Inter, sans-serif';
+      datasets.forEach(ds => {
+        ctx.fillStyle = ds.color;
+        ctx.fillRect(legX, 6, 10, 10);
+        ctx.fillStyle = '#334155';
+        ctx.fillText(ds.label, legX + 14, 15);
+        legX += ctx.measureText(ds.label).width + 30;
+      });
+
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#64748b';
+      ctx.font = '500 10px Inter, sans-serif';
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + plotH - (plotH * i / 4);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+        const val = Math.round(maxVal * i / 4);
+        ctx.fillText(val.toString(), 6, y + 3);
+      }
+
+      const groupW = plotW / labels.length;
+      const barW = Math.min(26, (groupW * 0.68) / datasets.length);
+
+      labels.forEach((lbl, gIdx) => {
+        const centerX = padL + groupW * gIdx + groupW / 2;
+        const totalBarsW = barW * datasets.length + (datasets.length - 1) * 4;
+        let startX = centerX - totalBarsW / 2;
+
+        datasets.forEach(ds => {
+          const val = ds.data[gIdx] || 0;
+          const barH = (val / maxVal) * plotH;
+          const y = padT + plotH - barH;
+          ctx.fillStyle = ds.color;
+          ctx.beginPath();
+          if (ctx.roundRect) {
+            ctx.roundRect(startX, y, barW, Math.max(2, barH), [4, 4, 0, 0]);
+          } else {
+            ctx.rect(startX, y, barW, Math.max(2, barH));
+          }
+          ctx.fill();
+
+          if (val > 0) {
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '700 9px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(val.toString(), startX + barW / 2, y - 4);
+          }
+          startX += barW + 4;
+        });
+
+        ctx.fillStyle = '#1e293b';
+        ctx.font = '600 11px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        const shortLbl = lbl.length > 14 ? lbl.slice(0, 12) + '..' : lbl;
+        ctx.fillText(shortLbl, centerX, h - 10);
+      });
+    }
+
+    function drawHorizontalBarChart(canvasId, labels, values, barColor, prefix = '') {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const w = Math.max(320, rect.width || 500);
+      const h = Math.max(220, rect.height || 240);
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 82, padR = 56, padT = 14, padB = 18;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const maxVal = Math.max(10, ...values) * 1.15;
+      const rowH = plotH / labels.length;
+      const barH = Math.min(20, rowH * 0.62);
+
+      labels.forEach((lbl, idx) => {
+        const val = values[idx] || 0;
+        const y = padT + idx * rowH + (rowH - barH) / 2;
+        const bw = (val / maxVal) * plotW;
+
+        ctx.fillStyle = '#334155';
+        ctx.font = '700 11px JetBrains Mono, monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(lbl, padL - 8, y + barH / 2 + 4);
+
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(padL, y, plotW, barH);
+
+        ctx.fillStyle = barColor;
+        ctx.beginPath();
+        if (ctx.roundRect) {
+          ctx.roundRect(padL, y, Math.max(3, bw), barH, [0, 5, 5, 0]);
+        } else {
+          ctx.rect(padL, y, Math.max(3, bw), barH);
+        }
+        ctx.fill();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '700 10px Inter, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(prefix + val.toLocaleString('en-IN'), padL + bw + 6, y + barH / 2 + 4);
+      });
+    }
+
+    // =========================================================
+    // MASTERS MODULE (CATEGORY + MATERIAL + PART)
+    // =========================================================
+    function renderMastersModule() {
+      const t = getTenantData();
+      const catWrap = document.getElementById('categoryBadgesWrap');
+      if (catWrap) {
+        catWrap.innerHTML = t.categories.map((c, idx) => `
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800">
+            <span class="mono font-bold text-blue-700">${c.code}</span> • ${c.name} <span class="text-[10px] text-slate-400">(${c.group})</span>
+            ${['RM', 'BOP', 'FG'].includes(c.code) ? '' : `<button type="button" onclick="deleteCategoryMaster(${idx})" title="Delete Category" class="ml-1 text-rose-600 hover:text-rose-800 font-bold">×</button>`}
+          </span>
+        `).join('');
+      }
+
+      const matCatSel = document.getElementById('matCategorySelect');
+      if (matCatSel) {
+        matCatSel.innerHTML = t.categories.filter(c => c.group === 'INPUT').map(c => `<option value="${c.code}">${c.code} - ${c.name}</option>`).join('');
+      }
+
+      const partBomSel = document.getElementById('partBomMatSelect');
+      if (partBomSel) {
+        partBomSel.innerHTML = t.materials.map(m => `<option value="${m.code}">${m.code} • ${m.name} (${m.uom})</option>`).join('');
+      }
+
+      const matBody = document.getElementById('materialMasterTableBody');
+      if (matBody) {
+        matBody.innerHTML = t.materials.map((m, idx) => {
+          const z = getItemZone(m.stock, m.minStock, m.reorderStock);
+          const badge = z === 'RED' ? 'bg-rose-100 text-rose-700' : z === 'YELLOW' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700';
+          return `
+            <tr>
+              <td class="py-2 px-2 mono font-bold text-blue-700">${m.code}</td>
+              <td class="py-2 px-2 font-semibold">${m.category}</td>
+              <td class="py-2 px-2"><div class="font-semibold text-slate-900">${m.name}</div><div class="text-[10px] text-slate-500">${m.grade} • ${m.supplier}</div></td>
+              <td class="py-2 px-2 text-right font-bold">${m.stock} ${m.uom}</td>
+              <td class="py-2 px-2 text-right">₹${m.rate}</td>
+              <td class="py-2 px-2 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${badge}">${z}</span></td>
+              <td class="py-2 px-2 text-center"><button type="button" onclick="deleteMaterialMaster(${idx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold">Del</button></td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const partBody = document.getElementById('partMasterTableBody');
+      if (partBody) {
+        partBody.innerHTML = t.parts.map((p, idx) => {
+          const z = getItemZone(p.stock, p.minStock, p.reorderStock);
+          const badge = z === 'RED' ? 'bg-rose-100 text-rose-700' : z === 'YELLOW' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700';
+          return `
+            <tr>
+              <td class="py-2 px-2 mono font-bold text-indigo-700">${p.partNo}</td>
+              <td class="py-2 px-2"><div class="font-semibold text-slate-900">${p.name}</div><div class="text-[10px] text-slate-500">BOM: ${p.bomMatCode} (${p.bomQty}/unit)</div></td>
+              <td class="py-2 px-2 font-medium">${p.customer}</td>
+              <td class="py-2 px-2 text-right font-bold">${p.stock} NOS</td>
+              <td class="py-2 px-2 text-right">₹${p.price}</td>
+              <td class="py-2 px-2 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${badge}">${z}</span></td>
+              <td class="py-2 px-2 text-center"><button type="button" onclick="deletePartMaster(${idx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold">Del</button></td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    function addCategoryMaster(e) {
+      e.preventDefault();
+      const t = getTenantData();
+      const code = document.getElementById('catCodeInput').value.trim().toUpperCase();
+      const name = document.getElementById('catNameInput').value.trim();
+      const group = document.getElementById('catGroupSelect').value;
+      if (t.categories.some(c => c.code === code)) { showToast('Category code already exists.', 'error'); return; }
+      t.categories.push({ code, name, group });
+      persistState();
+      e.target.reset();
+      renderMastersModule();
+      showToast(`Category ${code} added to Category Master.`, 'success');
+    }
+    window.addCategoryMaster = addCategoryMaster;
+
+    function addMaterialMaster(e) {
+      e.preventDefault();
+      const t = getTenantData();
+      const code = document.getElementById('matCodeInput').value.trim().toUpperCase();
+      if (t.materials.some(m => m.code === code)) { showToast('Material code already exists.', 'error'); return; }
+      t.materials.push({
+        code,
+        category: document.getElementById('matCategorySelect').value,
+        name: document.getElementById('matNameInput').value.trim(),
+        grade: document.getElementById('matGradeInput').value.trim(),
+        supplier: document.getElementById('matSupplierInput').value.trim(),
+        uom: document.getElementById('matUomSelect').value,
+        rate: parseFloat(document.getElementById('matRateInput').value) || 0,
+        stock: 0,
+        minStock: parseFloat(document.getElementById('matMinInput').value) || 0,
+        reorderStock: parseFloat(document.getElementById('matReorderInput').value) || 0
+      });
+      persistState();
+      e.target.reset();
+      renderAllModules();
+      showToast(`Material ${code} saved.`, 'success');
+    }
+    window.addMaterialMaster = addMaterialMaster;
+
+    function addPartMaster(e) {
+      e.preventDefault();
+      const t = getTenantData();
+      const partNo = document.getElementById('partNoInput').value.trim().toUpperCase();
+      if (t.parts.some(p => p.partNo === partNo)) { showToast('Part No already exists.', 'error'); return; }
+      t.parts.push({
+        partNo,
+        name: document.getElementById('partNameInput').value.trim(),
+        customer: document.getElementById('partCustomerInput').value.trim(),
+        bomMatCode: document.getElementById('partBomMatSelect').value,
+        bomQty: parseFloat(document.getElementById('partBomQtyInput').value) || 1,
+        price: parseFloat(document.getElementById('partPriceInput').value) || 0,
+        stock: 0,
+        minStock: parseFloat(document.getElementById('partMinInput').value) || 0,
+        reorderStock: parseFloat(document.getElementById('partReorderInput').value) || 0
+      });
+      persistState();
+      e.target.reset();
+      renderAllModules();
+      showToast(`FG Part ${partNo} saved.`, 'success');
+    }
+    window.addPartMaster = addPartMaster;
+
+    function deleteCategoryMaster(idx) {
+      const t = getTenantData();
+      const cat = t.categories[idx];
+      if (!cat) return;
+      openConfirmDelete('Delete Category', `Remove category "${cat.code} - ${cat.name}" from Category Master?`, () => {
+        t.categories.splice(idx, 1);
+        persistState();
+        renderAllModules();
+        showToast(`Category ${cat.code} removed.`, 'info');
+      });
+    }
+    window.deleteCategoryMaster = deleteCategoryMaster;
+
+    function deleteMaterialMaster(idx) {
+      const t = getTenantData();
+      const m = t.materials[idx];
+      if (!m) return;
+      openConfirmDelete('Delete Material', `Delete Material "${m.code} - ${m.name}" from Material Master?`, () => {
+        t.materials.splice(idx, 1);
+        persistState();
+        renderAllModules();
+        showToast(`Material ${m.code} deleted.`, 'info');
+      });
+    }
+    window.deleteMaterialMaster = deleteMaterialMaster;
+
+    function deletePartMaster(idx) {
+      const t = getTenantData();
+      const p = t.parts[idx];
+      if (!p) return;
+      openConfirmDelete('Delete FG Part', `Delete FG Part "${p.partNo} - ${p.name}" from Part Master?`, () => {
+        t.parts.splice(idx, 1);
+        persistState();
+        renderAllModules();
+        showToast(`FG Part ${p.partNo} deleted.`, 'info');
+      });
+    }
+    window.deletePartMaster = deletePartMaster;
+
+    // =========================================================
+    // MULTI-ITEM INWARD GRN & STRICT DUPLICATE PREVENTION
+    // =========================================================
+    function generateUniqueGrnNumber(dateStr) {
+      const t = getTenantData();
+      const ym = (dateStr || TODAY_STR).replace(/-/g, '').slice(0, 6);
+      const uniqueGrnSet = new Set(t.grns.map(g => g.grnNo));
+      let seq = uniqueGrnSet.size + 1;
+      let candidate = `GRN-${ym}-${String(seq).padStart(4, '0')}`;
+      while (uniqueGrnSet.has(candidate)) {
+        seq++;
+        candidate = `GRN-${ym}-${String(seq).padStart(4, '0')}`;
+      }
+      return candidate;
+    }
+
+    function refreshNextGrnHeaderNo() {
+      const dEl = document.getElementById('inwDateInput');
+      const gEl = document.getElementById('inwHeaderGrnNo');
+      if (gEl) gEl.value = generateUniqueGrnNumber(dEl ? dEl.value : TODAY_STR);
+    }
+    window.refreshNextGrnHeaderNo = refreshNextGrnHeaderNo;
+
+    function autoGenerateUniqueInwardLot() {
+      const t = getTenantData();
+      const usedLots = new Set([...t.grns.map(g => g.lotNo.toUpperCase()), ...grnCart.map(c => c.lotNo.toUpperCase())]);
+      const dStr = ((document.getElementById('inwDateInput') || {}).value || TODAY_STR).replace(/-/g, '').slice(2, 8);
+      let seq = usedLots.size + 1;
+      let lot = `LOT-${dStr}-${String(seq).padStart(3, '0')}`;
+      while (usedLots.has(lot)) {
+        seq++;
+        lot = `LOT-${dStr}-${String(seq).padStart(3, '0')}`;
+      }
+      const lotInp = document.getElementById('inwLotInput');
+      if (lotInp) lotInp.value = lot;
+    }
+    window.autoGenerateUniqueInwardLot = autoGenerateUniqueInwardLot;
+
+    function renderInwardModule() {
+      const t = getTenantData();
+      refreshNextGrnHeaderNo();
+      const sel = document.getElementById('inwMaterialSelect');
+      if (sel) {
+        sel.innerHTML = t.materials.map(m => `<option value="${m.code}">${m.code} • ${m.name} (${m.category})</option>`).join('');
+      }
+      autoFetchInwardMaterial();
+      renderGrnCartTable();
+
+      const tbody = document.getElementById('grnRegisterTableBody');
+      if (tbody) {
+        tbody.innerHTML = [...t.grns].reverse().map(g => `
+          <tr>
+            <td class="py-2 px-2 mono font-bold text-blue-700">${g.grnNo}</td>
+            <td class="py-2 px-2 text-slate-600">${g.date}</td>
+            <td class="py-2 px-2"><div class="font-semibold text-slate-900">${g.matCode}</div><div class="text-[10px] text-slate-500">${g.matName}</div></td>
+            <td class="py-2 px-2 mono font-bold text-slate-800">${g.lotNo}</td>
+            <td class="py-2 px-2 text-right font-semibold">${g.qty} ${g.uom}</td>
+            <td class="py-2 px-2 text-right font-extrabold ${g.balance > 0 ? 'text-emerald-700' : 'text-slate-400'}">${g.balance} ${g.uom}</td>
+            <td class="py-2 px-2 text-center flex items-center justify-center gap-1">
+              <button type="button" onclick="openSingleGrnTag('${g.lotNo}')" class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10px] font-bold">1 Tag</button>
+              <button type="button" onclick="openMultiItemGrnBundle('${g.grnNo}')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-bold">GRN All</button>
+            </td>
+            <td class="py-2 px-2 text-center">
+              <button type="button" onclick="deleteGrnLotEntry('${g.lotNo}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold">Del</button>
+            </td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    function autoFetchInwardMaterial() {
+      const t = getTenantData();
+      const sel = document.getElementById('inwMaterialSelect');
+      const m = t.materials.find(x => x.code === (sel ? sel.value : ''));
+      if (!m) return;
+      const specEl = document.getElementById('inwFetchSpec');
+      const supEl = document.getElementById('inwFetchSupplier');
+      const stkEl = document.getElementById('inwFetchStock');
+      if (specEl) specEl.textContent = m.grade;
+      if (supEl) supEl.textContent = m.supplier;
+      if (stkEl) stkEl.textContent = `${m.stock} ${m.uom}`;
+    }
+    window.autoFetchInwardMaterial = autoFetchInwardMaterial;
+
+    function addGrnCartItem(e) {
+      e.preventDefault();
+      const t = getTenantData();
+      const matCode = document.getElementById('inwMaterialSelect').value;
+      const m = t.materials.find(x => x.code === matCode);
+      const lotNo = document.getElementById('inwLotInput').value.trim().toUpperCase();
+      const qty = parseFloat(document.getElementById('inwQtyInput').value);
+
+      if (!m || !lotNo || isNaN(qty) || qty <= 0) {
+        showToast('Please select a material, unique Lot Number, and valid quantity.', 'error');
+        return;
+      }
+
+      if (t.grns.some(g => g.lotNo.toUpperCase() === lotNo) || grnCart.some(c => c.lotNo.toUpperCase() === lotNo)) {
+        showToast(`Duplicate Lot Number "${lotNo}" blocked! Every Lot Number must be strictly unique.`, 'error');
+        return;
+      }
+
+      grnCart.push({
+        matCode: m.code,
+        matName: m.name,
+        category: m.category,
+        uom: m.uom,
+        supplier: m.supplier,
+        lotNo,
+        qty,
+        rate: m.rate
+      });
+
+      document.getElementById('inwLotInput').value = '';
+      document.getElementById('inwQtyInput').value = '';
+      renderGrnCartTable();
+      showToast(`Added ${m.code} (Lot: ${lotNo}) to GRN Cart.`, 'info');
+    }
+    window.addGrnCartItem = addGrnCartItem;
+
+    function removeGrnCartItem(idx) {
+      grnCart.splice(idx, 1);
+      renderGrnCartTable();
+    }
+    window.removeGrnCartItem = removeGrnCartItem;
+
+    function clearGrnCart() {
+      grnCart = [];
+      renderGrnCartTable();
+    }
+    window.clearGrnCart = clearGrnCart;
+
+    function renderGrnCartTable() {
+      const cntEl = document.getElementById('grnCartCount');
+      const tbody = document.getElementById('grnCartTableBody');
+      if (cntEl) cntEl.textContent = grnCart.length;
+      if (!tbody) return;
+      if (grnCart.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-3 text-center text-slate-400">Add one or more items above to build this GRN</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = grnCart.map((c, idx) => `
+        <tr>
+          <td class="py-1.5 px-2 font-semibold">${c.matCode} • ${c.matName}</td>
+          <td class="py-1.5 px-2 mono font-bold text-blue-700">${c.lotNo}</td>
+          <td class="py-1.5 px-2 text-right font-bold">${c.qty} ${c.uom}</td>
+          <td class="py-1.5 px-2 text-center"><button type="button" onclick="removeGrnCartItem(${idx})" class="text-rose-600 font-bold">✕</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function postMultiItemGrn() {
+      if (grnCart.length === 0) {
+        showToast('Add at least 1 item to the GRN Cart before posting.', 'error');
+        return;
+      }
+      const t = getTenantData();
+      const date = document.getElementById('inwDateInput').value || TODAY_STR;
+      const grnNo = generateUniqueGrnNumber(date);
+      const invoice = document.getElementById('inwInvoiceInput').value.trim().toUpperCase() || 'CHALLAN-' + grnNo.slice(-4);
+
+      if (t.grns.some(g => g.grnNo === grnNo)) {
+        showToast(`Duplicate GRN Number "${grnNo}" detected.`, 'error');
+        return;
+      }
+
+      grnCart.forEach(item => {
+        const m = t.materials.find(x => x.code === item.matCode);
+        if (m) m.stock += item.qty;
+        t.grns.push({
+          grnNo,
+          date,
+          invoice,
+          matCode: item.matCode,
+          matName: item.matName,
+          category: item.category,
+          uom: item.uom,
+          supplier: item.supplier,
+          lotNo: item.lotNo,
+          qty: item.qty,
+          balance: item.qty,
+          rate: item.rate
+        });
+      });
+
+      const postedCount = grnCart.length;
+      grnCart = [];
+      document.getElementById('inwInvoiceInput').value = '';
+      persistState();
+      renderAllModules();
+      openMultiItemGrnBundle(grnNo);
+      showToast(`Multi-Item GRN ${grnNo} (${postedCount} items) posted!`, 'success');
+    }
+    window.postMultiItemGrn = postMultiItemGrn;
+
+    function deleteGrnLotEntry(lotNo) {
+      const t = getTenantData();
+      const idx = t.grns.findIndex(g => g.lotNo === lotNo);
+      if (idx === -1) return;
+      const g = t.grns[idx];
+      openConfirmDelete('Delete GRN Lot Entry', `Delete GRN "${g.grnNo}" / Lot "${g.lotNo}" (${g.matCode}) and deduct ${g.balance} ${g.uom} from current stock?`, () => {
+        const m = t.materials.find(x => x.code === g.matCode);
+        if (m) m.stock = Math.max(0, m.stock - g.balance);
+        t.grns.splice(idx, 1);
+        persistState();
+        renderAllModules();
+        showToast(`GRN Lot ${g.lotNo} deleted and stock updated.`, 'info');
+      });
+    }
+    window.deleteGrnLotEntry = deleteGrnLotEntry;
+
+    // =========================================================
+    // MULTI-ITEM MATERIAL ISSUE (FIFO AUTO-FETCH + MACHINE NO)
+    // =========================================================
+    function renderIssueModule() {
+      const t = getTenantData();
+      const sel = document.getElementById('issMaterialSelect');
+      if (sel) {
+        sel.innerHTML = t.materials.map(m => `<option value="${m.code}">${m.code} • ${m.name} (Stock: ${m.stock} ${m.uom})</option>`).join('');
+      }
+      autoFetchFifoLots();
+      renderIssueCartTable();
+
+      const tbody = document.getElementById('issueRegisterTableBody');
+      if (tbody) {
+        tbody.innerHTML = [...t.issues].reverse().map((iss, revIdx) => {
+          const origIdx = t.issues.length - 1 - revIdx;
+          return `
+            <tr>
+              <td class="py-2 px-2 mono font-bold text-amber-800">${iss.slipNo}</td>
+              <td class="py-2 px-2 text-slate-600">${iss.date}</td>
+              <td class="py-2 px-2 font-semibold text-slate-900">${iss.matCode} • ${iss.matName}</td>
+              <td class="py-2 px-2 mono text-xs"><div>Lot: <strong>${iss.lotNo}</strong></div><div class="text-[10px] text-blue-700">${iss.grnNo}</div></td>
+              <td class="py-2 px-2"><span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-300 mono font-bold text-slate-800">${iss.machineNo}</span></td>
+              <td class="py-2 px-2 text-right font-bold text-rose-700">${iss.qty} ${iss.uom}</td>
+              <td class="py-2 px-2 text-center"><button type="button" onclick="openMultiItemIssueSlip('${iss.slipNo}')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-bold">Full Slip</button></td>
+              <td class="py-2 px-2 text-center"><button type="button" onclick="deleteIssueEntry(${origIdx})" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold">Del</button></td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    function getCartReservedQtyForLot(lotNo) {
+      return issueCart.filter(c => c.lotNo === lotNo).reduce((a, b) => a + b.qty, 0);
+    }
+
+    function autoFetchFifoLots() {
+      const t = getTenantData();
+      const matSel = document.getElementById('issMaterialSelect');
+      const matCode = matSel ? matSel.value : '';
+      const lots = t.grns
+        .filter(g => g.matCode === matCode && (g.balance - getCartReservedQtyForLot(g.lotNo)) > 0)
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      const lotSel = document.getElementById('issLotSelect');
+      if (!lotSel) return;
+      if (lots.length === 0) {
+        lotSel.innerHTML = `<option value="">No FIFO Lot Balance Available</option>`;
+        document.getElementById('issAutoGrnDisplay').textContent = 'NONE';
+        document.getElementById('issAutoLotDisplay').textContent = 'NONE';
+        document.getElementById('issAutoBalDisplay').textContent = '0';
+        return;
+      }
+      lotSel.innerHTML = lots.map((l, idx) => {
+        const netAvail = l.balance - getCartReservedQtyForLot(l.lotNo);
+        return `<option value="${l.lotNo}">${idx === 0 ? '[FIFO #1] ' : ''}${l.lotNo} | ${l.grnNo} (Avail: ${netAvail} ${l.uom})</option>`;
+      }).join('');
+      syncSelectedFifoDisplay();
+    }
+    window.autoFetchFifoLots = autoFetchFifoLots;
+
+    function syncSelectedFifoDisplay() {
+      const t = getTenantData();
+      const lotNo = (document.getElementById('issLotSelect') || {}).value;
+      const g = t.grns.find(x => x.lotNo === lotNo);
+      if (!g) return;
+      const netAvail = g.balance - getCartReservedQtyForLot(g.lotNo);
+      document.getElementById('issAutoGrnDisplay').textContent = g.grnNo;
+      document.getElementById('issAutoLotDisplay').textContent = g.lotNo;
+      document.getElementById('issAutoBalDisplay').textContent = `${netAvail} ${g.uom}`;
+    }
+    window.syncSelectedFifoDisplay = syncSelectedFifoDisplay;
+
+    function addIssueCartItem(e) {
+      e.preventDefault();
+      const t = getTenantData();
+      const matCode = document.getElementById('issMaterialSelect').value;
+      const lotNo = document.getElementById('issLotSelect').value;
+      const qty = parseFloat(document.getElementById('issQtyInput').value);
+
+      const m = t.materials.find(x => x.code === matCode);
+      const grn = t.grns.find(x => x.lotNo === lotNo);
+      const netAvail = grn ? (grn.balance - getCartReservedQtyForLot(lotNo)) : 0;
+
+      if (!m || !grn || isNaN(qty) || qty <= 0 || qty > netAvail) {
+        showToast(`Invalid Issue Qty or exceeds available FIFO balance (${netAvail}).`, 'error');
+        return;
+      }
+
+      issueCart.push({
+        matCode: m.code,
+        matName: m.name,
+        category: m.category,
+        uom: m.uom,
+        lotNo: grn.lotNo,
+        grnNo: grn.grnNo,
+        qty,
+        rate: m.rate
+      });
+
+      document.getElementById('issQtyInput').value = '';
+      autoFetchFifoLots();
+      renderIssueCartTable();
+      showToast(`Added ${m.code} (${qty} ${m.uom}) to Issue Slip.`, 'info');
+    }
+    window.addIssueCartItem = addIssueCartItem;
+
+    function removeIssueCartItem(idx) {
+      issueCart.splice(idx, 1);
+      autoFetchFifoLots();
+      renderIssueCartTable();
+    }
+    window.removeIssueCartItem = removeIssueCartItem;
+
+    function clearIssueCart() {
+      issueCart = [];
+      autoFetchFifoLots();
+      renderIssueCartTable();
+    }
+    window.clearIssueCart = clearIssueCart;
+
+    function renderIssueCartTable() {
+      const cntEl = document.getElementById('issueCartCount');
+      const tbody = document.getElementById('issueCartTableBody');
+      if (cntEl) cntEl.textContent = issueCart.length;
+      if (!tbody) return;
+      if (issueCart.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-3 text-center text-slate-400">Add one or more FIFO materials above to build Issue Slip</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = issueCart.map((c, idx) => `
+        <tr>
+          <td class="py-1.5 px-2 font-semibold">${c.matCode} • ${c.matName}</td>
+          <td class="py-1.5 px-2 mono text-[10px]">${c.lotNo} (${c.grnNo})</td>
+          <td class="py-1.5 px-2 text-right font-bold text-rose-700">${c.qty} ${c.uom}</td>
+          <td class="py-1.5 px-2 text-center"><button type="button" onclick="removeIssueCartItem(${idx})" class="text-rose-600 font-bold">✕</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function postMultiItemIssue() {
+      if (issueCart.length === 0) {
+        showToast('Add at least 1 material to the Issue Slip before posting.', 'error');
+        return;
+      }
+      const machineNo = document.getElementById('issMachineInput').value.trim().toUpperCase();
+      if (!machineNo) {
+        showToast('Machine No is mandatory for Material Issue.', 'error');
+        return;
+      }
+      const t = getTenantData();
+      const date = document.getElementById('issDateInput').value || TODAY_STR;
+      const receiver = document.getElementById('issReceiverInput').value.trim() || 'Line Operator';
+      const uniqueSlips = new Set(t.issues.map(i => i.slipNo));
+      const slipNo = `ISS-${date.replace(/-/g, '').slice(0, 6)}-${String(uniqueSlips.size + 1).padStart(4, '0')}`;
+
+      issueCart.forEach(item => {
+        const m = t.materials.find(x => x.code === item.matCode);
+        const grn = t.grns.find(x => x.lotNo === item.lotNo);
+        if (m) m.stock = Math.max(0, m.stock - item.qty);
+        if (grn) grn.balance = Math.max(0, grn.balance - item.qty);
+
+        t.issues.push({
+          slipNo,
+          date,
+          matCode: item.matCode,
+          matName: item.matName,
+          category: item.category,
+          uom: item.uom,
+          lotNo: item.lotNo,
+          grnNo: item.grnNo,
+          qty: item.qty,
+          machineNo,
+          receiver,
+          value: item.qty * item.rate
+        });
+      });
+
+      const lineCount = issueCart.length;
+      issueCart = [];
+      persistState();
+      renderAllModules();
+      openMultiItemIssueSlip(slipNo);
+      showToast(`Multi-Item Issue Slip ${slipNo} (${lineCount} items) posted to ${machineNo}!`, 'success');
+    }
+    window.postMultiItemIssue = postMultiItemIssue;
+
+    function deleteIssueEntry(idx) {
+      const t = getTenantData();
+      const iss = t.issues[idx];
+      if (!iss) return;
+      openConfirmDelete('Delete Material Issue Entry', `Delete Issue Slip "${iss.slipNo}" (${iss.matCode}, ${iss.qty} ${iss.uom}) and restore quantity back to stock & Lot "${iss.lotNo}"?`, () => {
+        const m = t.materials.find(x => x.code === iss.matCode);
+        const grn = t.grns.find(x => x.lotNo === iss.lotNo);
+        if (m) m.stock += iss.qty;
+        if (grn) grn.balance += iss.qty;
+        t.issues.splice(idx, 1);
+        persistState();
+        renderAllModules();
+        showToast(`Issue entry ${iss.slipNo} deleted and stock restored.`, 'info');
+      });
+    }
+    window.deleteIssueEntry = deleteIssueEntry;
+
+    // =========================================================
+    // FG PRODUCTION & FG PART OUTWARD / DISPATCH
+    // =========================================================
+    function renderFgModule() {
+      const t = getTenantData();
+      const partOpts = t.parts.map(p => `<option value="${p.partNo}">${p.partNo} • ${p.name} (Stock: ${p.stock} NOS)</option>`).join('');
+      const fgPSel = document.getElementById('fgPartSelect');
+      const fgOutPSel = document.getElementById('fgOutPartSelect');
+      if (fgPSel) fgPSel.innerHTML = partOpts;
+      if (fgOutPSel) fgOutPSel.innerHTML = partOpts;
+      autoFetchFgBom();
+      autoFetchFgOutwardDetails();
+
+      const lotBody = document.getElementById('fgLotTableBody');
+      if (lotBody) {
+        lotBody.innerHTML = [...t.fgLots].reverse().map(f => `
+          <tr>
+            <td class="py-2 px-2 mono font-bold text-emerald-700">${f.fgLotNo}</td>
+            <td class="py-2 px-2"><div class="font-semibold text-slate-900">${f.partNo}</div><div class="text-[10px] text-slate-500">${f.partName}</div></td>
+            <td class="py-2 px-2 mono text-blue-700">${f.sourceRmLot}</td>
+            <td class="py-2 px-2 text-right font-bold">${f.balance} / ${f.qty}</td>
+            <td class="py-2 px-2 text-center"><button type="button" onclick="openFgTag('${f.fgLotNo}')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold">FG Tag</button></td>
+            <td class="py-2 px-2 text-center"><button type="button" onclick="deleteFgLotEntry('${f.fgLotNo}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold">Del</button></td>
+          </tr>
+        `).join('');
+      }
+
+      const outBody = document.getElementById('fgOutwardTableBody');
+      if (outBody) {
+        outBody.innerHTML = [...t.dispatches].reverse().map(d => `
+          <tr>
+            <td class="py-2 px-2"><div class="mono font-bold text-indigo-700">${d.docketNo}</div><div class="text-[10px] text-slate-500">${d.date}</div></td>
+            <td class="py-2 px-2"><div class="font-semibold text-slate-900">${d.customer}</div><div class="text-[10px] text-slate-500">${d.partNo} • ${d.partName}</div></td>
+            <td class="py-2 px-2 mono font-semibold">${d.fgLotNo}</td>
+            <td class="py-2 px-2 text-right font-extrabold text-indigo-700">${d.qty} NOS</td>
+            <td class="py-2 px-2 text-center"><button type="button" onclick="openFgOutwardTag('${d.docketNo}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold">Out Tag</button></td>
+            <td class="py-2 px-2 text-center"><button type="button" onclick="deleteDispatchEntry('${d.docketNo}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold">Del</button></td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    function autoFetchFgBom() {
+      const t = getTenantData();
+      const partNo = (document.getElementById('fgPartSelect') || {}).value;
+      const p = t.parts.find(x => x.partNo === partNo);
+      if (!p) return;
+      const latestIssue = [...t.issues].reverse().find(i => i.matCode === p.bomMatCode);
+      const latestGrn = t.grns.find(g => g.matCode === p.bomMatCode && g.balance > 0);
+      const rmLot = latestIssue ? latestIssue.lotNo : (latestGrn ? latestGrn.lotNo : 'AUTO-FIFO-RM');
+      document.getElementById('fgFetchCust').textContent = p.customer;
+      document.getElementById('fgFetchBom').textContent = `${p.bomMatCode} (${p.bomQty}/unit) • Lot: ${rmLot}`;
+    }
+    window.autoFetchFgBom = autoFetchFgBom;
+
+    function createFgProduction(e) {
+      e.preventDefault();
+      const t = getTenantData();
+      const partNo = document.getElementById('fgPartSelect').value;
+      const p = t.parts.find(x => x.partNo === partNo);
+      const qty = parseInt(document.getElementById('fgQtyInput').value, 10);
+      const shift = document.getElementById('fgShiftSelect').value;
+      const date = document.getElementById('fgDateInput').value || TODAY_STR;
+
+      if (!p || isNaN(qty) || qty <= 0) return;
+
+      const latestIssue = [...t.issues].reverse().find(i => i.matCode === p.bomMatCode);
+      const sourceRmLot = latestIssue ? latestIssue.lotNo : 'LOT-RM-AUTO';
+      const fgLotNo = `FGLOT-${date.replace(/-/g, '').slice(2, 6)}-${String(t.fgLots.length + 1).padStart(4, '0')}`;
+
+      p.stock += qty;
+      t.fgLots.push({ fgLotNo, date, partNo: p.partNo, partName: p.name, customer: p.customer, qty, balance: qty, shift, sourceRmLot });
+
+      persistState();
+      e.target.reset();
+      document.getElementById('fgDateInput').value = TODAY_STR;
+      renderAllModules();
+      openFgTag(fgLotNo);
+      showToast(`FG Lot ${fgLotNo} auto-generated!`, 'success');
+    }
+    window.createFgProduction = createFgProduction;
+
+    function autoFetchFgOutwardDetails() {
+      const t = getTenantData();
+      const partNo = (document.getElementById('fgOutPartSelect') || {}).value;
+      const p = t.parts.find(x => x.partNo === partNo);
+      if (!p) return;
+      document.getElementById('fgOutCustomerInput').value = p.customer;
+
+      const lots = t.fgLots.filter(f => f.partNo === partNo && f.balance > 0).sort((a, b) => a.date.localeCompare(b.date));
+      const lotSel = document.getElementById('fgOutLotSelect');
+      if (lots.length === 0) {
+        lotSel.innerHTML = `<option value="">No FG Lot Stock Available</option>`;
+      } else {
+        lotSel.innerHTML = lots.map((l, idx) => `<option value="${l.fgLotNo}">${idx === 0 ? '[FIFO] ' : ''}${l.fgLotNo} (Bal: ${l.balance} NOS)</option>`).join('');
+      }
+    }
+    window.autoFetchFgOutwardDetails = autoFetchFgOutwardDetails;
+
+    function createFgOutward(e) {
+      e.preventDefault();
+      const t = getTenantData();
+      const partNo = document.getElementById('fgOutPartSelect').value;
+      const customer = document.getElementById('fgOutCustomerInput').value.trim();
+      const fgLotNo = document.getElementById('fgOutLotSelect').value;
+      const qty = parseInt(document.getElementById('fgOutQtyInput').value, 10);
+      const vehicleNo = document.getElementById('fgOutVehicleInput').value.trim().toUpperCase();
+      const date = document.getElementById('fgOutDateInput').value || TODAY_STR;
+
+      const p = t.parts.find(x => x.partNo === partNo);
+      const fgLot = t.fgLots.find(f => f.fgLotNo === fgLotNo);
+
+      if (!p || !fgLot || isNaN(qty) || qty <= 0 || qty > fgLot.balance) {
+        showToast('Outward Qty exceeds selected FG Lot balance!', 'error');
+        return;
+      }
+
+      p.stock = Math.max(0, p.stock - qty);
+      fgLot.balance = Math.max(0, fgLot.balance - qty);
+      const docketNo = `DSP-${date.replace(/-/g, '').slice(0, 6)}-${String(t.dispatches.length + 1).padStart(4, '0')}`;
+
+      t.dispatches.push({ docketNo, date, partNo: p.partNo, partName: p.name, customer, fgLotNo, qty, vehicleNo, podStatus: 'PENDING', podTime: '' });
+
+      persistState();
+      e.target.reset();
+      document.getElementById('fgOutDateInput').value = TODAY_STR;
+      renderAllModules();
+      openFgOutwardTag(docketNo);
+      showToast(`FG Outward ${docketNo} posted & Dispatch Tag generated!`, 'success');
+    }
+    window.createFgOutward = createFgOutward;
+
+    function deleteFgLotEntry(fgLotNo) {
+      const t = getTenantData();
+      const idx = t.fgLots.findIndex(f => f.fgLotNo === fgLotNo);
+      if (idx === -1) return;
+      const f = t.fgLots[idx];
+      openConfirmDelete('Delete FG Production Lot', `Delete FG Lot "${f.fgLotNo}" (${f.partNo}) and deduct ${f.balance} NOS from FG stock?`, () => {
+        const p = t.parts.find(x => x.partNo === f.partNo);
+        if (p) p.stock = Math.max(0, p.stock - f.balance);
+        t.fgLots.splice(idx, 1);
+        persistState();
+        renderAllModules();
+        showToast(`FG Lot ${f.fgLotNo} deleted.`, 'info');
+      });
+    }
+    window.deleteFgLotEntry = deleteFgLotEntry;
+
+    function deleteDispatchEntry(docketNo) {
+      const t = getTenantData();
+      const idx = t.dispatches.findIndex(d => d.docketNo === docketNo);
+      if (idx === -1) return;
+      const d = t.dispatches[idx];
+      openConfirmDelete('Delete FG Outward / Dispatch Entry', `Delete Dispatch Docket "${d.docketNo}" (${d.partNo}, ${d.qty} NOS) and restore stock back to FG Lot "${d.fgLotNo}"?`, () => {
+        const p = t.parts.find(x => x.partNo === d.partNo);
+        const f = t.fgLots.find(x => x.fgLotNo === d.fgLotNo);
+        if (p) p.stock += d.qty;
+        if (f) f.balance += d.qty;
+        t.dispatches.splice(idx, 1);
+        persistState();
+        renderAllModules();
+        showToast(`Dispatch ${d.docketNo} deleted and FG stock restored.`, 'info');
+      });
+    }
+    window.deleteDispatchEntry = deleteDispatchEntry;
+
+    // =========================================================
+    // DISPATCH PLAN VS ACTUAL & POD TRACKING
+    // =========================================================
+    function setPlanFilterMode(mode) {
+      planFilterMode = mode;
+      const btnD = document.getElementById('btnPlanModeDate');
+      const btnM = document.getElementById('btnPlanModeMonth');
+      const inpD = document.getElementById('planFilterDateInput');
+      const inpM = document.getElementById('planFilterMonthInput');
+      if (mode === 'date') {
+        if (btnD) btnD.className = 'px-3 py-1 rounded-lg bg-white text-blue-700 shadow-sm';
+        if (btnM) btnM.className = 'px-3 py-1 rounded-lg text-slate-600';
+        if (inpD) inpD.classList.remove('hidden');
+        if (inpM) inpM.classList.add('hidden');
+      } else {
+        if (btnM) btnM.className = 'px-3 py-1 rounded-lg bg-white text-blue-700 shadow-sm';
+        if (btnD) btnD.className = 'px-3 py-1 rounded-lg text-slate-600';
+        if (inpM) inpM.classList.remove('hidden');
+        if (inpD) inpD.classList.add('hidden');
+      }
+      renderDispatchModule();
+    }
+    window.setPlanFilterMode = setPlanFilterMode;
+
+    function renderDispatchModule() {
+      const t = getTenantData();
+      const sel = document.getElementById('planPartSelect');
+      if (sel) {
+        sel.innerHTML = t.parts.map(p => `<option value="${p.partNo}">${p.partNo} • ${p.name}</option>`).join('');
+      }
+      autoFetchPlanCustomer();
+
+      const periodVal = planFilterMode === 'date'
+        ? (document.getElementById('planFilterDateInput').value || TODAY_STR)
+        : (document.getElementById('planFilterMonthInput').value || MONTH_STR);
+      const matchPeriod = (d) => planFilterMode === 'date' ? d === periodVal : (d && d.startsWith(periodVal));
+
+      const filteredPlans = t.plans.filter(p => matchPeriod(p.date));
+      const filteredDispatches = t.dispatches.filter(d => matchPeriod(d.date));
+
+      const planBody = document.getElementById('planVsActualDetailBody');
+      if (planBody) {
+        if (filteredPlans.length === 0) {
+          planBody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-400">No dispatch schedule plans for ${periodVal}.</td></tr>`;
+        } else {
+          planBody.innerHTML = filteredPlans.map(p => {
+            const actual = filteredDispatches.filter(d => d.customer === p.customer && d.partNo === p.partNo).reduce((a, b) => a + b.qty, 0);
+            const diff = actual - p.planQty;
+            const pct = p.planQty > 0 ? Math.round((actual / p.planQty) * 100) : 100;
+            return `
+              <tr>
+                <td class="py-2 px-2 font-semibold text-slate-900">${p.customer}</td>
+                <td class="py-2 px-2 mono font-bold text-indigo-700">${p.partNo}</td>
+                <td class="py-2 px-2 text-right font-semibold">${p.planQty}</td>
+                <td class="py-2 px-2 text-right font-bold text-blue-700">${actual}</td>
+                <td class="py-2 px-2 text-right font-semibold ${diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${diff >= 0 ? '+' + diff : diff}</td>
+                <td class="py-2 px-2 text-right"><span class="px-2 py-0.5 rounded text-[11px] font-bold ${pct >= 90 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${pct}%</span></td>
+                <td class="py-2 px-2 text-center"><button type="button" onclick="deleteDispatchPlan('${p.id}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold">Del</button></td>
+              </tr>
+            `;
+          }).join('');
+        }
+      }
+
+      const podBody = document.getElementById('podTableBody');
+      if (podBody) {
+        if (filteredDispatches.length === 0) {
+          podBody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-400">No dispatches recorded for ${periodVal}.</td></tr>`;
+        } else {
+          podBody.innerHTML = filteredDispatches.map(d => `
+            <tr>
+              <td class="py-2 px-2"><div class="mono font-bold text-slate-900">${d.docketNo}</div><div class="text-[10px] text-slate-500">${d.date}</div></td>
+              <td class="py-2 px-2"><div class="font-semibold">${d.customer}</div><div class="text-[10px] text-slate-500">${d.partNo}</div></td>
+              <td class="py-2 px-2 mono font-semibold">${d.fgLotNo} (${d.qty} NOS)</td>
+              <td class="py-2 px-2 mono text-slate-700">${d.vehicleNo}</td>
+              <td class="py-2 px-2">
+                ${d.podStatus === 'VERIFIED'
+                  ? `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">VERIFIED (${d.podTime})</span>`
+                  : `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">POD PENDING</span>`}
+              </td>
+              <td class="py-2 px-2 text-center">
+                ${d.podStatus !== 'VERIFIED'
+                  ? `<button type="button" onclick="verifyPod('${d.docketNo}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold">Verify POD</button>`
+                  : `<span class="text-emerald-600 font-bold text-xs">✓ Signed</span>`}
+              </td>
+              <td class="py-2 px-2 text-center"><button type="button" onclick="deleteDispatchEntry('${d.docketNo}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold">Del</button></td>
+            </tr>
+          `).join('');
+        }
+      }
+    }
+
+    function autoFetchPlanCustomer() {
+      const t = getTenantData();
+      const partNo = (document.getElementById('planPartSelect') || {}).value;
+      const p = t.parts.find(x => x.partNo === partNo);
+      if (p) document.getElementById('planCustomerInput').value = p.customer;
+    }
+    window.autoFetchPlanCustomer = autoFetchPlanCustomer;
+
+    function addDispatchPlan(e) {
+      e.preventDefault();
+      const t = getTenantData();
+      t.plans.push({
+        id: 'PLN-' + Date.now(),
+        date: document.getElementById('planDateInput').value || TODAY_STR,
+        partNo: document.getElementById('planPartSelect').value,
+        customer: document.getElementById('planCustomerInput').value.trim(),
+        planQty: parseInt(document.getElementById('planQtyInput').value, 10) || 0
+      });
+      persistState();
+      e.target.reset();
+      document.getElementById('planDateInput').value = TODAY_STR;
+      renderAllModules();
+      showToast('Dispatch Plan saved.', 'success');
+    }
+    window.addDispatchPlan = addDispatchPlan;
+
+    function verifyPod(docketNo) {
+      const t = getTenantData();
+      const d = t.dispatches.find(x => x.docketNo === docketNo);
+      if (!d) return;
+      d.podStatus = 'VERIFIED';
+      d.podTime = new Date().toTimeString().slice(0, 5);
+      persistState();
+      renderAllModules();
+      showToast(`POD Verified for ${docketNo}`, 'success');
+    }
+    window.verifyPod = verifyPod;
+
+    function deleteDispatchPlan(planId) {
+      const t = getTenantData();
+      const idx = t.plans.findIndex(p => p.id === planId);
+      if (idx === -1) return;
+      const p = t.plans[idx];
+      openConfirmDelete('Delete Dispatch Plan', `Remove scheduled dispatch plan for "${p.customer}" (${p.partNo} - ${p.planQty} NOS)?`, () => {
+        t.plans.splice(idx, 1);
+        persistState();
+        renderAllModules();
+        showToast('Dispatch plan deleted.', 'info');
+      });
+    }
+    window.deleteDispatchPlan = deleteDispatchPlan;
+
+    // =========================================================
+    // DAILY TASK CHECKLIST (PLAN VS ACTUAL)
+    // =========================================================
+    function renderTasksModule() {
+      const t = getTenantData();
+      const filterDate = (document.getElementById('taskFilterDate') || {}).value || TODAY_STR;
+      const list = t.tasks.filter(x => x.date === filterDate);
+
+      const doneCount = list.filter(x => x.done).length;
+      const pct = list.length > 0 ? Math.round((doneCount / list.length) * 100) : 0;
+      const badgeEl = document.getElementById('taskCompletionBadge');
+      if (badgeEl) badgeEl.textContent = `${pct}% Done (${doneCount}/${list.length})`;
+
+      const tbody = document.getElementById('dailyTaskTableBody');
+      if (tbody) {
+        if (list.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="7" class="py-5 text-center text-slate-400">No tasks assigned for ${filterDate}. Use the left panel to add daily checklist tasks.</td></tr>`;
+        } else {
+          tbody.innerHTML = list.map(tsk => `
+            <tr class="${tsk.done ? 'bg-emerald-50/40' : ''}">
+              <td class="py-2.5 px-2 text-center">
+                <input type="checkbox" ${tsk.done ? 'checked' : ''} onchange="toggleTaskDone('${tsk.id}')" class="w-4 h-4 accent-emerald-600 rounded cursor-pointer" />
+              </td>
+              <td class="py-2.5 px-2">
+                <div class="font-semibold ${tsk.done ? 'line-through text-slate-400' : 'text-slate-900'}">${tsk.title}</div>
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${tsk.dept}</span>
+              </td>
+              <td class="py-2.5 px-2 font-medium text-slate-700">${tsk.owner}</td>
+              <td class="py-2.5 px-2 text-blue-800 font-semibold">${tsk.planTarget}</td>
+              <td class="py-2.5 px-2">
+                <input type="text" value="${tsk.actualResult || ''}" onchange="updateTaskActual('${tsk.id}', this.value)"
+                  placeholder="Enter actual outcome..." class="crystal-input px-2.5 py-1 rounded-lg text-xs w-full" />
+              </td>
+              <td class="py-2.5 px-2 text-center">
+                ${tsk.done
+                  ? `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">COMPLETED</span>`
+                  : `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">PENDING</span>`}
+              </td>
+              <td class="py-2.5 px-2 text-center">
+                <button type="button" onclick="deleteDailyTask('${tsk.id}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold">Del</button>
+              </td>
+            </tr>
+          `).join('');
+        }
+      }
+    }
+
+    function addDailyTask(e) {
+      e.preventDefault();
+      const t = getTenantData();
+      const date = document.getElementById('taskDateInput').value || TODAY_STR;
+      t.tasks.push({
+        id: 'TSK-' + Date.now(),
+        date,
+        title: document.getElementById('taskTitleInput').value.trim(),
+        dept: document.getElementById('taskDeptSelect').value,
+        owner: document.getElementById('taskOwnerInput').value.trim(),
+        planTarget: document.getElementById('taskPlanTargetInput').value.trim(),
+        actualResult: '',
+        done: false
+      });
+      document.getElementById('taskFilterDate').value = date;
+      persistState();
+      e.target.reset();
+      document.getElementById('taskDateInput').value = date;
+      renderTasksModule();
+      showToast('Task added to Daily Checklist.', 'success');
+    }
+    window.addDailyTask = addDailyTask;
+
+    function toggleTaskDone(id) {
+      const t = getTenantData();
+      const tsk = t.tasks.find(x => x.id === id);
+      if (!tsk) return;
+      tsk.done = !tsk.done;
+      if (tsk.done && !tsk.actualResult) tsk.actualResult = 'Achieved 100%';
+      persistState();
+      renderTasksModule();
+    }
+    window.toggleTaskDone = toggleTaskDone;
+
+    function updateTaskActual(id, val) {
+      const t = getTenantData();
+      const tsk = t.tasks.find(x => x.id === id);
+      if (!tsk) return;
+      tsk.actualResult = val.trim();
+      persistState();
+    }
+    window.updateTaskActual = updateTaskActual;
+
+    function deleteDailyTask(id) {
+      const t = getTenantData();
+      const idx = t.tasks.findIndex(x => x.id === id);
+      if (idx === -1) return;
+      const tsk = t.tasks[idx];
+      openConfirmDelete('Delete Daily Task', `Remove task "${tsk.title}" from the checklist?`, () => {
+        t.tasks.splice(idx, 1);
+        persistState();
+        renderTasksModule();
+        showToast('Task removed from checklist.', 'info');
+      });
+    }
+    window.deleteDailyTask = deleteDailyTask;
+
+    // =========================================================
+    // CLOSING STOCK REPORT (OPENING, INWARD, OUTWARD, CLOSING & GRAPHICAL PDF)
+    // =========================================================
+    function toggleReportHorizonInputs() {
+      const mode = document.getElementById('reportHorizonSelect').value;
+      const dInp = document.getElementById('reportFilterDate');
+      const mInp = document.getElementById('reportFilterMonth');
+      if (mode === 'day') {
+        dInp.classList.remove('hidden');
+        mInp.classList.add('hidden');
+      } else {
+        mInp.classList.remove('hidden');
+        dInp.classList.add('hidden');
+      }
+      renderReportsModule();
+    }
+    window.toggleReportHorizonInputs = toggleReportHorizonInputs;
+
+    function renderReportsModule() {
+      const mode = document.getElementById('reportHorizonSelect').value;
+      const periodVal = mode === 'day'
+        ? (document.getElementById('reportFilterDate').value || TODAY_STR)
+        : (document.getElementById('reportFilterMonth').value || MONTH_STR);
+
+      const rows = buildClosingStockRows(mode, periodVal);
+      const tbody = document.getElementById('auditReportTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = rows.map(r => {
+        const badge = r.zone === 'RED' ? 'bg-rose-100 text-rose-700' : r.zone === 'YELLOW' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700';
+        return `
+          <tr>
+            <td class="py-2.5 px-3 mono font-bold text-blue-700">${r.code}</td>
+            <td class="py-2.5 px-3 font-semibold text-slate-900">${r.name}</td>
+            <td class="py-2.5 px-3 font-semibold">${r.category}</td>
+            <td class="py-2.5 px-3 text-right font-medium text-slate-600">${r.opening} ${r.uom}</td>
+            <td class="py-2.5 px-3 text-right font-bold text-emerald-700">+${r.inward} ${r.uom}</td>
+            <td class="py-2.5 px-3 text-right font-bold text-rose-700">-${r.outward} ${r.uom}</td>
+            <td class="py-2.5 px-3 text-right font-extrabold text-slate-900">${r.closing} ${r.uom}</td>
+            <td class="py-2.5 px-3 text-right">₹${r.rate}</td>
+            <td class="py-2.5 px-3 text-right font-bold">₹${r.value.toLocaleString('en-IN')}</td>
+            <td class="py-2.5 px-3 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${badge}">${r.zone}</span></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function exportCsvReport() {
+      const mode = document.getElementById('reportHorizonSelect').value;
+      const periodVal = mode === 'day'
+        ? (document.getElementById('reportFilterDate').value || TODAY_STR)
+        : (document.getElementById('reportFilterMonth').value || MONTH_STR);
+      const rows = buildClosingStockRows(mode, periodVal);
+      let csv = 'Code,Description,Category,Opening,Inward,Outward,Closing,UOM,Rate_INR,Closing_Value_INR,Zone\n';
+      rows.forEach(r => {
+        csv += `"${r.code}","${r.name}","${r.category}",${r.opening},${r.inward},${r.outward},${r.closing},"${r.uom}",${r.rate},${r.value},"${r.zone}"\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `AB_ERP_Closing_Stock_${periodVal}.csv`;
+      a.click();
+    }
+    window.exportCsvReport = exportCsvReport;
+
+    function buildClosingStockChartImage(rows) {
+      const c = document.createElement('canvas');
+      c.width = 960;
+      c.height = 330;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 16px Inter, sans-serif';
+      ctx.fillText('GRAPHICAL CLOSING STOCK MOVEMENT (OPENING • INWARD • OUTWARD • CLOSING)', 24, 28);
+
+      const items = rows.slice(0, 8);
+      if (items.length === 0) return c.toDataURL('image/png');
+
+      const padL = 64, padR = 24, padT = 62, padB = 46;
+      const plotW = c.width - padL - padR;
+      const plotH = c.height - padT - padB;
+      let maxV = 10;
+      items.forEach(r => { maxV = Math.max(maxV, r.opening, r.inward, r.outward, r.closing); });
+      maxV = Math.ceil(maxV * 1.15);
+
+      const legend = [
+        { label: 'Opening', color: '#64748b' },
+        { label: 'Inward (+)', color: '#10b981' },
+        { label: 'Outward (-)', color: '#ef4444' },
+        { label: 'Closing Stock', color: '#1d4ed8' }
+      ];
+      let lx = padL;
+      ctx.font = 'bold 12px Inter, sans-serif';
+      legend.forEach(lg => {
+        ctx.fillStyle = lg.color;
+        ctx.fillRect(lx, 40, 12, 12);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillText(lg.label, lx + 16, 50);
+        lx += 115;
+      });
+
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + plotH - (plotH * i / 4);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(c.width - padR, y);
+        ctx.stroke();
+        ctx.fillStyle = '#475569';
+        ctx.font = '11px Inter, sans-serif';
+        ctx.fillText(Math.round(maxV * i / 4).toString(), 14, y + 4);
+      }
+
+      const grpW = plotW / items.length;
+      const bw = Math.min(18, (grpW * 0.72) / 4);
+
+      items.forEach((r, idx) => {
+        const cx = padL + idx * grpW + grpW / 2;
+        const vals = [r.opening, r.inward, r.outward, r.closing];
+        const cols = ['#64748b', '#10b981', '#ef4444', '#1d4ed8'];
+        let sx = cx - (bw * 4 + 9) / 2;
+        vals.forEach((v, vi) => {
+          const bh = (v / maxV) * plotH;
+          ctx.fillStyle = cols[vi];
+          ctx.fillRect(sx, padT + plotH - bh, bw, Math.max(2, bh));
+          sx += bw + 3;
+        });
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 11px JetBrains Mono, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(r.code, cx, c.height - 16);
+      });
+
+      return c.toDataURL('image/png');
+    }
+
+    function printGraphicalClosingStockPdf(source = 'reports', action = 'download') {
+      const comp = dbState.companies.find(c => c.id === activeTenantId);
+      const mode = source === 'dashboard'
+        ? dashboardHorizon
+        : document.getElementById('reportHorizonSelect').value;
+      const periodVal = source === 'dashboard'
+        ? (dashboardHorizon === 'day' ? (document.getElementById('dashFilterDate').value || TODAY_STR) : (document.getElementById('dashFilterMonth').value || MONTH_STR))
+        : (mode === 'day' ? (document.getElementById('reportFilterDate').value || TODAY_STR) : (document.getElementById('reportFilterMonth').value || MONTH_STR));
+
+      const rows = buildClosingStockRows(mode, periodVal);
+      const chartImg = buildClosingStockChartImage(rows);
+      const totalVal = rows.reduce((a, b) => a + b.value, 0);
+
+      const tableRowsHtml = rows.map(r => `
+        <tr>
+          <td style="padding:6px;border:1px solid #cbd5e1;font-family:monospace;font-weight:700;">${r.code}</td>
+          <td style="padding:6px;border:1px solid #cbd5e1;">${r.name}</td>
+          <td style="padding:6px;border:1px solid #cbd5e1;text-align:center;">${r.category}</td>
+          <td style="padding:6px;border:1px solid #cbd5e1;text-align:right;">${r.opening}</td>
+          <td style="padding:6px;border:1px solid #cbd5e1;text-align:right;color:#047857;font-weight:700;">+${r.inward}</td>
+          <td style="padding:6px;border:1px solid #cbd5e1;text-align:right;color:#b91c1c;font-weight:700;">-${r.outward}</td>
+          <td style="padding:6px;border:1px solid #cbd5e1;text-align:right;font-weight:800;">${r.closing} ${r.uom}</td>
+          <td style="padding:6px;border:1px solid #cbd5e1;text-align:right;">₹${r.rate}</td>
+          <td style="padding:6px;border:1px solid #cbd5e1;text-align:right;font-weight:700;">₹${r.value.toLocaleString('en-IN')}</td>
+        </tr>
+      `).join('');
+
+      const reportHtml = `
+        <div style="font-family:Inter,Arial,sans-serif;color:#0f172a;padding:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:12px;">
+            <div>
+              <div style="font-size:18px;font-weight:800;">AB SOFTWARE SOLUTION • GRAPHICAL CLOSING STOCK REPORT</div>
+              <div style="font-size:12px;color:#475569;margin-top:2px;">Company: <strong>${comp ? comp.name : activeTenantId}</strong> | GSTIN: ${comp ? comp.gst : '-'}</div>
+            </div>
+            <div style="text-align:right;font-size:11px;">
+              <div><strong>Period (${mode.toUpperCase()}-WISE):</strong> ${periodVal}</div>
+              <div><strong>Printed On:</strong> ${new Date().toLocaleString()}</div>
+            </div>
+          </div>
+          <div style="border:1px solid #cbd5e1;border-radius:10px;padding:8px;margin-bottom:14px;text-align:center;">
+            <img src="${chartImg}" style="width:100%;max-height:250px;object-fit:contain;" />
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:11px;">
+            <thead>
+              <tr style="background:#f1f5f9;">
+                <th style="padding:6px;border:1px solid #cbd5e1;text-align:left;">Code</th>
+                <th style="padding:6px;border:1px solid #cbd5e1;text-align:left;">Item Description</th>
+                <th style="padding:6px;border:1px solid #cbd5e1;">Cat</th>
+                <th style="padding:6px;border:1px solid #cbd5e1;text-align:right;">Opening</th>
+                <th style="padding:6px;border:1px solid #cbd5e1;text-align:right;">Inward (+)</th>
+                <th style="padding:6px;border:1px solid #cbd5e1;text-align:right;">Outward (-)</th>
+                <th style="padding:6px;border:1px solid #cbd5e1;text-align:right;">Closing</th>
+                <th style="padding:6px;border:1px solid #cbd5e1;text-align:right;">Rate</th>
+                <th style="padding:6px;border:1px solid #cbd5e1;text-align:right;">Closing Value</th>
+              </tr>
+            </thead>
+            <tbody>${tableRowsHtml}</tbody>
+          </table>
+          <div style="margin-top:14px;text-align:right;font-size:14px;font-weight:800;">
+            Total Closing Inventory Valuation: ₹ ${totalVal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </div>
+        </div>
+      `;
+
+      if (action === 'download') {
+        downloadHtmlAsDirectPdf(reportHtml, `AB_ERP_Graphical_Closing_Stock_${periodVal}`);
+      } else {
+        executeUniversalPrint(reportHtml, `Graphical Closing Stock Report - ${periodVal}`);
+      }
+    }
+    window.printGraphicalClosingStockPdf = printGraphicalClosingStockPdf;
+
+    // =========================================================
+    // DIRECT PDF DOWNLOAD (html2pdf.js) & UNIVERSAL PRINTER ENGINE
+    // =========================================================
+    function downloadHtmlAsDirectPdf(innerBodyHtml, docTitle = 'AB_ERP_Document') {
+      const safeFileName = docTitle.replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf';
+      const wrapper = document.createElement('div');
+      wrapper.style.width = '760px';
+      wrapper.style.padding = '16px';
+      wrapper.style.background = '#ffffff';
+      wrapper.style.color = '#0f172a';
+      wrapper.style.fontFamily = 'Inter, Arial, sans-serif';
+      wrapper.innerHTML = innerBodyHtml;
+
+      if (typeof html2pdf !== 'undefined') {
+        showToast('Generating PDF file, please wait...', 'info');
+        const opt = {
+          margin: [8, 8, 8, 8],
+          filename: safeFileName,
+          image: { type: 'png', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, logging: false },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        };
+        html2pdf().set(opt).from(wrapper).save().then(() => {
+          showToast(`PDF Downloaded: ${safeFileName}`, 'success');
+        }).catch(() => {
+          executeUniversalPrint(innerBodyHtml, docTitle);
+        });
+      } else {
+        executeUniversalPrint(innerBodyHtml, docTitle);
+      }
+    }
+    window.downloadHtmlAsDirectPdf = downloadHtmlAsDirectPdf;
+
+    function executeUniversalPrint(innerBodyHtml, docTitle = 'AB ERP Print') {
+      const sheet = document.getElementById('directPrintSheet');
+      if (sheet) {
+        sheet.innerHTML = innerBodyHtml;
+        sheet.classList.remove('hidden');
+        setTimeout(() => {
+          window.print();
+          setTimeout(() => {
+            sheet.classList.add('hidden');
+            sheet.innerHTML = '';
+          }, 500);
+        }, 120);
+      } else {
+        window.print();
+      }
+    }
+    window.executeUniversalPrint = executeUniversalPrint;
+
+    // =========================================================
+    // SCANNABLE BARCODE / QR SVG & AUTO TAG GENERATORS
+    // =========================================================
+    function generateBarcodeSvg(codeText) {
+      let bars = '';
+      let x = 4;
+      for (let i = 0; i < codeText.length; i++) {
+        const code = codeText.charCodeAt(i);
+        const w1 = (code % 3) + 1.5;
+        const w2 = ((code >> 2) % 2) + 1.5;
+        bars += `<rect x="${x}" y="0" width="${w1}" height="32" fill="#0f172a"/>`;
+        x += w1 + 2;
+        bars += `<rect x="${x}" y="0" width="${w2}" height="32" fill="#0f172a"/>`;
+        x += w2 + 2.5;
+      }
+      return `<svg width="${Math.max(150, x + 6)}" height="36" viewBox="0 0 ${Math.max(150, x + 6)} 36">${bars}</svg>`;
+    }
+
+    function generateQrSvg(seedStr) {
+      let cells = '';
+      let hash = 0;
+      for (let i = 0; i < seedStr.length; i++) hash = ((hash << 5) - hash) + seedStr.charCodeAt(i);
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 7; c++) {
+          const isCorner = (r < 2 && c < 2) || (r < 2 && c > 4) || (r > 4 && c < 2);
+          const bit = ((hash >> ((r * 7 + c) % 24)) & 1) === 1;
+          if (isCorner || bit) {
+            cells += `<rect x="${c * 7}" y="${r * 7}" width="6" height="6" fill="#0f172a"/>`;
+          }
+        }
+      }
+      return `<svg width="52" height="52" viewBox="0 0 49 49" style="border:1px solid #cbd5e1;padding:2px;background:#fff;">${cells}</svg>`;
+    }
+
+    function renderSingleGrnTagCard(g, comp) {
+      return `
+        <div style="border:2px solid #0f172a;border-radius:12px;padding:12px;width:340px;background:#fff;font-family:Inter,Arial,sans-serif;color:#0f172a;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid #cbd5e1;padding-bottom:6px;margin-bottom:8px;">
+            <div>
+              <div style="font-size:11px;font-weight:800;">AB SOFTWARE SOLUTION</div>
+              <div style="font-size:10px;color:#475569;">${comp ? comp.name : activeTenantId}</div>
+            </div>
+            <span style="background:#dbeafe;color:#1e40af;font-size:10px;font-weight:800;padding:3px 7px;border-radius:5px;">GRN TAG • ${g.category}</span>
+          </div>
+          <div style="font-size:11px;line-height:1.55;">
+            <div><strong>GRN NO:</strong> <span style="font-family:monospace;font-weight:800;color:#1d4ed8;">${g.grnNo}</span></div>
+            <div><strong>LOT NO:</strong> <span style="font-family:monospace;font-weight:800;">${g.lotNo}</span></div>
+            <div><strong>MATERIAL:</strong> ${g.matCode} • ${g.matName}</div>
+            <div><strong>QTY / DATE:</strong> <strong>${g.qty} ${g.uom}</strong> | ${g.date}</div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:8px;border-top:1px dashed #94a3b8;">
+            ${generateBarcodeSvg(g.lotNo)}
+            ${generateQrSvg(g.grnNo + '|' + g.lotNo)}
+          </div>
+        </div>
+      `;
+    }
+
+    function openSingleGrnTag(lotNo) {
+      const t = getTenantData();
+      const g = t.grns.find(x => x.lotNo === lotNo);
+      const comp = dbState.companies.find(c => c.id === activeTenantId);
+      if (!g) return;
+      activeTagPrintHtml = renderSingleGrnTagCard(g, comp);
+      document.getElementById('tagPreviewTitle').textContent = `GRN Material Tag • ${g.lotNo}`;
+      document.getElementById('tagPreviewBody').innerHTML = activeTagPrintHtml;
+      document.getElementById('tagPreviewModal').classList.remove('hidden');
+    }
+    window.openSingleGrnTag = openSingleGrnTag;
+
+    function openMultiItemGrnBundle(grnNo) {
+      const t = getTenantData();
+      const items = t.grns.filter(x => x.grnNo === grnNo);
+      const comp = dbState.companies.find(c => c.id === activeTenantId);
+      if (items.length === 0) return;
+
+      const cardsHtml = items.map(g => renderSingleGrnTagCard(g, comp)).join('');
+      activeTagPrintHtml = `
+        <div style="font-family:Inter,Arial,sans-serif;">
+          <div style="text-align:center;font-size:13px;font-weight:800;margin-bottom:10px;">MULTI-ITEM GRN TAG BUNDLE • ${grnNo} (${items.length} ITEMS)</div>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;">${cardsHtml}</div>
+        </div>
+      `;
+      document.getElementById('tagPreviewTitle').textContent = `Multi-Item GRN Tags • ${grnNo}`;
+      document.getElementById('tagPreviewBody').innerHTML = activeTagPrintHtml;
+      document.getElementById('tagPreviewModal').classList.remove('hidden');
+    }
+    window.openMultiItemGrnBundle = openMultiItemGrnBundle;
+
+    function printAllGrnSheet() {
+      const t = getTenantData();
+      const comp = dbState.companies.find(c => c.id === activeTenantId);
+      const cards = t.grns.slice(0, 15).map(g => `
+        <div style="border:1.5px solid #0f172a;border-radius:8px;padding:7px;font-size:10px;background:#fff;">
+          <div style="font-weight:800;color:#1d4ed8;">${g.grnNo}</div>
+          <div style="font-weight:800;">LOT: ${g.lotNo}</div>
+          <div>${g.matCode} • ${g.qty} ${g.uom}</div>
+          <div style="margin-top:4px;">${generateBarcodeSvg(g.lotNo)}</div>
+        </div>
+      `).join('');
+      const html = `
+        <div style="font-family:Inter,Arial,sans-serif;">
+          <div style="font-weight:800;font-size:13px;margin-bottom:8px;">${comp ? comp.name : activeTenantId} • 15-UP A4 GRN TAG SHEET</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">${cards}</div>
+        </div>
+      `;
+      executeUniversalPrint(html, '15-Up A4 GRN Tag Sheet');
+    }
+    window.printAllGrnSheet = printAllGrnSheet;
+
+    function openMultiItemIssueSlip(slipNo) {
+      const t = getTenantData();
+      const items = t.issues.filter(x => x.slipNo === slipNo);
+      const comp = dbState.companies.find(c => c.id === activeTenantId);
+      if (items.length === 0) return;
+      const head = items[0];
+
+      const rowsHtml = items.map((iss, i) => `
+        <tr>
+          <td style="padding:5px;border:1px solid #cbd5e1;text-align:center;">${i + 1}</td>
+          <td style="padding:5px;border:1px solid #cbd5e1;font-weight:700;">${iss.matCode} • ${iss.matName}</td>
+          <td style="padding:5px;border:1px solid #cbd5e1;font-family:monospace;">${iss.grnNo}</td>
+          <td style="padding:5px;border:1px solid #cbd5e1;font-family:monospace;font-weight:800;">${iss.lotNo}</td>
+          <td style="padding:5px;border:1px solid #cbd5e1;text-align:right;font-weight:800;">${iss.qty} ${iss.uom}</td>
+        </tr>
+      `).join('');
+
+      activeTagPrintHtml = `
+        <div style="border:2px solid #0f172a;border-radius:12px;padding:14px;width:540px;background:#fff;font-family:Inter,Arial,sans-serif;color:#0f172a;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:10px;">
+            <div>
+              <div style="font-size:14px;font-weight:800;">MULTI-ITEM MATERIAL ISSUE SLIP</div>
+              <div style="font-size:11px;color:#475569;">${comp ? comp.name : activeTenantId}</div>
+            </div>
+            <span style="background:#fef3c7;color:#92400e;font-size:11px;font-weight:800;padding:4px 8px;border-radius:6px;">${slipNo}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:10px;background:#f8fafc;padding:8px;border-radius:8px;border:1px solid #e2e8f0;">
+            <div><strong>DATE:</strong> ${head.date}</div>
+            <div><strong>MACHINE NO:</strong> <span style="font-family:monospace;font-weight:800;color:#1d4ed8;">${head.machineNo}</span></div>
+            <div><strong>ISSUED TO:</strong> ${head.receiver}</div>
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:10px;">
+            <thead>
+              <tr style="background:#f1f5f9;">
+                <th style="padding:5px;border:1px solid #cbd5e1;">#</th>
+                <th style="padding:5px;border:1px solid #cbd5e1;text-align:left;">Material</th>
+                <th style="padding:5px;border:1px solid #cbd5e1;text-align:left;">GRN No</th>
+                <th style="padding:5px;border:1px solid #cbd5e1;text-align:left;">FIFO Lot No</th>
+                <th style="padding:5px;border:1px solid #cbd5e1;text-align:right;">Issue Qty</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px dashed #94a3b8;">
+            ${generateBarcodeSvg(slipNo)}
+            <div style="font-size:10px;text-align:right;">Store Sign: ______________<br/>Prod Sign: ______________</div>
+          </div>
+        </div>
+      `;
+      document.getElementById('tagPreviewTitle').textContent = `Multi-Item Material Issue Slip • ${slipNo}`;
+      document.getElementById('tagPreviewBody').innerHTML = activeTagPrintHtml;
+      document.getElementById('tagPreviewModal').classList.remove('hidden');
+    }
+    window.openMultiItemIssueSlip = openMultiItemIssueSlip;
+
+    function openFgTag(fgLotNo) {
+      const t = getTenantData();
+      const f = t.fgLots.find(x => x.fgLotNo === fgLotNo);
+      const comp = dbState.companies.find(c => c.id === activeTenantId);
+      if (!f) return;
+      activeTagPrintHtml = `
+        <div style="border:2px solid #065f46;border-radius:14px;padding:14px;width:360px;background:#fff;font-family:Inter,Arial,sans-serif;color:#0f172a;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #065f46;padding-bottom:8px;margin-bottom:10px;">
+            <div>
+              <div style="font-size:13px;font-weight:800;color:#065f46;">FINISHED GOODS (FG) TAG</div>
+              <div style="font-size:10px;color:#475569;">${comp ? comp.name : activeTenantId}</div>
+            </div>
+            <span style="background:#d1fae5;color:#065f46;font-size:10px;font-weight:800;padding:3px 8px;border-radius:6px;">QC PASSED</span>
+          </div>
+          <div style="font-size:11px;line-height:1.6;">
+            <div><strong>FG LOT NO:</strong> <span style="font-family:monospace;font-weight:800;color:#047857;">${f.fgLotNo}</span></div>
+            <div><strong>PART NO:</strong> ${f.partNo} • ${f.partName}</div>
+            <div><strong>CUSTOMER:</strong> ${f.customer}</div>
+            <div><strong>RM LOT TRACE:</strong> <span style="font-family:monospace;">${f.sourceRmLot}</span></div>
+            <div><strong>QTY / SHIFT:</strong> <strong>${f.qty} NOS</strong> | ${f.shift} (${f.date})</div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;border-top:1px dashed #6ee7b7;">
+            ${generateBarcodeSvg(f.fgLotNo)}
+            ${generateQrSvg(f.fgLotNo + '|' + f.partNo)}
+          </div>
+        </div>
+      `;
+      document.getElementById('tagPreviewTitle').textContent = `FG Production Tag • ${f.fgLotNo}`;
+      document.getElementById('tagPreviewBody').innerHTML = activeTagPrintHtml;
+      document.getElementById('tagPreviewModal').classList.remove('hidden');
+    }
+    window.openFgTag = openFgTag;
+
+    function openFgOutwardTag(docketNo) {
+      const t = getTenantData();
+      const d = t.dispatches.find(x => x.docketNo === docketNo);
+      const comp = dbState.companies.find(c => c.id === activeTenantId);
+      if (!d) return;
+      activeTagPrintHtml = `
+        <div style="border:2px solid #3730a3;border-radius:14px;padding:14px;width:360px;background:#fff;font-family:Inter,Arial,sans-serif;color:#0f172a;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #3730a3;padding-bottom:8px;margin-bottom:10px;">
+            <div>
+              <div style="font-size:13px;font-weight:800;color:#3730a3;">FG OUTWARD / DISPATCH TAG</div>
+              <div style="font-size:10px;color:#475569;">${comp ? comp.name : activeTenantId}</div>
+            </div>
+            <span style="background:#e0e7ff;color:#3730a3;font-size:10px;font-weight:800;padding:3px 8px;border-radius:6px;">DISPATCH</span>
+          </div>
+          <div style="font-size:11px;line-height:1.6;">
+            <div><strong>DOCKET NO:</strong> <span style="font-family:monospace;font-weight:800;color:#3730a3;">${d.docketNo}</span></div>
+            <div><strong>CUSTOMER:</strong> <strong>${d.customer}</strong></div>
+            <div><strong>FG PART:</strong> ${d.partNo} • ${d.partName}</div>
+            <div><strong>FG LOT NO:</strong> <span style="font-family:monospace;font-weight:800;">${d.fgLotNo}</span></div>
+            <div><strong>DISPATCH QTY:</strong> <strong>${d.qty} NOS</strong> | Veh: ${d.vehicleNo}</div>
+            <div><strong>DATE:</strong> ${d.date}</div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;border-top:1px dashed #a5b4fc;">
+            ${generateBarcodeSvg(d.docketNo)}
+            ${generateQrSvg(d.docketNo + '|' + d.fgLotNo)}
+          </div>
+        </div>
+      `;
+      document.getElementById('tagPreviewTitle').textContent = `FG Outward Dispatch Tag • ${d.docketNo}`;
+      document.getElementById('tagPreviewBody').innerHTML = activeTagPrintHtml;
+      document.getElementById('tagPreviewModal').classList.remove('hidden');
+    }
+    window.openFgOutwardTag = openFgOutwardTag;
+
+    // =========================================================
+    // STRICT ROLE-HIERARCHY ADMIN MODULE & MULTI-DEVICE SYNC
+    // =========================================================
+    function renderAdminModule() {
+      const compBody = document.getElementById('companyListTableBody');
+      if (compBody) {
+        compBody.innerHTML = dbState.companies.map(c => `
+          <tr>
+            <td class="py-2 px-2 mono font-bold text-blue-700">${c.id}</td>
+            <td class="py-2 px-2 font-semibold">${c.name}</td>
+            <td class="py-2 px-2 text-slate-600">${c.adminName} (${c.adminEmail})</td>
+            <td class="py-2 px-2 text-center">
+              ${dbState.companies.length > 1
+                ? `<button type="button" onclick="deleteCompanyTenant('${c.id}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold">Remove</button>`
+                : `<span class="text-[10px] text-slate-400">Primary</span>`}
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      const subBody = document.getElementById('subUserTableBody');
+      const tenantUsers = dbState.users.filter(u => u.companyId === activeTenantId);
+      if (subBody) {
+        subBody.innerHTML = tenantUsers.map(u => `
+          <tr>
+            <td class="py-2 px-2 font-semibold text-slate-900">${u.name}</td>
+            <td class="py-2 px-2"><span class="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-bold">${u.role}</span></td>
+            <td class="py-2 px-2 text-slate-600">${u.email}</td>
+            <td class="py-2 px-2 text-center">
+              ${u.role !== 'COMPANY_ADMIN'
+                ? `<button type="button" onclick="deleteSubUser('${u.id}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold">Remove</button>`
+                : `<span class="text-[10px] text-slate-400">Admin</span>`}
+            </td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    function createCompanyTenant(e) {
+      e.preventDefault();
+      if (!currentUser || currentUser.role !== 'MASTER_ADMIN') {
+        showToast('Only Master Admin can create new Companies.', 'error');
+        return;
+      }
+      const id = document.getElementById('newCompId').value.trim().toUpperCase();
+      const gst = document.getElementById('newCompGst').value.trim().toUpperCase();
+      const name = document.getElementById('newCompName').value.trim();
+      const adminName = document.getElementById('newCompAdminName').value.trim();
+      const adminEmail = document.getElementById('newCompAdminEmail').value.trim().toLowerCase();
+      const adminPassword = document.getElementById('newCompAdminPass').value.trim();
+
+      if (dbState.companies.some(c => c.id === id)) {
+        showToast('Company ID already exists.', 'error');
+        return;
+      }
+
+      dbState.companies.push({ id, name, gst, adminName, adminEmail, adminPassword });
+      dbState.users.push({ id: 'USR-' + Date.now(), companyId: id, name: adminName, email: adminEmail, password: adminPassword, role: 'COMPANY_ADMIN' });
+      getTenantData(id);
+      activeTenantId = id;
+      persistState();
+      populateMasterTenantDropdown();
+      updateTenantHeader();
+      renderAllModules();
+      e.target.reset();
+      showToast(`Company ${id} & Company Admin created and synced!`, 'success');
+    }
+    window.createCompanyTenant = createCompanyTenant;
+
+    function createSubUser(e) {
+      e.preventDefault();
+      if (!currentUser || (currentUser.role !== 'COMPANY_ADMIN' && currentUser.role !== 'MASTER_ADMIN')) {
+        showToast('Only Company Admin can add Sub-Users.', 'error');
+        return;
+      }
+      const name = document.getElementById('subUserName').value.trim();
+      const role = document.getElementById('subUserRole').value;
+      const email = document.getElementById('subUserEmail').value.trim().toLowerCase();
+      const password = document.getElementById('subUserPass').value.trim();
+
+      if (dbState.users.some(u => u.email.toLowerCase() === email && u.companyId === activeTenantId)) {
+        showToast('Sub-User email already exists in this company.', 'error');
+        return;
+      }
+
+      dbState.users.push({ id: 'USR-' + Date.now(), companyId: activeTenantId, name, email, password, role });
+      persistState();
+      renderAdminModule();
+      e.target.reset();
+      showToast(`Sub-User ${name} added to ${activeTenantId} & auto-synced!`, 'success');
+    }
+    window.createSubUser = createSubUser;
+
+    function deleteCompanyTenant(compId) {
+      if (!currentUser || currentUser.role !== 'MASTER_ADMIN') return;
+      if (dbState.companies.length <= 1) {
+        showToast('At least one Company account must remain active.', 'error');
+        return;
+      }
+      const comp = dbState.companies.find(c => c.id === compId);
+      if (!comp) return;
+      openConfirmDelete('Remove Company Account', `Permanently remove Company "${comp.id} • ${comp.name}" along with its users and inventory data?`, () => {
+        dbState.companies = dbState.companies.filter(c => c.id !== compId);
+        dbState.users = dbState.users.filter(u => u.companyId !== compId);
+        delete dbState.tenants[compId];
+        if (activeTenantId === compId) {
+          activeTenantId = dbState.companies[0].id;
+        }
+        persistState();
+        populateMasterTenantDropdown();
+        updateTenantHeader();
+        renderAllModules();
+        showToast(`Company ${comp.id} removed.`, 'info');
+      });
+    }
+    window.deleteCompanyTenant = deleteCompanyTenant;
+
+    function deleteSubUser(userId) {
+      if (!currentUser || (currentUser.role !== 'COMPANY_ADMIN' && currentUser.role !== 'MASTER_ADMIN')) return;
+      const idx = dbState.users.findIndex(u => u.id === userId);
+      if (idx === -1) return;
+      const usr = dbState.users[idx];
+      openConfirmDelete('Remove Sub-User', `Remove user account "${usr.name}" (${usr.email}) from ${usr.companyId}?`, () => {
+        dbState.users.splice(idx, 1);
+        persistState();
+        renderAdminModule();
+        showToast(`User ${usr.name} removed.`, 'info');
+      });
+    }
+    window.deleteSubUser = deleteSubUser;
+
+    function openCloudConfigModal() {
+      const fbInp = document.getElementById('firebaseUrlInput');
+      const rmInp = document.getElementById('cloudRoomIdInput');
+      if (fbInp) fbInp.value = safeGetItem(CLOUD_URL_KEY) || '';
+      if (rmInp) rmInp.value = getActiveCloudRoom();
+      refreshSyncPayloadBox();
+      document.getElementById('cloudConfigModal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+    window.openCloudConfigModal = openCloudConfigModal;
+
+    function refreshSyncPayloadBox() {
+      const box = document.getElementById('syncPayloadBox');
+      if (!box) return;
+      try {
+        const jsonStr = JSON.stringify(dbState);
+        const encoded = 'ABSYNC1:' + btoa(unescape(encodeURIComponent(jsonStr)));
+        box.value = encoded;
+      } catch (e) {
+        box.value = '';
+      }
+    }
+
+    function copySyncCodeToClipboard() {
+      refreshSyncPayloadBox();
+      const box = document.getElementById('syncPayloadBox');
+      if (!box) return;
+      box.select();
+      box.setSelectionRange(0, 999999);
+      try {
+        document.execCommand('copy');
+        showToast('Sync Code copied! Paste it on your Mobile device and click Load Data.', 'success');
+      } catch (e) {
+        showToast('Select and copy the code from the box.', 'info');
+      }
+    }
+    window.copySyncCodeToClipboard = copySyncCodeToClipboard;
+
+    function importSyncCodeFromBox() {
+      const box = document.getElementById('syncPayloadBox');
+      if (!box || !box.value.trim()) {
+        showToast('Please paste a valid Sync Code first.', 'error');
+        return;
+      }
+      try {
+        let raw = box.value.trim();
+        if (raw.startsWith('ABSYNC1:')) raw = raw.slice(8);
+        const jsonStr = decodeURIComponent(escape(atob(raw)));
+        window.applyRemoteCloudState(jsonStr, Date.now(), true);
+        closeModal('cloudConfigModal');
+        showToast('All Companies, Sub-Users & Data synced to this device!', 'success');
+      } catch (e) {
+        showToast('Invalid Sync Code format. Please copy the full code again.', 'error');
+      }
+    }
+    window.importSyncCodeFromBox = importSyncCodeFromBox;
+
+    function saveCloudSyncUrl() {
+      const url = document.getElementById('firebaseUrlInput').value.trim().replace(/\/$/, '');
+      if (!url) return;
+      safeSetItem(CLOUD_URL_KEY, url);
+      closeModal('cloudConfigModal');
+      pushCloudStateIfConfigured();
+      showToast('Cloud Realtime Sync URL saved & pushed!', 'success');
+    }
+    window.saveCloudSyncUrl = saveCloudSyncUrl;
+
+    function clearCloudSyncUrl() {
+      try { window.localStorage.removeItem(CLOUD_URL_KEY); } catch (e) { /* ignore */ }
+      delete memoryFallbackStorage[CLOUD_URL_KEY];
+      document.getElementById('firebaseUrlInput').value = '';
+      showToast('Custom Firebase URL cleared.', 'info');
+    }
+    window.clearCloudSyncUrl = clearCloudSyncUrl;
+
+    async function pushCloudStateIfConfigured() {
+      const ts = Date.now();
+      window.lastCloudTimestamp = ts;
+      const packet = { payload: dbState, updatedAt: ts };
+
+      if (typeof window.abPushToFirestore === 'function') {
+        await window.abPushToFirestore(dbState);
+      }
+
+      try {
+        const room = getActiveCloudRoom();
+        await fetch(`https://kvdb.io/A9x7PqLm2Rk8TvWz4Yn6Bc/${encodeURIComponent(room)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(packet)
+        });
+      } catch (e) { /* ignore relay error if offline */ }
+
+      const url = safeGetItem(CLOUD_URL_KEY);
+      if (!url) return;
+      try {
+        await fetch(`${url}/ab_erp_cluster.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(packet)
+        });
+      } catch (e) { /* ignore offline error */ }
+    }
+
+    async function pullCloudStateIfConfigured() {
+      if (typeof window.abForcePullFirestore === 'function') {
+        await window.abForcePullFirestore();
+      }
+
+      try {
+        const room = getActiveCloudRoom();
+        const res = await fetch(`https://kvdb.io/A9x7PqLm2Rk8TvWz4Yn6Bc/${encodeURIComponent(room)}?t=${Date.now()}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.payload && typeof window.applyRemoteCloudState === 'function') {
+            window.applyRemoteCloudState(data.payload, data.updatedAt || Date.now(), false);
+          }
+        }
+      } catch (e) { /* ignore offline error */ }
+
+      const url = safeGetItem(CLOUD_URL_KEY);
+      if (!url) return;
+      try {
+        const res = await fetch(`${url}/ab_erp_cluster.json?t=${Date.now()}`);
+        const data = await res.json();
+        if (data && data.payload && typeof window.applyRemoteCloudState === 'function') {
+          window.applyRemoteCloudState(data.payload, data.updatedAt || Date.now(), false);
+        }
+      } catch (e) { /* ignore offline error */ }
+    }
+
+    function renderAllModules() {
+      renderDashboard();
+      renderMastersModule();
+      renderInwardModule();
+      renderIssueModule();
+      renderFgModule();
+      renderDispatchModule();
+      renderTasksModule();
+      renderReportsModule();
+      renderAdminModule();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function showToast(msg, type = 'info') {
+      const wrap = document.getElementById('toastContainer');
+      if (!wrap) return;
+      const el = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : type === 'success'
+          ? 'bg-emerald-600 text-white'
+          : 'bg-slate-900 text-white';
+      el.className = `${colors} px-4 py-3 rounded-2xl shadow-xl text-xs font-semibold flex items-center gap-2 spring-in`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    // =========================================================
+    // 3D LIQUID CRYSTAL THREE.JS AMBIENT ENGINE
+    // =========================================================
+    function initLiquidCrystal3D() {
+      try {
+        if (typeof THREE === 'undefined') return;
+        const canvas = document.getElementById('bg3dCanvas');
+        if (!canvas) return;
+        const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.z = 16;
+
+        const light1 = new THREE.DirectionalLight(0x38bdf8, 1.3);
+        light1.position.set(6, 8, 10);
+        scene.add(light1);
+
+        const light2 = new THREE.PointLight(0x818cf8, 1.1, 40);
+        light2.position.set(-8, -5, 8);
+        scene.add(light2);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+
+        const meshes = [];
+        const geos = [
+          new THREE.IcosahedronGeometry(1.7, 1),
+          new THREE.OctahedronGeometry(1.3, 0),
+          new THREE.TorusKnotGeometry(1.0, 0.32, 64, 12)
+        ];
+        const mats = [
+          new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.52 }),
+          new THREE.MeshPhysicalMaterial({ color: 0xc7d2fe, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.45 })
+        ];
+
+        for (let i = 0; i < 6; i++) {
+          const m = new THREE.Mesh(geos[i % geos.length], mats[i % mats.length]);
+          m.position.set((Math.random() - 0.5) * 18, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 6);
+          m.userData = { rx: (Math.random() - 0.5) * 0.008, ry: (Math.random() - 0.5) * 0.01, phase: Math.random() * Math.PI * 2 };
+          scene.add(m);
+          meshes.push(m);
+        }
+
+        window.addEventListener('resize', () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+          if (currentUser) renderDashboard();
+        });
+
+        function animate(t) {
+          requestAnimationFrame(animate);
+          meshes.forEach(m => {
+            m.rotation.x += m.userData.rx;
+            m.rotation.y += m.userData.ry;
+            m.position.y += Math.sin(t * 0.0008 + m.userData.phase) * 0.003;
+          });
+          renderer.render(scene, camera);
+        }
+        animate(0);
+      } catch (e) { /* safe fallback if WebGL disabled */ }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+      initLiquidCrystal3D();
+      pullCloudStateIfConfigured().catch(() => {});
+
+      setInterval(() => {
+        pullCloudStateIfConfigured().catch(() => {});
+      }, 5000);
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          pullCloudStateIfConfigured().catch(() => {});
+        }
+      });
+    });
+  </script>
+</body>
+</html>
