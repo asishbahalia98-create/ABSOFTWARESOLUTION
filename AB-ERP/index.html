@@ -80,10 +80,22 @@
   show();
 
   document.getElementById('signin').onclick=async()=>{
-   status.textContent='Signing in and verifying secure backend…';
+   status.textContent='Checking your existing session…';
    document.getElementById('signin').disabled=true;
    try{
-    await account.createEmailPasswordSession(document.getElementById('email').value.trim(),document.getElementById('password').value);
+    // Reuse an active session instead of trying to create a second one.
+    try{
+     await account.get();
+    }catch(sessionError){
+     if(sessionError.code!==401){
+      throw sessionError;
+     }
+     status.textContent='Signing in…';
+     await account.createEmailPasswordSession(
+      document.getElementById('email').value.trim(),
+      document.getElementById('password').value
+     );
+    }
     await show();
    }catch(e){
     status.textContent=e.message||'Sign-in failed. Check email/password and Appwrite Authentication settings.';
