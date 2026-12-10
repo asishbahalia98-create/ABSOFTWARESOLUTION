@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>AB Software Solution | ERP</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--panel2:#17243a;--line:#263650;--muted:#91a3bd;--txt:#eef4ff;--blue:#6ea8fe;--cyan:#5eead4;--gold:#f6c76b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#1b3454 0,transparent 38%),var(--bg);color:var(--txt);font:15px/1.5 Inter,Segoe UI,Arial,sans-serif}button,input{font:inherit}.shell{display:grid;grid-template-columns:250px 1fr;min-height:100vh}.side{padding:26px 18px;border-right:1px solid var(--line);background:#0d1728e8}.brand{font-size:19px;font-weight:800;letter-spacing:.3px}.brand small{display:block;color:var(--muted);font-size:11px;letter-spacing:2px;margin-top:4px}.nav{margin-top:34px}.nav button{display:block;width:100%;text-align:left;color:#b9c8dc;background:transparent;border:0;padding:12px 14px;border-radius:10px;margin:4px 0;cursor:pointer}.nav button.active,.nav button:hover{background:#1c2d47;color:white}.sidefoot{position:sticky;top:90vh;color:#71839d;font-size:11px;margin-top:45px}.main{padding:28px 34px;max-width:1500px;width:100%;margin:auto}.top{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:30px}.eyebrow{color:var(--cyan);font-size:11px;letter-spacing:2px;font-weight:700}.h1{font-size:28px;font-weight:750;margin:4px 0}.sub{color:var(--muted)}.pill{border:1px solid var(--line);background:#122039;padding:8px 12px;border-radius:999px;color:#c7d5e8;font-size:12px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.card{background:linear-gradient(145deg,#17263d,#101a2b);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 12px 32px #0002}.metric{font-size:25px;font-weight:750;margin-top:10px}.metric-label{color:var(--muted);font-size:13px}.section{margin:28px 0 12px;font-size:17px;font-weight:700}.modules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.module{cursor:pointer;transition:.18s}.module:hover{transform:translateY(-2px);border-color:#5277a9}.module .ico{font-size:22px}.module h3{margin:12px 0 4px;font-size:15px}.module p{margin:0;color:var(--muted);font-size:12px}.notice{margin-top:22px;padding:15px 17px;border:1px solid #6b542b;background:#332a1a55;border-radius:12px;color:#f4d99c;font-size:13px}.auth{max-width:440px;margin:8vh auto;padding:28px}.auth input{width:100%;margin:7px 0 14px;padding:12px;border-radius:9px;border:1px solid var(--line);background:#0b1526;color:white}.btn{background:linear-gradient(90deg,#3979d6,#327eaf);border:0;color:white;padding:11px 16px;border-radius:9px;font-weight:700;cursor:pointer}.mutedbtn{background:#20314a;border:1px solid var(--line);color:#dbeafe;padding:10px 14px;border-radius:9px;cursor:pointer}.hidden{display:none!important}.status{font-size:12px;color:var(--muted);margin-top:10px;white-space:pre-wrap}.footer{color:#667b98;font-size:11px;margin-top:36px}@media(max-width:950px){.grid{grid-template-columns:repeat(2,1fr)}.modules{grid-template-columns:repeat(2,1fr)}}@media(max-width:650px){.shell{display:block}.side{border-right:0;border-bottom:1px solid var(--line);padding:15px}.nav{display:flex;overflow:auto;margin-top:12px}.nav button{white-space:nowrap;width:auto}.sidefoot{display:none}.main{padding:20px 14px}.grid,.modules{grid-template-columns:1fr 1fr}.top{align-items:flex-start;flex-direction:column}.h1{font-size:23px}}
+</style>
+</head>
+<body>
+<div id="login" class="auth card">
+ <div class="eyebrow">AB SOFTWARE SOLUTION</div><h1>ERP Sign in</h1><p class="sub">Sign in with your company account.</p>
+ <label>Email</label><input id="email" type="email" autocomplete="username" placeholder="name@company.com">
+ <label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Your password">
+ <button class="btn" id="signin">Sign in</button>
+ <div id="authStatus" class="status">Connecting to Appwrite…</div>
+</div>
+<div id="app" class="shell hidden">
+ <aside class="side"><div class="brand">AB SOFTWARE<small>SOLUTION · ERP SUITE</small></div>
+ <nav class="nav"><button class="active" data-page="Overview">◈ Overview</button><button data-page="Masters">▦ Masters</button><button data-page="Inventory">▤ Inventory</button><button data-page="Production">⚙ Production</button><button data-page="Dispatch">⇧ Dispatch</button><button data-page="Reports">▥ Reports</button><button data-page="Administration">♙ Administration</button></nav>
+ <div class="sidefoot">© 2026 AB Software Solution. All rights reserved.</div></aside>
+ <main class="main"><div class="top"><div><div class="eyebrow">ENTERPRISE RESOURCE PLANNING</div><div class="h1" id="pageTitle">Overview</div><div class="sub">Inventory, production and dispatch workspace</div></div><div><span class="pill" id="userLabel">Signed in</span> <button class="mutedbtn" id="logout">Log out</button></div></div>
+ <div class="grid"><div class="card"><div class="metric-label">Raw Material</div><div class="metric">—</div><div class="metric-label">Live stock pending database mapping</div></div><div class="card"><div class="metric-label">Bought-out Parts</div><div class="metric">—</div><div class="metric-label">Live stock pending database mapping</div></div><div class="card"><div class="metric-label">Finished Goods</div><div class="metric">—</div><div class="metric-label">Live stock pending database mapping</div></div><div class="card"><div class="metric-label">Today's Dispatch</div><div class="metric">—</div><div class="metric-label">Live data pending database mapping</div></div></div>
+ <div class="section">ERP Modules</div><div class="modules">
+ <div class="card module"><div class="ico">▦</div><h3>Masters</h3><p>Company, user, material, part, category and customer masters.</p></div>
+ <div class="card module"><div class="ico">⇩</div><h3>GRN Inward</h3><p>Multi-item GRN, supplier details, lot tracking and inward tags.</p></div>
+ <div class="card module"><div class="ico">⇧</div><h3>Material Issue</h3><p>Issue slips, machine number, department and lot-wise issue.</p></div>
+ <div class="card module"><div class="ico">⚙</div><h3>Production</h3><p>Production entry, consumption, FG lot generation and returns.</p></div>
+ <div class="card module"><div class="ico">▣</div><h3>Finished Goods</h3><p>FG inward, outward, tags and closing stock.</p></div>
+ <div class="card module"><div class="ico">🚚</div><h3>Dispatch Planning</h3><p>Customer-wise plan vs actual and POD follow-up.</p></div>
+ <div class="card module"><div class="ico">▥</div><h3>Reports & Exports</h3><p>Day/month reports, stock ledger, PDF and Excel exports.</p></div>
+ <div class="card module"><div class="ico">☑</div><h3>Daily Tasks</h3><p>Planned tasks, actual result and completion tracking.</p></div>
+ <div class="card module"><div class="ico">♙</div><h3>Administration</h3><p>Master admin, company admins, sub-users and access control.</p></div>
+ </div>
+ <div class="notice"><b>Initial setup stage:</b> Appwrite project connection and sign-in are configured. Transaction screens, live stock totals, company-level permissions and reports will be enabled after the database table IDs and actual column schemas are verified. Do not enter business transactions in this setup preview yet.</div>
+ <div class="footer">© 2026 AB Software Solution. All rights reserved.</div>
+ </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/appwrite@18.2.0"></script>
+<script>
+(()=> {
+ const ENDPOINT='https://sgp.cloud.appwrite.io/v1';
+ const PROJECT_ID='6b16b90a000b6557b520';
+ const DATABASE_ID='6b1abcba0029302fd78f';
+ const status=document.getElementById('authStatus');
+ const login=document.getElementById('login'), app=document.getElementById('app');
+ let account=null;
+ try {
+  if(!window.Appwrite) throw new Error('Appwrite SDK did not load. Check your internet connection.');
+  const client=new Appwrite.Client().setEndpoint(ENDPOINT).setProject(PROJECT_ID);
+  account=new Appwrite.Account(client);
+  status.textContent='Appwrite project connected. Database ID saved. Sign in with an account created in Appwrite Authentication.';
+  const show=async()=>{try{const u=await account.get();login.classList.add('hidden');app.classList.remove('hidden');document.getElementById('userLabel').textContent=u.email||u.name||'Signed in';}catch(e){login.classList.remove('hidden');app.classList.add('hidden');}};
+  show();
+  document.getElementById('signin').onclick=async()=>{status.textContent='Signing in…';try{await account.createEmailPasswordSession(document.getElementById('email').value.trim(),document.getElementById('password').value);await show();}catch(e){status.textContent=e.message||'Sign-in failed. Check email/password and Appwrite Authentication settings.';}};
+  document.getElementById('logout').onclick=async()=>{try{await account.deleteSession('current');}finally{await show();}};
+  document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.getElementById('pageTitle').textContent=b.dataset.page;}));
+ } catch(e){status.textContent=e.message;}
+})();
+</script>
+</body></html>
