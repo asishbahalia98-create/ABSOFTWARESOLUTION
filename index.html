@@ -237,10 +237,10 @@
           <div class="mt-4 pt-3 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-500">
             <span class="flex items-center gap-1.5">
               <i data-lucide="server" class="w-3.5 h-3.5 text-blue-600"></i>
-              Multi-Device Sync Ready
+              <span id="loginSyncStatusText">Multi-Device Live Sync</span>
             </span>
             <button type="button" onclick="openCloudConfigModal()" class="text-blue-600 hover:text-blue-800 font-semibold">
-              Cloud Sync Settings
+              Multi-Device Sync & Link
             </button>
           </div>
         </div>
@@ -1412,17 +1412,37 @@
        MODAL 3: CLOUD MULTI-DEVICE SYNC SETTINGS
   ========================================================== -->
   <div id="cloudConfigModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="liquid-glass bg-white/95 max-w-md w-full rounded-3xl p-6 shadow-2xl spring-in">
+    <div class="liquid-glass bg-white/95 max-w-lg w-full rounded-3xl p-6 shadow-2xl spring-in">
       <div class="flex items-center justify-between pb-3 border-b border-slate-200">
-        <h3 class="text-base font-bold text-slate-900">Cross-Device Cloud Sync</h3>
+        <h3 class="text-base font-bold text-slate-900">Cross-Device Live Sync (Mobile ↔ Desktop)</h3>
         <button type="button" onclick="closeModal('cloudConfigModal')" class="p-1.5 rounded-lg bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <div class="my-4 space-y-3 text-xs text-slate-600">
-        <p>Same-device tabs sync automatically in real time. To sync live across separate mobile phones, laptops, and desktops over the internet, connect a Firebase Realtime Database REST URL:</p>
-        <input type="url" id="firebaseUrlInput" placeholder="https://your-project-default-rtdb.firebaseio.com" class="crystal-input w-full px-3 py-2.5 rounded-xl font-mono text-xs" />
+        <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+          <div class="font-bold flex items-center gap-1.5">
+            <i data-lucide="cloud-check" class="w-4 h-4 text-emerald-600"></i>
+            Built-in Cloud Cluster Sync: <span id="cloudClusterBadge" class="underline">Connecting...</span>
+          </div>
+          <p class="text-[11px] mt-1">All Companies, Admins, Sub-Users & Stock entries auto-sync across devices connected to the same workspace URL.</p>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+          <div class="font-bold text-slate-800">1-Tap Instant Sync Code (If opening offline / separate link on Mobile):</div>
+          <p class="text-[11px] text-slate-500">Copy the Sync Code from your Laptop/Desktop and paste it on your Mobile to instantly load all newly added Companies & Sub-Users:</p>
+          <div class="flex gap-2">
+            <input type="text" id="syncPayloadBox" placeholder="Paste Sync Code here on Mobile..." class="crystal-input flex-1 px-3 py-2 rounded-xl font-mono text-[11px]" />
+            <button type="button" onclick="copySyncCodeToClipboard()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-semibold whitespace-nowrap">Copy Code</button>
+            <button type="button" onclick="importSyncCodeFromBox()" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold whitespace-nowrap">Load Data</button>
+          </div>
+        </div>
+
+        <div class="pt-1">
+          <label class="font-semibold text-slate-700 block mb-1">Optional Custom Firebase Realtime DB URL:</label>
+          <input type="url" id="firebaseUrlInput" placeholder="https://your-project-default-rtdb.firebaseio.com" class="crystal-input w-full px-3 py-2 rounded-xl font-mono text-xs" />
+        </div>
         <div class="flex gap-2">
-          <button type="button" onclick="saveCloudSyncUrl()" class="crystal-btn flex-1 py-2.5 rounded-xl font-semibold">Save & Sync Now</button>
-          <button type="button" onclick="clearCloudSyncUrl()" class="px-3 py-2.5 rounded-xl bg-slate-200 text-slate-700 font-semibold">Local Mode</button>
+          <button type="button" onclick="saveCloudSyncUrl()" class="crystal-btn flex-1 py-2.5 rounded-xl font-semibold">Save & Force Cloud Sync</button>
+          <button type="button" onclick="clearCloudSyncUrl()" class="px-3 py-2.5 rounded-xl bg-slate-200 text-slate-700 font-semibold">Reset URL</button>
         </div>
       </div>
     </div>
@@ -1452,6 +1472,74 @@
 
   <!-- Direct Print & PDF Staging Container -->
   <div id="directPrintSheet" class="hidden"></div>
+
+  <!-- Firebase Realtime Firestore Multi-Device Sync Bridge -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    window.abCloudSyncReady = false;
+    window.abPushToFirestore = null;
+
+    async function initAbFirestoreSync() {
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'ab-software-erp-v1';
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        const user = auth.currentUser;
+        if (!user) return;
+
+        const stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'ab_erp_cluster', 'master_state');
+
+        window.abPushToFirestore = async (stateObj) => {
+          try {
+            await setDoc(stateDocRef, {
+              payload: JSON.stringify(stateObj),
+              updatedAt: Date.now()
+            });
+          } catch (err) {
+            console.warn('Firestore sync write error:', err);
+          }
+        };
+
+        onSnapshot(stateDocRef, (snap) => {
+          window.abCloudSyncReady = true;
+          const badge = document.getElementById('cloudClusterBadge');
+          const loginTxt = document.getElementById('loginSyncStatusText');
+          const headerTxt = document.getElementById('syncNodeText');
+          if (badge) badge.textContent = 'LIVE CLOUD CONNECTED';
+          if (loginTxt) loginTxt.textContent = 'Cloud Auto-Sync Active';
+          if (headerTxt) headerTxt.textContent = 'Cloud Auto-Sync Live';
+
+          if (snap.exists()) {
+            const data = snap.data();
+            if (data && data.payload && typeof window.applyRemoteCloudState === 'function') {
+              window.applyRemoteCloudState(data.payload, data.updatedAt || 0);
+            }
+          } else if (typeof window.getSerializedErpState === 'function') {
+            window.abPushToFirestore(JSON.parse(window.getSerializedErpState()));
+          }
+        }, (err) => {
+          console.warn('Firestore listener error:', err);
+        });
+      } catch (e) {
+        console.warn('Firestore initialization skipped:', e);
+      }
+    }
+
+    initAbFirestoreSync();
+  </script>
 
   <!-- =========================================================
        APPLICATION ENGINE
@@ -1626,11 +1714,39 @@
     }
 
     let erpState = loadState();
+    let lastCloudTimestamp = 0;
+
+    window.getSerializedErpState = function () {
+      return JSON.stringify(erpState);
+    };
+
+    window.applyRemoteCloudState = function (jsonPayload, remoteTs) {
+      if (remoteTs && remoteTs <= lastCloudTimestamp) return;
+      try {
+        const parsed = JSON.parse(jsonPayload);
+        if (parsed && parsed.tenants && Array.isArray(parsed.companies) && Array.isArray(parsed.users)) {
+          lastCloudTimestamp = remoteTs || Date.now();
+          erpState = parsed;
+          safeSetItem(STORAGE_KEY, jsonPayload);
+          if (currentSession) {
+            configureTenantHeader();
+            refreshAllModules();
+          }
+        }
+      } catch (e) { /* ignore malformed payload */ }
+    };
 
     async function persistState(toastMsg) {
-      safeSetItem(STORAGE_KEY, JSON.stringify(erpState));
+      const serialized = JSON.stringify(erpState);
+      lastCloudTimestamp = Date.now();
+      safeSetItem(STORAGE_KEY, serialized);
+
       if (syncChannel) {
-        try { syncChannel.postMessage({ type: 'STATE_UPDATED', ts: Date.now() }); } catch (e) {}
+        try { syncChannel.postMessage({ type: 'STATE_UPDATED', ts: lastCloudTimestamp }); } catch (e) {}
+      }
+
+      if (typeof window.abPushToFirestore === 'function') {
+        window.abPushToFirestore(erpState);
       }
 
       const cloudUrl = safeGetItem(CLOUD_URL_KEY);
@@ -1639,7 +1755,7 @@
           await fetch(`${cloudUrl.replace(/\/$/, '')}/ab_erp_state.json`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(erpState)
+            body: serialized
           });
         } catch (e) {
           console.warn('Cloud push deferred:', e);
@@ -1666,7 +1782,50 @@
 
     function openCloudConfigModal() {
       document.getElementById('firebaseUrlInput').value = safeGetItem(CLOUD_URL_KEY) || '';
+      document.getElementById('syncPayloadBox').value = JSON.stringify(erpState);
+      const badge = document.getElementById('cloudClusterBadge');
+      if (badge) badge.textContent = window.abCloudSyncReady ? 'LIVE CLOUD CONNECTED' : 'LOCAL + MANUAL SYNC CODE READY';
       document.getElementById('cloudConfigModal').classList.remove('hidden');
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    function copySyncCodeToClipboard() {
+      const box = document.getElementById('syncPayloadBox');
+      box.value = JSON.stringify(erpState);
+      box.select();
+      box.setSelectionRange(0, 999999);
+      try {
+        document.execCommand('copy');
+        showToast('Sync Code copied! Paste it on your Mobile to load all Companies & Users.', 'success');
+      } catch (e) {
+        showToast('Select and copy the text inside the Sync Code box.', 'info');
+      }
+    }
+
+    function importSyncCodeFromBox() {
+      const raw = document.getElementById('syncPayloadBox').value.trim();
+      if (!raw) {
+        showToast('Please paste the Sync Code first.', 'error');
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.companies || !parsed.users || !parsed.tenants) {
+          showToast('Invalid Sync Code format.', 'error');
+          return;
+        }
+        erpState = parsed;
+        safeSetItem(STORAGE_KEY, JSON.stringify(erpState));
+        if (typeof window.abPushToFirestore === 'function') window.abPushToFirestore(erpState);
+        closeModal('cloudConfigModal');
+        if (currentSession) {
+          configureTenantHeader();
+          refreshAllModules();
+        }
+        showToast(`Synced ${erpState.companies.length} Companies & ${erpState.users.length} Users!`, 'success');
+      } catch (e) {
+        showToast('Could not read Sync Code. Copy the complete code and try again.', 'error');
+      }
     }
 
     async function saveCloudSyncUrl() {
@@ -1870,9 +2029,9 @@
       }
 
       const matchedUser = erpState.users.find(u =>
-        (!compId || u.companyId === compId) &&
-        u.email.toLowerCase() === email &&
-        u.password === pass
+        (!compId || u.companyId.toUpperCase() === compId) &&
+        u.email.replace(/\s+/g, '').toLowerCase() === email &&
+        String(u.password).trim() === pass
       );
 
       if (matchedUser) {
@@ -1881,7 +2040,7 @@
         return;
       }
 
-      showToast('Invalid ID or Password. Tap 1-Tap Login below or verify credentials.', 'error');
+      showToast('Invalid ID or Password. If created on Desktop, open Multi-Device Sync & Link.', 'error');
     }
 
     function enterWorkspace() {
