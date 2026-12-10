@@ -1505,6 +1505,27 @@
         };
       }
     } catch (e) { syncChannel = null; }
+
+    function buildSeedDatabase() {
+      return {
+        activeCompanyId: 'CMP-101',
+        masterAdmin: {
+          id: 'MASTER-01',
+          name: 'Asish Bahalia (Master Admin)',
+          email: 'admin@absoftware.in',
+          password: '123',
+          role: 'MASTER_ADMIN'
+        },
+        companies: [
+          { id: 'CMP-101', name: 'Apex Precision Auto Components Pvt Ltd', gstin: '24AABCA9921F1Z2' },
+          { id: 'CMP-102', name: 'Bharat Forge & Engineering Works', gstin: '27AABCB4412K1Z8' }
+        ],
+        users: [
+          { id: 'U-101', companyId: 'CMP-101', name: 'Rajesh Sharma', email: 'rajesh@apex.in', password: '123', role: 'COMPANY_ADMIN' },
+          { id: 'U-102', companyId: 'CMP-101', name: 'Suresh Store Exec', email: 'store@apex.in', password: '123', role: 'STORE_EXEC' },
+          { id: 'U-201', companyId: 'CMP-102', name: 'Vikram Deshmukh', email: 'vikram@bharatforge.in', password: '123', role: 'COMPANY_ADMIN' }
+        ],
+        tenants: {
           'CMP-101': {
             categories: [
               { code: 'RM', name: 'Raw Material', group: 'INPUT' },
@@ -1863,29 +1884,6 @@
       showToast('Invalid ID or Password. Tap 1-Tap Login below or verify credentials.', 'error');
     }
 
-      if (loginRoleMode === 'master') {
-        const directCompanyUser = erpState.users.find(u => u.email.toLowerCase() === email && u.password === pass);
-        if (directCompanyUser) {
-          currentSession = { role: directCompanyUser.role, companyId: directCompanyUser.companyId, user: directCompanyUser };
-          enterWorkspace();
-          return;
-        }
-        showToast('Invalid Master Admin ID/Password. For Company login, tap "Company / Sub-User" tab.', 'error');
-      } else {
-        const found = erpState.users.find(u =>
-          (!compId || u.companyId === compId) &&
-          u.email.toLowerCase() === email &&
-          u.password === pass
-        );
-        if (found) {
-          currentSession = { role: found.role, companyId: found.companyId, user: found };
-          enterWorkspace();
-        } else {
-          showToast('Invalid Company ID, Email or Password. Check spaces/caps.', 'error');
-        }
-      }
-    }
-
     function enterWorkspace() {
       document.getElementById('loginScreen').classList.add('hidden');
       document.getElementById('erpShell').classList.remove('hidden');
@@ -1979,6 +1977,1195 @@
       renderTasksModule();
       renderReportsModule();
       renderAdminModule();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    // =========================================================
+    // ZONE EVALUATION & STOCK DRILLDOWN MODAL
+    // =========================================================
+    function evaluateHealthZone(stock, minStock, reorderStock) {
+      if (Number(stock) <= Number(minStock)) return 'RED';
+      if (Number(stock) <= Number(reorderStock)) return 'YELLOW';
+      return 'GREEN';
+    }
+
+    function getItemsByZone(zoneFilter) {
+      const t = getActiveTenant();
+      const all = [];
+      t.materials.forEach(m => {
+        const z = evaluateHealthZone(m.stock, m.minStock, m.reorderStock);
+        all.push({ code: m.code, name: m.name, type: m.category, stock: m.stock, unit: m.uom, min: m.minStock, reorder: m.reorderStock, zone: z });
+      });
+      t.parts.forEach(p => {
+        const z = evaluateHealthZone(p.stock, p.minStock, p.reorderStock);
+        all.push({ code: p.partNo, name: p.name, type: 'FG', stock: p.stock, unit: 'Nos', min: p.minStock, reorder: p.reorderStock, zone: z });
+      });
+      if (zoneFilter === 'ALL_ALERTS') return all.filter(x => x.zone === 'RED' || x.zone === 'YELLOW');
+      return all.filter(x => x.zone === zoneFilter);
+    }
+
+    function openStockAlertModal(zoneFilter) {
+      const items = getItemsByZone(zoneFilter);
+      const titles = {
+        RED: 'Red Zone • Critical Low Stock Items',
+        YELLOW: 'Yellow Zone • Reorder Level Items',
+        GREEN: 'Green Zone • Healthy Stock Items',
+        ALL_ALERTS: 'Active Stock Alerts (Red & Yellow Zones)'
+      };
+      document.getElementById('alertModalTitle').textContent = titles[zoneFilter] || 'Stock Threshold Status';
+      document.getElementById('alertModalSub').textContent = `${items.length} item(s) matched in active company workspace`;
+
+      const list = document.getElementById('stockAlertList');
+      if (items.length === 0) {
+        list.innerHTML = `<div class="p-6 text-center text-xs text-slate-500">No items currently in this threshold zone.</div>`;
+      } else {
+        list.innerHTML = items.map(it => {
+          const badge = it.zone === 'RED' ? 'bg-rose-100 text-rose-800 border-rose-200' :
+                        it.zone === 'YELLOW' ? 'bg-amber-100 text-amber-800 border-amber-200' :
+                        'bg-emerald-100 text-emerald-800 border-emerald-200';
+          return `
+            <div class="p-3 rounded-2xl border ${badge} flex items-center justify-between text-xs">
+              <div>
+                <div class="font-bold">${esc(it.code)} • ${esc(it.name)} <span class="opacity-75">(${esc(it.type)})</span></div>
+                <div class="text-[11px] opacity-80">Min: ${it.min} ${esc(it.unit)} | Reorder: ${it.reorder} ${esc(it.unit)}</div>
+              </div>
+              <div class="text-right">
+                <div class="text-sm font-extrabold">${it.stock} ${esc(it.unit)}</div>
+                <div class="text-[10px] font-bold">${it.zone}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+      document.getElementById('stockAlertModal').classList.remove('hidden');
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    // =========================================================
+    // DASHBOARD & CANVAS CHARTS ENGINE
+    // =========================================================
+    function setDashboardHorizon(h) {
+      dashHorizon = h;
+      document.getElementById('btnHorizonDay').className = h === 'day' ? 'px-3 py-1.5 rounded-lg bg-white text-blue-700 shadow-sm' : 'px-3 py-1.5 rounded-lg text-slate-600';
+      document.getElementById('btnHorizonMonth').className = h === 'month' ? 'px-3 py-1.5 rounded-lg bg-white text-blue-700 shadow-sm' : 'px-3 py-1.5 rounded-lg text-slate-600';
+      if (h === 'day') {
+        document.getElementById('dashFilterDate').classList.remove('hidden');
+        document.getElementById('dashFilterMonth').classList.add('hidden');
+      } else {
+        document.getElementById('dashFilterDate').classList.add('hidden');
+        document.getElementById('dashFilterMonth').classList.remove('hidden');
+      }
+      renderDashboard();
+    }
+
+    function drawGroupedBarChart(canvasId, labels, datasets) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const parent = canvas.parentElement;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = parent.clientWidth || 460;
+      const h = parent.clientHeight || 240;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const padTop = 30, padBottom = 36, padLeft = 48, padRight = 14;
+      const chartW = w - padLeft - padRight;
+      const chartH = h - padTop - padBottom;
+
+      let legX = padLeft;
+      ctx.font = '600 10px Inter, sans-serif';
+      datasets.forEach(ds => {
+        ctx.fillStyle = ds.color;
+        ctx.fillRect(legX, 8, 9, 9);
+        ctx.fillStyle = '#334155';
+        ctx.fillText(ds.label, legX + 13, 16);
+        legX += ctx.measureText(ds.label).width + 26;
+      });
+
+      let maxVal = 10;
+      datasets.forEach(ds => ds.data.forEach(v => { if (Number(v) > maxVal) maxVal = Number(v); }));
+      maxVal = Math.ceil(maxVal * 1.15);
+
+      for (let i = 0; i <= 4; i++) {
+        const y = padTop + chartH - (i / 4) * chartH;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(w - padRight, y);
+        ctx.stroke();
+        ctx.fillStyle = '#64748b';
+        ctx.font = '500 10px Inter, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(Math.round((i / 4) * maxVal), padLeft - 6, y + 3);
+      }
+
+      if (!labels.length) return;
+      const groupW = chartW / labels.length;
+      const barW = Math.min(24, Math.max(6, (groupW - 18) / datasets.length));
+
+      labels.forEach((lbl, idx) => {
+        const center = padLeft + idx * groupW + groupW / 2;
+        let sx = center - (datasets.length * barW + (datasets.length - 1) * 3) / 2;
+        datasets.forEach(ds => {
+          const val = Number(ds.data[idx]) || 0;
+          const bH = (val / maxVal) * chartH;
+          ctx.fillStyle = ds.color;
+          ctx.fillRect(sx, padTop + chartH - bH, barW, Math.max(2, bH));
+          sx += barW + 3;
+        });
+        ctx.fillStyle = '#1e293b';
+        ctx.font = '600 10px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        const shortLbl = lbl.length > 11 ? lbl.slice(0, 10) + '…' : lbl;
+        ctx.fillText(shortLbl, center, padTop + chartH + 16);
+      });
+    }
+
+    function renderDashboard() {
+      const t = getActiveTenant();
+      const selDate = document.getElementById('dashFilterDate')?.value || TODAY_STR;
+      const selMonth = document.getElementById('dashFilterMonth')?.value || MONTH_STR;
+      const matchPeriod = (dt) => dashHorizon === 'day' ? dt === selDate : (dt || '').startsWith(selMonth);
+      const periodLabel = dashHorizon === 'day' ? `Day-Wise (${selDate})` : `Month-Wise (${selMonth})`;
+
+      let rmVal = 0, bopVal = 0, fgVal = 0, rmCount = 0, bopCount = 0, fgQty = 0;
+      t.materials.forEach(m => {
+        const v = Number(m.stock) * Number(m.rate);
+        if (m.category === 'BOP') { bopVal += v; bopCount++; }
+        else { rmVal += v; rmCount++; }
+      });
+      t.parts.forEach(p => {
+        fgVal += Number(p.stock) * Number(p.price);
+        fgQty += Number(p.stock);
+      });
+
+      document.getElementById('kpiTotalValue').textContent = formatINR(rmVal + bopVal + fgVal);
+      document.getElementById('kpiRmValue').textContent = formatINR(rmVal);
+      document.getElementById('kpiRmQty').textContent = `${rmCount} Active RM SKUs`;
+      document.getElementById('kpiBopValue').textContent = formatINR(bopVal);
+      document.getElementById('kpiBopQty').textContent = `${bopCount} Active BOP SKUs`;
+      document.getElementById('kpiFgValue').textContent = formatINR(fgVal);
+      document.getElementById('kpiFgQty').textContent = `${fgQty} Ready FG Units`;
+
+      const redItems = getItemsByZone('RED');
+      const yellowItems = getItemsByZone('YELLOW');
+      const greenItems = getItemsByZone('GREEN');
+      document.getElementById('zoneRedCount').textContent = redItems.length;
+      document.getElementById('zoneYellowCount').textContent = yellowItems.length;
+      document.getElementById('zoneGreenCount').textContent = greenItems.length;
+      document.getElementById('alertCountBadge').textContent = redItems.length + yellowItems.length;
+
+      document.getElementById('chartHorizonBadge1').textContent = dashHorizon === 'day' ? 'DAY-WISE' : 'MONTH-WISE';
+      document.getElementById('chartStockSub').textContent = `${periodLabel} Category Volume Comparison`;
+      document.getElementById('chartPlanSub').textContent = `${periodLabel} Planned vs Actual Dispatch`;
+      document.getElementById('custPlanPeriodBadge').textContent = periodLabel;
+
+      const cats = ['RM', 'BOP', 'FG'];
+      const inData = [
+        t.grns.filter(g => g.category !== 'BOP' && matchPeriod(g.date)).reduce((s, g) => s + Number(g.qty), 0),
+        t.grns.filter(g => g.category === 'BOP' && matchPeriod(g.date)).reduce((s, g) => s + Number(g.qty), 0),
+        t.fgLots.filter(f => matchPeriod(f.date)).reduce((s, f) => s + Number(f.qty), 0)
+      ];
+      const outData = [
+        t.issues.filter(i => i.category !== 'BOP' && matchPeriod(i.date)).reduce((s, i) => s + Number(i.qty), 0),
+        t.issues.filter(i => i.category === 'BOP' && matchPeriod(i.date)).reduce((s, i) => s + Number(i.qty), 0),
+        t.dispatches.filter(d => matchPeriod(d.date)).reduce((s, d) => s + Number(d.qty), 0)
+      ];
+      const closeData = [
+        t.materials.filter(m => m.category !== 'BOP').reduce((s, m) => s + Number(m.stock), 0),
+        t.materials.filter(m => m.category === 'BOP').reduce((s, m) => s + Number(m.stock), 0),
+        t.parts.reduce((s, p) => s + Number(p.stock), 0)
+      ];
+
+      drawGroupedBarChart('canvasStockMovement', cats, [
+        { label: 'Inward', color: '#10b981', data: inData },
+        { label: 'Outward', color: '#f43f5e', data: outData },
+        { label: 'Closing Stock', color: '#2563eb', data: closeData }
+      ]);
+
+      const custMap = {};
+      t.plans.filter(p => matchPeriod(p.date)).forEach(p => {
+        if (!custMap[p.customer]) custMap[p.customer] = { plan: 0, actual: 0 };
+        custMap[p.customer].plan += Number(p.planQty);
+      });
+      t.dispatches.filter(d => matchPeriod(d.date)).forEach(d => {
+        if (!custMap[d.customer]) custMap[d.customer] = { plan: 0, actual: 0 };
+        custMap[d.customer].actual += Number(d.qty);
+      });
+      const custNames = Object.keys(custMap);
+      const totalPlan = custNames.reduce((s, k) => s + custMap[k].plan, 0);
+      const totalAct = custNames.reduce((s, k) => s + custMap[k].actual, 0);
+      const adherence = totalPlan > 0 ? Math.round((totalAct / totalPlan) * 100) : 100;
+      document.getElementById('planAdherenceBadge').textContent = `${adherence}% Adherence`;
+
+      drawGroupedBarChart('canvasPlanVsActual', custNames.length ? custNames : ['No Plan'], [
+        { label: 'Planned Qty', color: '#6366f1', data: custNames.length ? custNames.map(k => custMap[k].plan) : [0] },
+        { label: 'Actual Outward', color: '#10b981', data: custNames.length ? custNames.map(k => custMap[k].actual) : [0] }
+      ]);
+
+      document.getElementById('dashCustomerPlanTable').innerHTML = custNames.length ? custNames.map(c => {
+        const pl = custMap[c].plan;
+        const ac = custMap[c].actual;
+        const diff = ac - pl;
+        const pct = pl > 0 ? Math.round((ac / pl) * 100) : 100;
+        return `
+          <tr>
+            <td class="py-2 px-2 font-semibold">${esc(c)}</td>
+            <td class="py-2 px-2 text-right">${pl}</td>
+            <td class="py-2 px-2 text-right font-bold text-blue-700">${ac}</td>
+            <td class="py-2 px-2 text-right font-semibold ${diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${diff >= 0 ? '+' + diff : diff}</td>
+            <td class="py-2 px-2 text-right font-extrabold">${pct}%</td>
+          </tr>
+        `;
+      }).join('') : `<tr><td colspan="5" class="py-4 text-center text-slate-400">No dispatch schedules for selected period</td></tr>`;
+
+      const closingRows = buildClosingStockRows(dashHorizon, selDate, selMonth);
+      const totalClosingVal = closingRows.reduce((s, r) => s + r.value, 0);
+      document.getElementById('dashClosingStockSub').textContent = `${periodLabel} Opening, Inward, Outward & Closing Statement`;
+      document.getElementById('dashClosingTotalValBadge').textContent = `Closing Value: ${formatINR(totalClosingVal)}`;
+
+      drawGroupedBarChart('canvasDashClosingFlow', cats, [
+        { label: 'Opening', color: '#94a3b8', data: cats.map((_, idx) => Math.max(0, closeData[idx] - inData[idx] + outData[idx])) },
+        { label: 'Inward', color: '#10b981', data: inData },
+        { label: 'Outward', color: '#f43f5e', data: outData },
+        { label: 'Closing', color: '#2563eb', data: closeData }
+      ]);
+
+      document.getElementById('dashClosingTableBody').innerHTML = closingRows.map(r => `
+        <tr>
+          <td class="py-2 px-2.5 mono font-bold">${esc(r.code)}</td>
+          <td class="py-2 px-2.5 font-medium">${esc(r.name)}</td>
+          <td class="py-2 px-2.5 text-right">${r.opening}</td>
+          <td class="py-2 px-2.5 text-right text-emerald-700 font-semibold">+${r.inward}</td>
+          <td class="py-2 px-2.5 text-right text-rose-700 font-semibold">-${r.outward}</td>
+          <td class="py-2 px-2.5 text-right font-extrabold text-slate-900">${r.closing}</td>
+          <td class="py-2 px-2.5 text-right font-bold text-blue-700">${formatINR(r.value)}</td>
+        </tr>
+      `).join('');
+
+      const rmConsMap = {};
+      t.issues.filter(i => matchPeriod(i.date)).forEach(i => {
+        rmConsMap[i.materialCode] = (rmConsMap[i.materialCode] || 0) + Number(i.qty) * Number(i.rate || 1);
+      });
+      const topRmEntries = Object.entries(rmConsMap).sort((a, b) => b[1] - a[1]).slice(0, 10);
+      drawGroupedBarChart('canvasTop10Rm', topRmEntries.length ? topRmEntries.map(x => x[0]) : ['No Data'], [
+        { label: 'Consumption Value (₹)', color: '#0284c7', data: topRmEntries.length ? topRmEntries.map(x => Math.round(x[1])) : [0] }
+      ]);
+
+      const fgConsMap = {};
+      t.dispatches.filter(d => matchPeriod(d.date)).forEach(d => {
+        fgConsMap[d.partNo] = (fgConsMap[d.partNo] || 0) + Number(d.qty);
+      });
+      const topFgEntries = Object.entries(fgConsMap).sort((a, b) => b[1] - a[1]).slice(0, 10);
+      drawGroupedBarChart('canvasTop10Fg', topFgEntries.length ? topFgEntries.map(x => x[0]) : ['No Data'], [
+        { label: 'Dispatched Qty', color: '#059669', data: topFgEntries.length ? topFgEntries.map(x => x[1]) : [0] }
+      ]);
+
+      const periodDispatches = t.dispatches.filter(d => matchPeriod(d.date));
+      const verifiedPods = periodDispatches.filter(d => d.podStatus === 'VERIFIED').length;
+      document.getElementById('podTotalCount').textContent = periodDispatches.length;
+      document.getElementById('podVerifiedCount').textContent = verifiedPods;
+      document.getElementById('podPendingCount').textContent = periodDispatches.length - verifiedPods;
+    }
+
+    // =========================================================
+    // CATEGORY, MATERIAL & PART MASTERS
+    // =========================================================
+    function renderMastersModule() {
+      const t = getActiveTenant();
+      document.getElementById('categoryBadgesWrap').innerHTML = t.categories.map((c, idx) => `
+        <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold shadow-sm">
+          <span class="mono font-bold text-blue-700">${esc(c.code)}</span>
+          <span>${esc(c.name)}</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${esc(c.group)}</span>
+          <button type="button" onclick="deleteCategoryMaster(${idx})" class="text-rose-600 hover:text-rose-800 font-bold ml-1">×</button>
+        </span>
+      `).join('');
+
+      const inputCats = t.categories.filter(c => c.group === 'INPUT');
+      document.getElementById('matCategorySelect').innerHTML = (inputCats.length ? inputCats : t.categories)
+        .map(c => `<option value="${esc(c.code)}">${esc(c.code)} - ${esc(c.name)}</option>`).join('');
+
+      document.getElementById('partBomMatSelect').innerHTML = t.materials
+        .map(m => `<option value="${esc(m.code)}">${esc(m.code)} - ${esc(m.name)}</option>`).join('');
+
+      document.getElementById('materialMasterTableBody').innerHTML = t.materials.map((m, idx) => {
+        const z = evaluateHealthZone(m.stock, m.minStock, m.reorderStock);
+        const zCls = z === 'RED' ? 'bg-rose-100 text-rose-800' : z === 'YELLOW' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800';
+        return `
+          <tr>
+            <td class="py-2 px-2 mono font-bold">${esc(m.code)}</td>
+            <td class="py-2 px-2 font-semibold">${esc(m.category)}</td>
+            <td class="py-2 px-2">${esc(m.name)}<div class="text-[10px] text-slate-400">${esc(m.grade)} • ${esc(m.supplier)}</div></td>
+            <td class="py-2 px-2 text-right font-bold">${m.stock} ${esc(m.uom)}</td>
+            <td class="py-2 px-2 text-right">${formatINR(m.rate)}</td>
+            <td class="py-2 px-2 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${zCls}">${z}</span></td>
+            <td class="py-2 px-2 text-center"><button type="button" onclick="deleteMaterialMaster(${idx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('partMasterTableBody').innerHTML = t.parts.map((p, idx) => {
+        const z = evaluateHealthZone(p.stock, p.minStock, p.reorderStock);
+        const zCls = z === 'RED' ? 'bg-rose-100 text-rose-800' : z === 'YELLOW' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800';
+        return `
+          <tr>
+            <td class="py-2 px-2 mono font-bold">${esc(p.partNo)}</td>
+            <td class="py-2 px-2">${esc(p.name)}<div class="text-[10px] text-slate-400">BOM: ${esc(p.bomMat)} (${p.bomQty}/u)</div></td>
+            <td class="py-2 px-2 font-medium">${esc(p.customer)}</td>
+            <td class="py-2 px-2 text-right font-bold">${p.stock} Nos</td>
+            <td class="py-2 px-2 text-right">${formatINR(p.price)}</td>
+            <td class="py-2 px-2 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${zCls}">${z}</span></td>
+            <td class="py-2 px-2 text-center"><button type="button" onclick="deletePartMaster(${idx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function addCategoryMaster(e) {
+      e.preventDefault();
+      const t = getActiveTenant();
+      const code = document.getElementById('catCodeInput').value.trim().toUpperCase();
+      if (t.categories.some(c => c.code === code)) {
+        showToast('Category code already exists.', 'error');
+        return;
+      }
+      t.categories.push({
+        code,
+        name: document.getElementById('catNameInput').value.trim(),
+        group: document.getElementById('catGroupSelect').value
+      });
+      e.target.reset();
+      persistState(`Category ${code} added`);
+      renderMastersModule();
+    }
+
+    function deleteCategoryMaster(idx) {
+      const t = getActiveTenant();
+      const cat = t.categories[idx];
+      if (!cat) return;
+      requestDeleteConfirmation(`Delete Category ${cat.code}?`, `Remove category "${cat.name}" from masters?`, () => {
+        t.categories.splice(idx, 1);
+        persistState(`Category ${cat.code} deleted`);
+        renderMastersModule();
+      });
+    }
+
+    function addMaterialMaster(e) {
+      e.preventDefault();
+      const t = getActiveTenant();
+      const code = document.getElementById('matCodeInput').value.trim().toUpperCase();
+      if (t.materials.some(m => m.code === code)) {
+        showToast('Material code already exists.', 'error');
+        return;
+      }
+      t.materials.push({
+        code,
+        category: document.getElementById('matCategorySelect').value,
+        name: document.getElementById('matNameInput').value.trim(),
+        grade: document.getElementById('matGradeInput').value.trim(),
+        supplier: document.getElementById('matSupplierInput').value.trim(),
+        uom: document.getElementById('matUomSelect').value,
+        rate: Number(document.getElementById('matRateInput').value),
+        stock: 0,
+        minStock: Number(document.getElementById('matMinInput').value),
+        reorderStock: Number(document.getElementById('matReorderInput').value)
+      });
+      e.target.reset();
+      persistState(`Material ${code} saved`);
+      refreshAllModules();
+    }
+
+    function deleteMaterialMaster(idx) {
+      const t = getActiveTenant();
+      const m = t.materials[idx];
+      if (!m) return;
+      requestDeleteConfirmation(`Delete Material ${m.code}?`, `Remove "${m.name}" (${m.code}) from Material Master?`, () => {
+        t.materials.splice(idx, 1);
+        persistState(`Material ${m.code} deleted`);
+        refreshAllModules();
+      });
+    }
+
+    function addPartMaster(e) {
+      e.preventDefault();
+      const t = getActiveTenant();
+      const partNo = document.getElementById('partNoInput').value.trim().toUpperCase();
+      if (t.parts.some(p => p.partNo === partNo)) {
+        showToast('Part number already exists.', 'error');
+        return;
+      }
+      t.parts.push({
+        partNo,
+        category: 'FG',
+        name: document.getElementById('partNameInput').value.trim(),
+        customer: document.getElementById('partCustomerInput').value.trim(),
+        bomMat: document.getElementById('partBomMatSelect').value,
+        bomQty: Number(document.getElementById('partBomQtyInput').value),
+        price: Number(document.getElementById('partPriceInput').value),
+        stock: 0,
+        minStock: Number(document.getElementById('partMinInput').value),
+        reorderStock: Number(document.getElementById('partReorderInput').value)
+      });
+      e.target.reset();
+      persistState(`FG Part ${partNo} saved`);
+      refreshAllModules();
+    }
+
+    function deletePartMaster(idx) {
+      const t = getActiveTenant();
+      const p = t.parts[idx];
+      if (!p) return;
+      requestDeleteConfirmation(`Delete FG Part ${p.partNo}?`, `Remove "${p.name}" (${p.partNo}) from Part Master?`, () => {
+        t.parts.splice(idx, 1);
+        persistState(`Part ${p.partNo} deleted`);
+        refreshAllModules();
+      });
+    }
+
+    // =========================================================
+    // MULTI-ITEM INWARD GRN & LOT TRACKING
+    // =========================================================
+    function refreshNextGrnHeaderNo() {
+      const t = getActiveTenant();
+      const dt = document.getElementById('inwDateInput')?.value || TODAY_STR;
+      const ym = dt.slice(0, 7).replace('-', '');
+      let seq = t.grns.length + 1;
+      let candidate = `GRN-${ym}-${String(seq).padStart(4, '0')}`;
+      while (t.grns.some(g => g.grnNo === candidate)) {
+        seq++;
+        candidate = `GRN-${ym}-${String(seq).padStart(4, '0')}`;
+      }
+      const inp = document.getElementById('inwHeaderGrnNo');
+      if (inp) inp.value = candidate;
+    }
+
+    function autoGenerateUniqueInwardLot() {
+      const t = getActiveTenant();
+      let candidate = '';
+      do {
+        const rand = Math.floor(1000 + Math.random() * 9000);
+        candidate = `LOT-${TODAY_STR.slice(2).replace(/-/g, '')}-${rand}`;
+      } while (t.grns.some(g => g.lotNo === candidate) || grnCart.some(c => c.lotNo === candidate));
+      document.getElementById('inwLotInput').value = candidate;
+    }
+
+    function autoFetchInwardMaterial() {
+      const t = getActiveTenant();
+      const code = document.getElementById('inwMaterialSelect').value;
+      const mat = t.materials.find(m => m.code === code);
+      if (!mat) return;
+      document.getElementById('inwFetchSpec').textContent = mat.grade;
+      document.getElementById('inwFetchSupplier').textContent = mat.supplier;
+      document.getElementById('inwFetchStock').textContent = `${mat.stock} ${mat.uom}`;
+    }
+
+    function renderInwardModule() {
+      const t = getActiveTenant();
+      refreshNextGrnHeaderNo();
+      const sel = document.getElementById('inwMaterialSelect');
+      const prev = sel.value;
+      sel.innerHTML = t.materials.map(m => `<option value="${esc(m.code)}">${esc(m.code)} - ${esc(m.name)}</option>`).join('');
+      if (prev && t.materials.some(m => m.code === prev)) sel.value = prev;
+      autoFetchInwardMaterial();
+
+      document.getElementById('grnCartCount').textContent = grnCart.length;
+      document.getElementById('grnCartTableBody').innerHTML = grnCart.length ? grnCart.map((c, i) => `
+        <tr>
+          <td class="py-1.5 px-2 font-semibold">${esc(c.materialCode)}</td>
+          <td class="py-1.5 px-2 mono font-bold text-blue-700">${esc(c.lotNo)}</td>
+          <td class="py-1.5 px-2 text-right font-bold">${c.qty}</td>
+          <td class="py-1.5 px-2 text-center"><button type="button" onclick="removeGrnCartItem(${i})" class="text-rose-600 font-bold">×</button></td>
+        </tr>
+      `).join('') : `<tr><td colspan="4" class="py-3 text-center text-slate-400">Add 1 or more items to this GRN</td></tr>`;
+
+      document.getElementById('grnRegisterTableBody').innerHTML = t.grns.map((g, idx) => `
+        <tr>
+          <td class="py-2 px-2 mono font-bold text-blue-700">${esc(g.grnNo)}</td>
+          <td class="py-2 px-2">${esc(g.date)}</td>
+          <td class="py-2 px-2 font-medium">${esc(g.materialCode)} • ${esc(g.materialName)}</td>
+          <td class="py-2 px-2 mono font-bold">${esc(g.lotNo)}</td>
+          <td class="py-2 px-2 text-right font-semibold">${g.qty}</td>
+          <td class="py-2 px-2 text-right font-extrabold text-emerald-700">${g.balanceQty}</td>
+          <td class="py-2 px-2 text-center">
+            <button type="button" onclick="previewGrnTag(${idx})" class="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[10px]">Tag</button>
+            <button type="button" onclick="previewFullGrnBundle('${esc(g.grnNo)}')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px]">All</button>
+          </td>
+          <td class="py-2 px-2 text-center"><button type="button" onclick="deleteGrnEntry(${idx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function addGrnCartItem(e) {
+      e.preventDefault();
+      const t = getActiveTenant();
+      const materialCode = document.getElementById('inwMaterialSelect').value;
+      const mat = t.materials.find(m => m.code === materialCode);
+      const lotNo = document.getElementById('inwLotInput').value.trim().toUpperCase();
+      const qty = Number(document.getElementById('inwQtyInput').value);
+
+      if (!mat || qty <= 0) return;
+      if (t.grns.some(g => g.lotNo === lotNo) || grnCart.some(c => c.lotNo === lotNo)) {
+        showToast(`Duplicate Lot Number "${lotNo}" is not allowed! Use a unique Lot No.`, 'error');
+        return;
+      }
+
+      grnCart.push({ materialCode: mat.code, materialName: mat.name, category: mat.category, lotNo, qty, rate: mat.rate });
+      document.getElementById('inwLotInput').value = '';
+      document.getElementById('inwQtyInput').value = '';
+      renderInwardModule();
+    }
+
+    function removeGrnCartItem(idx) {
+      grnCart.splice(idx, 1);
+      renderInwardModule();
+    }
+
+    function clearGrnCart() {
+      grnCart = [];
+      renderInwardModule();
+    }
+
+    function postMultiItemGrn() {
+      const t = getActiveTenant();
+      const grnNo = document.getElementById('inwHeaderGrnNo').value.trim();
+      const date = document.getElementById('inwDateInput').value || TODAY_STR;
+      const invoiceNo = document.getElementById('inwInvoiceInput').value.trim().toUpperCase() || 'CHALLAN-DIRECT';
+
+      if (grnCart.length === 0) {
+        showToast('Please add at least one item to the GRN Cart first.', 'error');
+        return;
+      }
+      if (t.grns.some(g => g.grnNo === grnNo)) {
+        refreshNextGrnHeaderNo();
+        showToast('GRN Number refreshed to prevent duplicates. Click Post again.', 'info');
+        return;
+      }
+
+      grnCart.forEach(item => {
+        t.grns.unshift({
+          grnNo,
+          date,
+          materialCode: item.materialCode,
+          materialName: item.materialName,
+          category: item.category,
+          lotNo: item.lotNo,
+          invoiceNo,
+          qty: item.qty,
+          balanceQty: item.qty,
+          rate: item.rate
+        });
+        const mat = t.materials.find(m => m.code === item.materialCode);
+        if (mat) mat.stock = Number(mat.stock) + Number(item.qty);
+      });
+
+      grnCart = [];
+      document.getElementById('inwInvoiceInput').value = '';
+      persistState(`Multi-Item GRN ${grnNo} posted!`);
+      refreshAllModules();
+      previewFullGrnBundle(grnNo);
+    }
+
+    function deleteGrnEntry(idx) {
+      const t = getActiveTenant();
+      const g = t.grns[idx];
+      if (!g) return;
+      requestDeleteConfirmation(`Delete GRN Line ${g.grnNo} (${g.lotNo})?`, `Stock for ${g.materialCode} will be reduced by ${g.balanceQty}.`, () => {
+        const mat = t.materials.find(m => m.code === g.materialCode);
+        if (mat) mat.stock = Math.max(0, Number(mat.stock) - Number(g.balanceQty));
+        t.grns.splice(idx, 1);
+        persistState(`GRN line ${g.lotNo} deleted`);
+        refreshAllModules();
+      });
+    }
+
+    // =========================================================
+    // MULTI-ITEM MATERIAL ISSUE (FIFO AUTO-FETCH + MACHINE NO)
+    // =========================================================
+    function autoFetchFifoLots() {
+      const t = getActiveTenant();
+      const code = document.getElementById('issMaterialSelect').value;
+      const lotSel = document.getElementById('issLotSelect');
+      const availGrns = t.grns
+        .filter(g => g.materialCode === code && Number(g.balanceQty) > 0)
+        .slice()
+        .reverse();
+
+      if (availGrns.length === 0) {
+        lotSel.innerHTML = `<option value="">No FIFO Lot Stock Available</option>`;
+      } else {
+        lotSel.innerHTML = availGrns.map(g => {
+          const reserved = issueCart.filter(c => c.grnNo === g.grnNo && c.lotNo === g.lotNo).reduce((s, c) => s + Number(c.qty), 0);
+          const netBal = Math.max(0, Number(g.balanceQty) - reserved);
+          return `<option value="${esc(g.grnNo)}|${esc(g.lotNo)}" data-grn="${esc(g.grnNo)}" data-lot="${esc(g.lotNo)}" data-bal="${netBal}">FIFO: ${esc(g.lotNo)} (${esc(g.grnNo)}) • Bal: ${netBal}</option>`;
+        }).join('');
+      }
+      syncSelectedFifoDisplay();
+    }
+
+    function syncSelectedFifoDisplay() {
+      const lotSel = document.getElementById('issLotSelect');
+      const opt = lotSel.options[lotSel.selectedIndex];
+      if (!opt || !opt.value) {
+        document.getElementById('issAutoGrnDisplay').textContent = '-';
+        document.getElementById('issAutoLotDisplay').textContent = '-';
+        document.getElementById('issAutoBalDisplay').textContent = '0';
+        return;
+      }
+      document.getElementById('issAutoGrnDisplay').textContent = opt.dataset.grn;
+      document.getElementById('issAutoLotDisplay').textContent = opt.dataset.lot;
+      document.getElementById('issAutoBalDisplay').textContent = opt.dataset.bal;
+    }
+
+    function renderIssueModule() {
+      const t = getActiveTenant();
+      const sel = document.getElementById('issMaterialSelect');
+      const prev = sel.value;
+      sel.innerHTML = t.materials.map(m => `<option value="${esc(m.code)}">${esc(m.code)} - ${esc(m.name)}</option>`).join('');
+      if (prev && t.materials.some(m => m.code === prev)) sel.value = prev;
+      autoFetchFifoLots();
+
+      document.getElementById('issueCartCount').textContent = issueCart.length;
+      document.getElementById('issueCartTableBody').innerHTML = issueCart.length ? issueCart.map((c, i) => `
+        <tr>
+          <td class="py-1.5 px-2 font-semibold">${esc(c.materialCode)}</td>
+          <td class="py-1.5 px-2 mono text-blue-700">${esc(c.lotNo)} / ${esc(c.grnNo)}</td>
+          <td class="py-1.5 px-2 text-right font-bold">${c.qty}</td>
+          <td class="py-1.5 px-2 text-center"><button type="button" onclick="removeIssueCartItem(${i})" class="text-rose-600 font-bold">×</button></td>
+        </tr>
+      `).join('') : `<tr><td colspan="4" class="py-3 text-center text-slate-400">Add 1 or more FIFO materials to this slip</td></tr>`;
+
+      document.getElementById('issueRegisterTableBody').innerHTML = t.issues.map((iss, idx) => `
+        <tr>
+          <td class="py-2 px-2 mono font-bold text-amber-800">${esc(iss.slipNo)}</td>
+          <td class="py-2 px-2">${esc(iss.date)}</td>
+          <td class="py-2 px-2 font-medium">${esc(iss.materialCode)} • ${esc(iss.materialName)}</td>
+          <td class="py-2 px-2 mono">${esc(iss.lotNo)}<div class="text-[10px] text-slate-400">${esc(iss.grnNo)}</div></td>
+          <td class="py-2 px-2 mono font-bold text-blue-700">${esc(iss.machineNo)}</td>
+          <td class="py-2 px-2 text-right font-extrabold">${iss.qty}</td>
+          <td class="py-2 px-2 text-center"><button type="button" onclick="previewFullIssueSlip('${esc(iss.slipNo)}')" class="px-2 py-0.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[10px]">Slip</button></td>
+          <td class="py-2 px-2 text-center"><button type="button" onclick="deleteIssueEntry(${idx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function addIssueCartItem(e) {
+      e.preventDefault();
+      const t = getActiveTenant();
+      const materialCode = document.getElementById('issMaterialSelect').value;
+      const mat = t.materials.find(m => m.code === materialCode);
+      const lotSel = document.getElementById('issLotSelect');
+      const opt = lotSel.options[lotSel.selectedIndex];
+      const qty = Number(document.getElementById('issQtyInput').value);
+
+      if (!mat || !opt || !opt.value) {
+        showToast('No available FIFO lot selected.', 'error');
+        return;
+      }
+      const avail = Number(opt.dataset.bal);
+      if (qty <= 0 || qty > avail) {
+        showToast(`Issue quantity cannot exceed available FIFO balance (${avail}).`, 'error');
+        return;
+      }
+
+      issueCart.push({
+        materialCode: mat.code,
+        materialName: mat.name,
+        category: mat.category,
+        grnNo: opt.dataset.grn,
+        lotNo: opt.dataset.lot,
+        qty,
+        rate: mat.rate
+      });
+      document.getElementById('issQtyInput').value = '';
+      renderIssueModule();
+    }
+
+    function removeIssueCartItem(idx) {
+      issueCart.splice(idx, 1);
+      renderIssueModule();
+    }
+
+    function clearIssueCart() {
+      issueCart = [];
+      renderIssueModule();
+    }
+
+    function postMultiItemIssue() {
+      const t = getActiveTenant();
+      const date = document.getElementById('issDateInput').value || TODAY_STR;
+      const machineNo = document.getElementById('issMachineInput').value.trim().toUpperCase();
+      const receiver = document.getElementById('issReceiverInput').value.trim() || 'Line Operator';
+
+      if (!machineNo) {
+        showToast('Machine Number is mandatory for Material Issue.', 'error');
+        return;
+      }
+      if (issueCart.length === 0) {
+        showToast('Please add at least one item to the Issue Slip.', 'error');
+        return;
+      }
+
+      const ym = date.slice(0, 7).replace('-', '');
+      let seq = t.issues.length + 1;
+      let slipNo = `ISS-${ym}-${String(seq).padStart(4, '0')}`;
+      while (t.issues.some(i => i.slipNo === slipNo)) {
+        seq++;
+        slipNo = `ISS-${ym}-${String(seq).padStart(4, '0')}`;
+      }
+
+      issueCart.forEach(item => {
+        t.issues.unshift({
+          slipNo,
+          date,
+          materialCode: item.materialCode,
+          materialName: item.materialName,
+          category: item.category,
+          lotNo: item.lotNo,
+          grnNo: item.grnNo,
+          qty: item.qty,
+          machineNo,
+          receiver,
+          rate: item.rate
+        });
+        const grn = t.grns.find(g => g.grnNo === item.grnNo && g.lotNo === item.lotNo);
+        if (grn) grn.balanceQty = Math.max(0, Number(grn.balanceQty) - Number(item.qty));
+        const mat = t.materials.find(m => m.code === item.materialCode);
+        if (mat) mat.stock = Math.max(0, Number(mat.stock) - Number(item.qty));
+      });
+
+      issueCart = [];
+      persistState(`Issue Slip ${slipNo} posted!`);
+      refreshAllModules();
+      previewFullIssueSlip(slipNo);
+    }
+
+    function deleteIssueEntry(idx) {
+      const t = getActiveTenant();
+      const iss = t.issues[idx];
+      if (!iss) return;
+      requestDeleteConfirmation(`Delete Issue Line ${iss.slipNo}?`, `Restore ${iss.qty} back to ${iss.materialCode} (${iss.lotNo})?`, () => {
+        const grn = t.grns.find(g => g.grnNo === iss.grnNo && g.lotNo === iss.lotNo);
+        if (grn) grn.balanceQty = Number(grn.balanceQty) + Number(iss.qty);
+        const mat = t.materials.find(m => m.code === iss.materialCode);
+        if (mat) mat.stock = Number(mat.stock) + Number(iss.qty);
+        t.issues.splice(idx, 1);
+        persistState(`Issue entry restored`);
+        refreshAllModules();
+      });
+    }
+
+    // =========================================================
+    // FG PRODUCTION INWARD & FG PART OUTWARD / DISPATCH
+    // =========================================================
+    function autoFetchFgBom() {
+      const t = getActiveTenant();
+      const pNo = document.getElementById('fgPartSelect').value;
+      const part = t.parts.find(p => p.partNo === pNo);
+      if (!part) return;
+      document.getElementById('fgFetchCust').textContent = part.customer;
+      const fifoGrn = t.grns.filter(g => g.materialCode === part.bomMat && Number(g.balanceQty) > 0).slice().reverse()[0];
+      document.getElementById('fgFetchBom').textContent = fifoGrn
+        ? `${part.bomMat} • Lot ${fifoGrn.lotNo} (Bal: ${fifoGrn.balanceQty})`
+        : `${part.bomMat} • Standard Stock`;
+    }
+
+    function autoFetchFgOutwardDetails() {
+      const t = getActiveTenant();
+      const pNo = document.getElementById('fgOutPartSelect').value;
+      const part = t.parts.find(p => p.partNo === pNo);
+      if (!part) return;
+      document.getElementById('fgOutCustomerInput').value = part.customer;
+      const lots = t.fgLots.filter(f => f.partNo === pNo && Number(f.balanceQty) > 0).slice().reverse();
+      const lotSel = document.getElementById('fgOutLotSelect');
+      lotSel.innerHTML = lots.length
+        ? lots.map(l => `<option value="${esc(l.fgLotNo)}">${esc(l.fgLotNo)} (Bal: ${l.balanceQty})</option>`).join('')
+        : `<option value="">No FG Lot Balance Available</option>`;
+    }
+
+    function renderFgModule() {
+      const t = getActiveTenant();
+      const pOptions = t.parts.map(p => `<option value="${esc(p.partNo)}">${esc(p.partNo)} - ${esc(p.name)}</option>`).join('');
+      const selIn = document.getElementById('fgPartSelect');
+      const selOut = document.getElementById('fgOutPartSelect');
+      const prevIn = selIn.value, prevOut = selOut.value;
+      selIn.innerHTML = pOptions;
+      selOut.innerHTML = pOptions;
+      if (prevIn && t.parts.some(p => p.partNo === prevIn)) selIn.value = prevIn;
+      if (prevOut && t.parts.some(p => p.partNo === prevOut)) selOut.value = prevOut;
+      autoFetchFgBom();
+      autoFetchFgOutwardDetails();
+
+      document.getElementById('fgLotTableBody').innerHTML = t.fgLots.map((f, idx) => `
+        <tr>
+          <td class="py-2 px-2 mono font-bold text-emerald-700">${esc(f.fgLotNo)}</td>
+          <td class="py-2 px-2 font-medium">${esc(f.partNo)} • ${esc(f.partName)}</td>
+          <td class="py-2 px-2 mono text-slate-600">${esc(f.sourceRmLot)}</td>
+          <td class="py-2 px-2 text-right font-extrabold">${f.balanceQty} / ${f.qty}</td>
+          <td class="py-2 px-2 text-center"><button type="button" onclick="previewFgTag(${idx})" class="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[10px]">Tag</button></td>
+          <td class="py-2 px-2 text-center"><button type="button" onclick="deleteFgLotEntry(${idx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
+        </tr>
+      `).join('');
+
+      document.getElementById('fgOutwardTableBody').innerHTML = t.dispatches.map((d, idx) => `
+        <tr>
+          <td class="py-2 px-2 mono font-bold text-indigo-700">${esc(d.docketNo)}<div class="text-[10px] text-slate-400">${esc(d.date)}</div></td>
+          <td class="py-2 px-2 font-medium">${esc(d.customer)}<div class="text-[10px] text-slate-500">${esc(d.partNo)} • ${esc(d.partName)}</div></td>
+          <td class="py-2 px-2 mono font-bold">${esc(d.fgLotNo)}</td>
+          <td class="py-2 px-2 text-right font-extrabold">${d.qty} Nos</td>
+          <td class="py-2 px-2 text-center"><button type="button" onclick="previewFgOutwardTag(${idx})" class="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[10px]">Tag</button></td>
+          <td class="py-2 px-2 text-center"><button type="button" onclick="deleteFgOutwardEntry(${idx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function createFgProduction(e) {
+      e.preventDefault();
+      const t = getActiveTenant();
+      const partNo = document.getElementById('fgPartSelect').value;
+      const part = t.parts.find(p => p.partNo === partNo);
+      const qty = Number(document.getElementById('fgQtyInput').value);
+      const shift = document.getElementById('fgShiftSelect').value;
+      const date = document.getElementById('fgDateInput').value || TODAY_STR;
+      if (!part || qty <= 0) return;
+
+      const fifoGrn = t.grns.filter(g => g.materialCode === part.bomMat && Number(g.balanceQty) > 0).slice().reverse()[0];
+      const sourceRmLot = fifoGrn ? fifoGrn.lotNo : 'STD-RM-LOT';
+      const ymd = date.slice(2).replace(/-/g, '');
+      const fgLotNo = `FGLOT-${ymd}-${String(t.fgLots.length + 1).padStart(3, '0')}`;
+
+      t.fgLots.unshift({
+        fgLotNo,
+        date,
+        partNo: part.partNo,
+        partName: part.name,
+        customer: part.customer,
+        sourceRmLot,
+        qty,
+        balanceQty: qty,
+        shift
+      });
+      part.stock = Number(part.stock) + qty;
+      document.getElementById('fgQtyInput').value = '';
+      persistState(`FG Lot ${fgLotNo} generated!`);
+      refreshAllModules();
+      previewFgTag(0);
+    }
+
+    function deleteFgLotEntry(idx) {
+      const t = getActiveTenant();
+      const f = t.fgLots[idx];
+      if (!f) return;
+      requestDeleteConfirmation(`Delete FG Lot ${f.fgLotNo}?`, `Reduce FG stock for ${f.partNo} by ${f.balanceQty}?`, () => {
+        const part = t.parts.find(p => p.partNo === f.partNo);
+        if (part) part.stock = Math.max(0, Number(part.stock) - Number(f.balanceQty));
+        t.fgLots.splice(idx, 1);
+        persistState(`FG Lot ${f.fgLotNo} deleted`);
+        refreshAllModules();
+      });
+    }
+
+    function createFgOutward(e) {
+      e.preventDefault();
+      const t = getActiveTenant();
+      const partNo = document.getElementById('fgOutPartSelect').value;
+      const part = t.parts.find(p => p.partNo === partNo);
+      const customer = document.getElementById('fgOutCustomerInput').value.trim();
+      const fgLotNo = document.getElementById('fgOutLotSelect').value;
+      const qty = Number(document.getElementById('fgOutQtyInput').value);
+      const vehicleNo = document.getElementById('fgOutVehicleInput').value.trim().toUpperCase();
+      const date = document.getElementById('fgOutDateInput').value || TODAY_STR;
+
+      const lotObj = t.fgLots.find(f => f.fgLotNo === fgLotNo);
+      if (!part || !lotObj || qty <= 0 || qty > Number(lotObj.balanceQty)) {
+        showToast(`Outward qty must be within available FG Lot balance (${lotObj ? lotObj.balanceQty : 0}).`, 'error');
+        return;
+      }
+
+      const docketNo = `DSP-${9001 + t.dispatches.length}`;
+      t.dispatches.unshift({
+        docketNo,
+        date,
+        partNo: part.partNo,
+        partName: part.name,
+        customer,
+        fgLotNo,
+        qty,
+        price: part.price,
+        vehicleNo,
+        podStatus: 'PENDING',
+        podDate: ''
+      });
+      lotObj.balanceQty = Math.max(0, Number(lotObj.balanceQty) - qty);
+      part.stock = Math.max(0, Number(part.stock) - qty);
+
+      document.getElementById('fgOutQtyInput').value = '';
+      document.getElementById('fgOutVehicleInput').value = '';
+      persistState(`FG Outward ${docketNo} posted!`);
+      refreshAllModules();
+      previewFgOutwardTag(0);
+    }
+
+    function deleteFgOutwardEntry(idx) {
+      const t = getActiveTenant();
+      const d = t.dispatches[idx];
+      if (!d) return;
+      requestDeleteConfirmation(`Delete FG Outward ${d.docketNo}?`, `Restore ${d.qty} Nos back to FG Lot ${d.fgLotNo}?`, () => {
+        const lotObj = t.fgLots.find(f => f.fgLotNo === d.fgLotNo);
+        if (lotObj) lotObj.balanceQty = Number(lotObj.balanceQty) + Number(d.qty);
+        const part = t.parts.find(p => p.partNo === d.partNo);
+        if (part) part.stock = Number(part.stock) + Number(d.qty);
+        t.dispatches.splice(idx, 1);
+        persistState(`FG Outward ${d.docketNo} deleted`);
+        refreshAllModules();
+      });
+    }
+
+    // =========================================================
+    // DISPATCH PLAN VS ACTUAL & POD TRACKING
+    // =========================================================
+    function setPlanFilterMode(mode) {
+      planFilterMode = mode;
+      document.getElementById('btnPlanModeDate').className = mode === 'date' ? 'px-3 py-1 rounded-lg bg-white text-blue-700 shadow-sm' : 'px-3 py-1 rounded-lg text-slate-600';
+      document.getElementById('btnPlanModeMonth').className = mode === 'month' ? 'px-3 py-1 rounded-lg bg-white text-blue-700 shadow-sm' : 'px-3 py-1 rounded-lg text-slate-600';
+      if (mode === 'date') {
+        document.getElementById('planFilterDateInput').classList.remove('hidden');
+        document.getElementById('planFilterMonthInput').classList.add('hidden');
+      } else {
+        document.getElementById('planFilterDateInput').classList.add('hidden');
+        document.getElementById('planFilterMonthInput').classList.remove('hidden');
+      }
+      renderDispatchModule();
+    }
+
+    function autoFetchPlanCustomer() {
+      const t = getActiveTenant();
+      const pNo = document.getElementById('planPartSelect').value;
+      const part = t.parts.find(p => p.partNo === pNo);
+      if (part) document.getElementById('planCustomerInput').value = part.customer;
+    }
+
+    function renderDispatchModule() {
+      const t = getActiveTenant();
+      const sel = document.getElementById('planPartSelect');
+      const prev = sel.value;
+      sel.innerHTML = t.parts.map(p => `<option value="${esc(p.partNo)}">${esc(p.partNo)} - ${esc(p.name)}</option>`).join('');
+      if (prev && t.parts.some(p => p.partNo === prev)) sel.value = prev;
+      autoFetchPlanCustomer();
+
+      const fDate = document.getElementById('planFilterDateInput')?.value || TODAY_STR;
+      const fMonth = document.getElementById('planFilterMonthInput')?.value || MONTH_STR;
+      const matchPeriod = (dt) => planFilterMode === 'date' ? dt === fDate : (dt || '').startsWith(fMonth);
+
+      const periodPlans = t.plans.filter(p => matchPeriod(p.date));
+      const periodDispatches = t.dispatches.filter(d => matchPeriod(d.date));
+
+      document.getElementById('planVsActualDetailBody').innerHTML = periodPlans.length ? periodPlans.map((pl) => {
+        const actual = periodDispatches
+          .filter(d => d.partNo === pl.partNo && d.customer.toLowerCase() === pl.customer.toLowerCase())
+          .reduce((s, d) => s + Number(d.qty), 0);
+        const diff = actual - Number(pl.planQty);
+        const pct = Number(pl.planQty) > 0 ? Math.round((actual / Number(pl.planQty)) * 100) : 100;
+        return `
+          <tr>
+            <td class="py-2 px-2 font-semibold">${esc(pl.customer)}</td>
+            <td class="py-2 px-2 mono font-bold">${esc(pl.partNo)}</td>
+            <td class="py-2 px-2 text-right">${pl.planQty}</td>
+            <td class="py-2 px-2 text-right font-bold text-blue-700">${actual}</td>
+            <td class="py-2 px-2 text-right font-semibold ${diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${diff >= 0 ? '+' + diff : diff}</td>
+            <td class="py-2 px-2 text-right font-extrabold">${pct}%</td>
+            <td class="py-2 px-2 text-center"><button type="button" onclick="deleteDispatchPlan('${esc(pl.id)}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
+          </tr>
+        `;
+      }).join('') : `<tr><td colspan="7" class="py-4 text-center text-slate-400">No dispatch plans found for selected filter</td></tr>`;
+
+      document.getElementById('podTableBody').innerHTML = periodDispatches.length ? periodDispatches.map((d) => {
+        const realIdx = t.dispatches.indexOf(d);
+        const verified = d.podStatus === 'VERIFIED';
+        return `
+          <tr>
+            <td class="py-2 px-2 mono font-bold">${esc(d.docketNo)}<div class="text-[10px] text-slate-400">${esc(d.date)}</div></td>
+            <td class="py-2 px-2">${esc(d.customer)}<div class="text-[10px] text-slate-500">${esc(d.partNo)}</div></td>
+            <td class="py-2 px-2 mono">${esc(d.fgLotNo)} • <strong>${d.qty}</strong></td>
+            <td class="py-2 px-2 mono">${esc(d.vehicleNo)}</td>
+            <td class="py-2 px-2"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${esc(d.podStatus)}</span></td>
+            <td class="py-2 px-2 text-center">
+              <button type="button" onclick="togglePodStatus(${realIdx})" class="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[10px]">
+                ${verified ? 'Reopen' : 'Verify POD'}
+              </button>
+            </td>
+            <td class="py-2 px-2 text-center"><button type="button" onclick="deleteFgOutwardEntry(${realIdx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
+          </tr>
+        `;
+      }).join('') : `<tr><td colspan="7" class="py-4 text-center text-slate-400">No dispatches for selected filter</td></tr>`;
+    }
+
+    function addDispatchPlan(e) {
+      e.preventDefault();
+      const t = getActiveTenant();
+      const partNo = document.getElementById('planPartSelect').value;
+      const part = t.parts.find(p => p.partNo === partNo);
+      t.plans.unshift({
+        id: 'PLN-' + Date.now(),
+        date: document.getElementById('planDateInput').value || TODAY_STR,
+        partNo,
+        partName: part ? part.name : partNo,
+        customer: document.getElementById('planCustomerInput').value.trim(),
+        planQty: Number(document.getElementById('planQtyInput').value)
+      });
+      document.getElementById('planQtyInput').value = '';
+      persistState('Dispatch plan added!');
+      refreshAllModules();
+    }
+
+    function deleteDispatchPlan(planId) {
+      const t = getActiveTenant();
+      requestDeleteConfirmation('Delete Dispatch Plan?', 'Remove this dispatch schedule entry?', () => {
+        t.plans = t.plans.filter(p => p.id !== planId);
+        persistState('Dispatch plan deleted');
+        refreshAllModules();
+      });
+    }
+
+    function togglePodStatus(idx) {
+      const t = getActiveTenant();
+      const d = t.dispatches[idx];
+      if (!d) return;
+      d.podStatus = d.podStatus === 'VERIFIED' ? 'PENDING' : 'VERIFIED';
+      d.podDate = d.podStatus === 'VERIFIED' ? TODAY_STR : '';
+      persistState(`POD marked ${d.podStatus}`);
+      refreshAllModules();
+    }
+
+    // =========================================================
+    // DAILY TASK CHECKLIST (PLAN VS ACTUAL)
+    // =========================================================
+    function renderTasksModule() {
+      const t = getActiveTenant();
+      const fDate = document.getElementById('taskFilterDate')?.value || TODAY_STR;
+      const list = t.tasks.filter(tk => tk.date === fDate);
+      const doneCount = list.filter(tk => tk.done).length;
+      const pct = list.length ? Math.round((doneCount / list.length) * 100) : 0;
+      document.getElementById('taskCompletionBadge').textContent = `${pct}% Done (${doneCount}/${list.length})`;
+
+      document.getElementById('dailyTaskTableBody').innerHTML = list.length ? list.map(tk => `
+        <tr>
+          <td class="py-2 px-2 text-center">
+            <input type="checkbox" ${tk.done ? 'checked' : ''} onchange="toggleTaskDone('${esc(tk.id)}')" class="w-4 h-4 accent-emerald-600 cursor-pointer" />
+          </td>
+          <td class="py-2 px-2 font-semibold ${tk.done ? 'line-through text-slate-400' : 'text-slate-900'}">
+            ${esc(tk.title)}
+            <span class="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-600">${esc(tk.dept)}</span>
+          </td>
+          <td class="py-2 px-2 text-slate-600">${esc(tk.owner)}</td>
+          <td class="py-2 px-2 font-medium text-blue-800">${esc(tk.planTarget)}</td>
+          <td class="py-2 px-2">
+            <input type="text" value="${esc(tk.actualResult)}" onchange="updateTaskActual('${esc(tk.id)}', this.value)"
+              placeholder="Enter actual..." class="crystal-input px-2 py-1 rounded-lg text-xs w-full" />
+          </td>
+          <td class="py-2 px-2 text-center">
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${tk.done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+              ${tk.done ? 'DONE' : 'OPEN'}
+            </span>
+          </td>
+          <td class="py-2 px-2 text-center"><button type="button" onclick="deleteDailyTask('${esc(tk.id)}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Del</button></td>
+        </tr>
+      `).join('') : `<tr><td colspan="7" class="py-4 text-center text-slate-400">No tasks scheduled for ${esc(fDate)}</td></tr>`;
+    }
+
+    function addDailyTask(e) {
+      e.preventDefault();
+      const t = getActiveTenant();
+      t.tasks.unshift({
+        id: 'TSK-' + Date.now(),
+        date: document.getElementById('taskDateInput').value || TODAY_STR,
+        title: document.getElementById('taskTitleInput').value.trim(),
+        dept: document.getElementById('taskDeptSelect').value,
+        owner: document.getElementById('taskOwnerInput').value.trim(),
+        planTarget: document.getElementById('taskPlanTargetInput').value.trim(),
+        actualResult: 'Pending',
+        done: false
+      });
+      document.getElementById('taskTitleInput').value = '';
+      document.getElementById('taskPlanTargetInput').value = '';
+      persistState('Task added to checklist');
+      renderTasksModule();
+    }
+
+    function toggleTaskDone(id) {
+      const t = getActiveTenant();
+      const tk = t.tasks.find(x => x.id === id);
+      if (!tk) return;
+      tk.done = !tk.done;
+      if (tk.done && (!tk.actualResult || tk.actualResult === 'Pending')) tk.actualResult = 'Completed';
+      persistState('Checklist updated');
+      renderTasksModule();
+    }
+
+    function updateTaskActual(id, val) {
+      const t = getActiveTenant();
+      const tk = t.tasks.find(x => x.id === id);
+      if (!tk) return;
+      tk.actualResult = val;
+      persistState('Actual result saved');
+    }
+
+    function deleteDailyTask(id) {
+      const t = getActiveTenant();
+      requestDeleteConfirmation('Delete Checklist Task?', 'Remove this task from the daily log?', () => {
+        t.tasks = t.tasks.filter(x => x.id !== id);
+        persistState('Task removed');
+        renderTasksModule();
+      });
+    }
+
+    // =========================================================
+    // BARCODE / QR SVG GENERATORS & TAG MODAL
+    // =========================================================
+    function generateBarcodeSvg(codeText) {
+      const str = String(codeText || 'AB-ERP');
+      let bars = '';
+      let x = 4;
+      for (let i = 0; i < str.length; i++) {
+        const code = str.charCodeAt(i);
+        const w1 = (code % 3) + 1;
+        const w2 = ((code >> 2) % 2) + 1;
+        bars += `<rect x="${x}" y="0" width="${w1}" height="28" fill="#0f172a"/>`;
+        x += w1 + 2;
+        bars += `<rect x="${x}" y="0" width="${w2}" height="28" fill="#0f172a"/>`;
+        x += w2 + 2;
+      }
+      return `<svg width="100%" height="30" viewBox="0 0 ${Math.max(120, x + 4)} 30" preserveAspectRatio="none">${bars}</svg>`;
+    }
+
+    function generateQrSvg(seedText) {
+      const str = String(seedText || 'AB');
+      let hash = 0;
+      for (let i = 0; i < str.length; i++) hash = ((hash << 5) - hash) + str.charCodeAt(i);
+      let cells = '';
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 7; c++) {
+          const isFinder = (r < 2 && c < 2) || (r < 2 && c > 4) || (r > 4 && c < 2);
+          const bit = ((hash >> ((r * 7 + c) % 24)) & 1) === 1;
+          if (isFinder || bit) {
+            cells += `<rect x="${c * 6}" y="${r * 6}" width="5" height="5" fill="#0f172a"/>`;
+          }
+        }
+      }
+      return `<svg width="42" height="42" viewBox="0 0 42 42">${cells}</svg>`;
+    }
+
+    function openTagPreviewModal(title, htmlContent) {
+      activeTagPrintHtml = htmlContent;
+      document.getElementById('tagPreviewTitle').textContent = title;
+      document.getElementById('tagPreviewBody').innerHTML = htmlContent;
+      document.getElementById('tagPreviewModal').classList.remove('hidden');
       if (typeof lucide !== 'undefined') lucide.createIcons();
     }
 
