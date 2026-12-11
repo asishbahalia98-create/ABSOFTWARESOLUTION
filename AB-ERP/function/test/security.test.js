@@ -290,7 +290,7 @@ test("GRN and issue rows expose an administrator-only stock preview button", () 
 test("stock posting route stages ledger, balance and audit writes in one Appwrite transaction", () => {
   assert.match(backend, /action === "post_stock"/);
   assert.match(backend, /STOCK_POSTING_ENABLED !== "true"/);
-  assert.match(backend, /tablesdb\\/transactions/);
+  assert.match(backend, /tablesdb\/transactions/);
   assert.match(backend, /action: "increment"/);
   assert.match(backend, /action: "decrement"/);
   assert.match(backend, /min: 0/);
