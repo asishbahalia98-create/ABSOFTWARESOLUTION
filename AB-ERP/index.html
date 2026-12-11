@@ -329,6 +329,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
  let activeModule='materials', activeColumns=[], currentRows=[], editingId=null, currentPage='Overview';
  let currentOffset=0, currentTotal=0, pageSize=50;
  let companyOptions=[], companyOptionsLoaded=false;
+ function currentRole(){return String(window.erpVerifiedBackendData?.user?.role||'viewer').trim().toLowerCase().replace(/[ -]+/g,'_');}
  const config={
   materials:{title:'Material Master',desc:'Material codes, categories, units, minimum, maximum and reorder stock levels.',fields:['material_code','material_name','material_category','unit','minimum_stock','maximum_stock','reorder_level','status']},
   grn:{title:'GRN Inward',desc:'Goods receipt, supplier, lot and inward quantity.',fields:['grn_number','grn_date','supplier_name','material_code','material_name','lot_number','quantity','unit','rate','total_amount']},
@@ -366,7 +367,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
  async function selectModule(key){
   activeModule=key;currentOffset=0;editingId=null;document.getElementById('liveFormWrap').classList.add('hidden');
   const c=config[key];document.getElementById('liveTitle').textContent=c.title;document.getElementById('liveDescription').textContent=c.desc;
-  const role=window.erpVerifiedBackendData?.user?.role||'viewer';
+  const role=currentRole();
   const canWrite=(role==='master_admin'||role==='company_admin')&&!c.readOnly;
   document.getElementById('newRecord').classList.toggle('hidden',!canWrite||(key==='companies'&&role!=='master_admin')||(key==='users'&&role!=='master_admin'));
   renderTabs(currentPage);
@@ -384,7 +385,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
  }
  function buildFields(row={}){
   const wrap=document.getElementById('recordFields');wrap.replaceChildren();
-  const role=window.erpVerifiedBackendData?.user?.role||'viewer';
+  const role=currentRole();
   const allowed=activeColumns.filter(c=>!['$id','$createdAt','$updatedAt','created_at'].includes(c.key)&&(c.key!=='company_id'||role==='master_admin'));
   allowed.forEach(col=>{
    const label=document.createElement('label');label.textContent=col.key.replaceAll('_',' ').replace(/\b\w/g,x=>x.toUpperCase());
@@ -426,7 +427,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
    const head=document.getElementById('liveHead');head.replaceChildren();
    const hr=document.createElement('tr');[...fields,'Actions'].forEach(k=>{const th=document.createElement('th');th.textContent=k;hr.appendChild(th)});head.appendChild(hr);
    const body=document.getElementById('liveRows');body.replaceChildren();
-   const role=window.erpVerifiedBackendData?.user?.role||'viewer';
+   const role=currentRole();
    const canWrite=(role==='master_admin'||role==='company_admin')&&!config[activeModule]?.readOnly;
    currentRows.forEach(row=>{
     const tr=document.createElement('tr');
@@ -448,7 +449,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   }catch(e){setStatus('Load error: '+e.message);}
  }
  async function openEdit(row){
-  const role=window.erpVerifiedBackendData?.user?.role||'viewer';
+  const role=currentRole();
   if(role==='master_admin'&&activeColumns.some(c=>c.key==='company_id'))await ensureCompanyOptions();
   editingId=row.$id;document.getElementById('formTitle').textContent='Edit Record';
   buildFields(row);document.getElementById('liveFormWrap').classList.remove('hidden');
@@ -460,7 +461,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
  document.getElementById('pagePrev').onclick=()=>loadRows(Math.max(0,currentOffset-pageSize));
  document.getElementById('pageNext').onclick=()=>loadRows(currentOffset+pageSize);
  document.getElementById('newRecord').onclick=async()=>{
-  const role=window.erpVerifiedBackendData?.user?.role||'viewer';
+  const role=currentRole();
   if(role==='master_admin'&&activeColumns.some(c=>c.key==='company_id')){
    try{await ensureCompanyOptions();}
    catch(e){setStatus('Company list load error: '+e.message);return;}
