@@ -14,7 +14,7 @@ const TABLES = {
   stock_balances: { id: "stock_balances", name: "Stock Balances", readOnly: true },
   audit_logs: { id: "6b1bd6f30000545c6649", name: "Audit Logs", readOnly: true }
 };
-const ADMIN_EMAIL = (process.env.MASTER_ADMIN_EMAIL || "asishbahalia98@gmail.com").trim().toLowerCase();
+const MASTER_ADMIN_USER_ID = String(process.env.MASTER_ADMIN_USER_ID || "").trim();
 const json = (value) => JSON.stringify(value);
 const queryEqual = (key, value) => json({ method: "equal", column: key, values: [value] });
 
@@ -114,16 +114,16 @@ module.exports = async ({ req, res, log, error }) => {
     let profile = null;
     let role = "unmapped";
     let companyId = "";
-    const isMasterAdmin = email === ADMIN_EMAIL;
+    const isMasterAdmin = Boolean(MASTER_ADMIN_USER_ID) && authUser.$id === MASTER_ADMIN_USER_ID;
     if (isMasterAdmin) {
       role = "master_admin";
       companyId = "*";
     } else {
       const usersTable = TABLES.users;
-      const userRows = await listRows(usersTable.id, [queryEqual("email", email)]);
+      const userRows = await listRows(usersTable.id, [queryEqual("auth_user_id", authUser.$id)]);
       const matches = userRows.rows || [];
       if (matches.length !== 1) {
-        return res.json({ ok: false, message: matches.length ? "Duplicate ERP user email mapping. Contact administrator." : "Your Appwrite account is not mapped to an active ERP user. Ask the administrator to add your email in Users." }, 403, cors);
+        return res.json({ ok: false, message: matches.length ? "Duplicate ERP user email mapping. Contact administrator." : "Your Appwrite account is not mapped to an active ERP user. Ask the administrator to add your Appwrite User ID in Users.auth_user_id." }, 403, cors);
       }
       profile = matches[0];
       if (String(profile.status || "").trim().toLowerCase() !== "active") {
