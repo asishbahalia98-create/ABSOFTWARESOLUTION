@@ -162,3 +162,19 @@ test("audit payload maps actor to existing user_id and stores before/after JSON"
   assert.deepEqual(JSON.parse(data.before_json), { status: "old" });
   assert.deepEqual(JSON.parse(data.after_json), { status: "new" });
 });
+
+
+test("successful record operations attempt an audit log with before and after snapshots", () => {
+  assert.match(backend, /const writeAuditLog = async/);
+  assert.match(backend, /buildAuditLogData\(/);
+  assert.match(backend, /action, module: moduleKey, recordId:/);
+  assert.match(backend, /before: action === "update" \? beforeRecord : null/);
+  assert.match(backend, /after: saved/);
+  assert.match(backend, /auditLogged/);
+  assert.match(backend, /Audit log write failed after/);
+});
+
+test("stock ledger remains read-only until a complete posting engine is verified", () => {
+  assert.match(backend, /stock_ledger: \{ id: "[^"]+", name: "Stock Ledger", readOnly: true \}/);
+  assert.match(backend, /table\.readOnly && action !== "list"/);
+});
