@@ -23,6 +23,20 @@ jobs:
       - name: Run backend security regression tests
         working-directory: AB-ERP/function
         run: npm test
+      - name: Verify Masters schema lookup regression
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const html = fs.readFileSync('AB-ERP/index.html', 'utf8');
+          const required = [
+            "const tableKey={material:'materials',company:'companies',users:'users'}[key];",
+            "t=>(tableKey&&t.key===tableKey)||t.name===tableName||t.expectedName===tableName"
+          ];
+          for (const snippet of required) {
+            if (!html.includes(snippet)) throw new Error('Masters schema lookup regression: missing ' + snippet);
+          }
+          console.log('Masters schema lookup uses backend table keys with display-name fallback.');
+          NODE
       - name: Check inline frontend JavaScript syntax
         run: |
           node <<'NODE'
