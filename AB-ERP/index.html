@@ -220,4 +220,157 @@
  }catch(e){status.textContent=e.message;}
 })();
 </script>
+
+<style>
+#liveWorkspace{margin-top:18px}#liveWorkspace .toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+#liveWorkspace .fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#liveWorkspace label{display:block;color:#aebed3;font-size:12px}
+#liveWorkspace input,#liveWorkspace select{display:block;width:100%;margin-top:5px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#0b1526;color:white}
+#liveWorkspace table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}
+#liveWorkspace th,#liveWorkspace td{padding:10px;border-bottom:1px solid var(--line);text-align:left}
+#liveWorkspace th{color:#9fb2cc}#liveWorkspace .actions{display:flex;gap:6px}
+#liveWorkspace .smallbtn{padding:6px 9px;border:1px solid var(--line);background:#20314a;color:#eaf2ff;border-radius:7px;cursor:pointer}
+#liveWorkspace .danger{border-color:#78434b;color:#ffb4b4}
+#liveWorkspace .statusline{color:var(--muted);font-size:12px;white-space:pre-wrap;margin:10px 0}
+#liveWorkspace .tabrow{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+#liveWorkspace .tabrow button.active{background:#29466b;border-color:var(--blue)}
+@media(max-width:650px){#liveWorkspace .fields{grid-template-columns:1fr 1fr}}
+</style>
+<section id="liveWorkspace" class="hidden">
+ <div class="card">
+  <div class="toolbar"><div><div class="section" id="liveTitle" style="margin:0">Workspace</div><div class="sub" id="liveDescription">Live Appwrite records</div></div><button class="btn" id="newRecord">+ Add New</button></div>
+  <div class="tabrow" id="liveTabs"></div>
+  <div id="liveFormWrap" class="hidden" style="border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0">
+   <div class="toolbar"><b id="formTitle">New Record</b><button class="smallbtn" id="cancelForm">Cancel</button></div>
+   <form id="recordForm"><div class="fields" id="recordFields"></div><div style="margin-top:14px"><button class="btn" type="submit">Save Record</button></div></form>
+  </div>
+  <div id="liveStatus" class="statusline">Loading records…</div>
+  <div style="overflow:auto"><table><thead id="liveHead"></thead><tbody id="liveRows"></tbody></table></div>
+ </div>
+</section>
+<script>
+(()=> {
+ const API='https://absoftwaresolution.sgp.appwrite.run/api';
+ const workspace=document.getElementById('liveWorkspace');
+ if(!workspace) return;
+ let activeModule='materials', activeColumns=[], currentRows=[], editingId=null, currentPage='Overview';
+ const config={
+  materials:{title:'Material Master',desc:'Material codes, categories, units and stock limits.',fields:['material_code','material_name','material_category','unit','minimum_stock','maximum_stock','status']},
+  grn:{title:'GRN Inward',desc:'Goods receipt, supplier, lot and inward quantity.',fields:['grn_number','grn_date','supplier_name','material_code','material_name','lot_number','quantity','unit','rate','total_amount']},
+  issues:{title:'Material Issue',desc:'Lot-wise material issue to machine and department.',fields:['issue_number','issue_date','material_code','material_name','lot_number','grn_number','quantity','unit','machine_number','department']},
+  companies:{title:'Companies',desc:'Company records (Master Admin only).',fields:[]},
+  users:{title:'User Master',desc:'Company user profiles and role assignments.',fields:[]}
+ };
+ const moduleForPage={Masters:['materials','companies','users'],Inventory:['grn','issues'],Production:[],Dispatch:[],Reports:[],Administration:['users']};
+ function setStatus(message){document.getElementById('liveStatus').textContent=message;}
+ async function call(action,data={}){
+  const token=await account.createJWT();
+  const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token.jwt,'X-Appwrite-User-JWT':token.jwt},body:JSON.stringify({action,module:activeModule,...data})});
+  let result={};try{result=await r.json()}catch(_){}
+  if(!r.ok||!result.ok) throw new Error(result.message||'Request failed ('+r.status+')');
+  return result;
+ }
+ function button(text,fn,cls='smallbtn'){const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=text;b.onclick=fn;return b;}
+ function renderTabs(page){
+  const tabs=document.getElementById('liveTabs');tabs.replaceChildren();
+  (moduleForPage[page]||[]).forEach(key=>tabs.appendChild(button(config[key].title,()=>selectModule(key),key===activeModule?'smallbtn active':'smallbtn')));
+ }
+ async function selectModule(key){
+  activeModule=key;editingId=null;document.getElementById('liveFormWrap').classList.add('hidden');
+  const c=config[key];document.getElementById('liveTitle').textContent=c.title;document.getElementById('liveDescription').textContent=c.desc;
+  document.getElementById('newRecord').classList.toggle('hidden',key==='companies'&&verifiedBackendData?.user?.role!=='master_admin');
+  renderTabs(currentPage);
+  await loadRows();
+ }
+ function buildFields(row={}){
+  const wrap=document.getElementById('recordFields');wrap.replaceChildren();
+  const allowed=activeColumns.filter(c=>!['$id','$createdAt','$updatedAt','company_id','created_at'].includes(c.key));
+  allowed.forEach(col=>{
+   const label=document.createElement('label');label.textContent=col.key.replaceAll('_',' ').replace(/\b\w/g,x=>x.toUpperCase());
+   let input=document.createElement('input');input.name=col.key;
+   const t=String(col.type||'').toLowerCase();
+   input.type=t.includes('double')||t.includes('integer')||t.includes('float')||t.includes('numeric')?'number':t.includes('datetime')?'datetime-local':'text';
+   if(input.type==='number') input.step='any';
+   if(input.type==='datetime-local'&&row[col.key]) input.value=String(row[col.key]).slice(0,16);
+   else if(row[col.key]!==undefined&&row[col.key]!==null) input.value=row[col.key];
+   if(col.required) input.required=true;
+   label.appendChild(input);wrap.appendChild(label);
+  });
+ }
+ async function loadRows(){
+  setStatus('Appwrite se records load ho rahe hain…');
+  try{
+   const result=await call('list');currentRows=result.rows||[];
+   const schema=(verifiedBackendData?.tables||[]).find(t=>t.key===activeModule);
+   activeColumns=schema?.columns||[];
+   const fields=activeColumns.filter(c=>!['$id','$createdAt','$updatedAt'].includes(c.key)).map(c=>c.key);
+   const head=document.getElementById('liveHead');head.replaceChildren();
+   const hr=document.createElement('tr');[...fields,'Actions'].forEach(k=>{const th=document.createElement('th');th.textContent=k;hr.appendChild(th)});head.appendChild(hr);
+   const body=document.getElementById('liveRows');body.replaceChildren();
+   currentRows.forEach(row=>{
+    const tr=document.createElement('tr');
+    fields.forEach(k=>{const td=document.createElement('td');td.textContent=row[k]===undefined?'':String(row[k]);tr.appendChild(td)});
+    const td=document.createElement('td');td.className='actions';
+    td.appendChild(button('Edit',()=>openEdit(row)));
+    if(verifiedBackendData?.user?.role==='master_admin'||verifiedBackendData?.user?.role==='company_admin')
+     td.appendChild(button('Delete',()=>removeRow(row.$id),'smallbtn danger'));
+    tr.appendChild(td);body.appendChild(tr);
+   });
+   setStatus(currentRows.length+' record(s) loaded. '+(currentRows.length===100?'Showing first 100 records.':''));
+  }catch(e){setStatus('Load error: '+e.message);}
+ }
+ function openEdit(row){
+  editingId=row.$id;document.getElementById('formTitle').textContent='Edit Record';
+  buildFields(row);document.getElementById('liveFormWrap').classList.remove('hidden');
+ }
+ async function removeRow(id){
+  if(!confirm('Kya aap is record ko delete karna chahte hain?')) return;
+  try{await call('delete',{rowId:id});await loadRows()}catch(e){setStatus('Delete error: '+e.message)}
+ }
+ document.getElementById('newRecord').onclick=()=>{
+  editingId=null;document.getElementById('formTitle').textContent='New Record';buildFields({});
+  document.getElementById('liveFormWrap').classList.remove('hidden');
+ };
+ document.getElementById('cancelForm').onclick=()=>document.getElementById('liveFormWrap').classList.add('hidden');
+ document.getElementById('recordForm').onsubmit=async event=>{
+  event.preventDefault();const data={};
+  new FormData(event.currentTarget).forEach((v,k)=>{
+   const col=activeColumns.find(c=>c.key===k);const numeric=['double','integer','float','numeric','bigint'].includes(String(col?.type||'').toLowerCase());
+   data[k]=numeric?(v===''?null:Number(v)):v;
+  });
+  try{
+   await call(editingId?'update':'create',{rowId:editingId||undefined,data});
+   document.getElementById('liveFormWrap').classList.add('hidden');event.currentTarget.reset();await loadRows();
+  }catch(e){setStatus('Save error: '+e.message)}
+ };
+ function openPage(page){
+  currentPage=page;
+  const dynamic=['Inventory','Production','Dispatch','Reports','Administration'].includes(page);
+  workspace.classList.toggle('hidden',!dynamic);
+  if(!dynamic)return;
+  document.getElementById('overviewContent').classList.add('hidden');
+  document.getElementById('mastersContent').classList.add('hidden');
+  document.getElementById('modulePendingContent').classList.add('hidden');
+  renderTabs(page);
+  const options=moduleForPage[page]||[];
+  if(options.length){selectModule(options[0]);return;}
+  document.getElementById('liveTitle').textContent=page;
+  document.getElementById('liveDescription').textContent=page==='Production'||page==='Dispatch'
+   ?'Is module ke liye Appwrite table abhi create nahi hui hai. Existing data ko bina approval touch nahi kiya jayega.'
+   :page==='Reports'?'Existing GRN aur Material Issue records ke basic report ke liye Inventory tab kholiye.':'Administration';
+  document.getElementById('newRecord').classList.add('hidden');
+  document.getElementById('liveHead').replaceChildren();document.getElementById('liveRows').replaceChildren();
+  setStatus(page==='Production'||page==='Dispatch'?'Database table provisioning required.':'Select a module to continue.');
+ }
+ const oldNav=document.querySelectorAll('.nav button');
+ oldNav.forEach(b=>b.addEventListener('click',()=>setTimeout(()=>openPage(b.dataset.page),0)));
+ document.querySelectorAll('.module').forEach(card=>card.addEventListener('click',()=>{
+  const title=card.querySelector('h3')?.textContent||'';
+  const page=title==='Masters'?'Masters':title==='GRN Inward'||title==='Material Issue'?'Inventory':title==='Production'?'Production':title==='Dispatch Planning'?'Dispatch':title==='Administration'?'Administration':'Reports';
+  const nav=document.querySelector('.nav button[data-page="'+page+'"]');if(nav)nav.click();
+ }));
+ const oldShow=window.showERPWorkspace;
+})();
+</script>
+
 </body></html>
