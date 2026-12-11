@@ -266,7 +266,7 @@
  const moduleForPage={Masters:['materials','companies','users'],Inventory:['grn','issues'],Production:[],Dispatch:[],Reports:[],Administration:['users']};
  function setStatus(message){document.getElementById('liveStatus').textContent=message;}
  async function call(action,data={}){
-  const token=await account.createJWT();
+  const token=await window.erpAccount.createJWT();
   const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token.jwt,'X-Appwrite-User-JWT':token.jwt},body:JSON.stringify({action,module:activeModule,...data})});
   let result={};try{result=await r.json()}catch(_){}
   if(!r.ok||!result.ok) throw new Error(result.message||'Request failed ('+r.status+')');
@@ -314,7 +314,7 @@
     fields.forEach(k=>{const td=document.createElement('td');td.textContent=row[k]===undefined?'':String(row[k]);tr.appendChild(td)});
     const td=document.createElement('td');td.className='actions';
     td.appendChild(button('Edit',()=>openEdit(row)));
-    if(verifiedBackendData?.user?.role==='master_admin'||verifiedBackendData?.user?.role==='company_admin')
+    if(window.erpVerifiedBackendData?.user?.role==='master_admin'||window.erpVerifiedBackendData?.user?.role==='company_admin')
      td.appendChild(button('Delete',()=>removeRow(row.$id),'smallbtn danger'));
     tr.appendChild(td);body.appendChild(tr);
    });
@@ -347,10 +347,11 @@
  };
  function openPage(page){
   currentPage=page;
-  const dynamic=['Inventory','Production','Dispatch','Reports','Administration'].includes(page);
+  const dynamic=['Masters','Inventory','Production','Dispatch','Reports','Administration'].includes(page);
   workspace.classList.toggle('hidden',!dynamic);
   if(!dynamic)return;
   document.getElementById('overviewContent').classList.add('hidden');
+  document.getElementById('mastersContent').classList.add('hidden');
   document.getElementById('mastersContent').classList.add('hidden');
   document.getElementById('modulePendingContent').classList.add('hidden');
   renderTabs(page);
