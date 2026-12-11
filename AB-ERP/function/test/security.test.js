@@ -247,3 +247,11 @@ test("audit logger uses authenticated request context captured before writes", (
   assert.match(auditLogger, /userId: authenticatedUserId/);
   assert.doesNotMatch(auditLogger, /userId: authUser\.\$id/);
 });
+
+
+test("GRN and issue rows expose an administrator-only stock preview button", () => {
+  assert.match(frontend, /async function previewStock\(rowId\)/);
+  assert.match(frontend, /call\('preview_post',\{rowId\}\)/);
+  assert.match(frontend, /activeModule==='grn'\|\|activeModule==='issues'/);
+  assert.match(frontend, /button\('Preview Stock',\(\)=>previewStock\(row\.\$id\)\)/);
+});
