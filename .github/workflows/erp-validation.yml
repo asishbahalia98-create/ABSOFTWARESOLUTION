@@ -3,6 +3,7 @@ name: ERP code validation
 on:
   push:
     branches:
+      - main
       - erp-functional-modules
   pull_request:
     branches:
