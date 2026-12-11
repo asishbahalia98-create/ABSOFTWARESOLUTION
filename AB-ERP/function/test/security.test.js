@@ -1,0 +1,38 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const backend = fs.readFileSync(path.join(__dirname, "../src/main.js"), "utf8");
+const frontend = fs.readFileSync(path.join(__dirname, "../../index.html"), "utf8");
+
+test("backend uses the existing verified Appwrite table IDs", () => {
+  for (const id of [
+    "6b1abd0c00111379fe76",
+    "6b1ac452000da3cb04fd",
+    "6b1ac5ae000ded8cd3f7",
+    "6b1ac71400259438b2ff",
+    "6b1ac8c1003920dab4ce"
+  ]) assert.ok(backend.includes(id), "Missing configured table ID: " + id);
+});
+
+test("company identity is derived on the server, not accepted from browser writes", () => {
+  assert.match(backend, /queryEqual\("company_id",\s*companyId\)/);
+  assert.match(backend, /key === "company_id"/);
+  assert.match(backend, /clean\.company_id\s*=\s*companyId/);
+});
+
+test("write operations are restricted to trusted ERP roles", () => {
+  assert.match(backend, /role === "master_admin" \|\| role === "company_admin"/);
+  assert.match(backend, /role === "viewer" && action !== "list"/);
+  assert.match(backend, /role === "sub_user" && action !== "list"/);
+});
+
+test("API keys are not embedded in the browser bundle", () => {
+  assert.doesNotMatch(frontend, /APPWRITE_API_KEY|X-Appwrite-Key/);
+});
+
+test("unprovisioned modules fail closed instead of creating fake records", () => {
+  assert.match(backend, /This module is not provisioned yet/);
+  assert.doesNotMatch(backend, /production:\s*\{|dispatch:\s*\{/);
+});
