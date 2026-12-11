@@ -387,10 +387,15 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   const wrap=document.getElementById('recordFields');wrap.replaceChildren();
   const role=currentRole();
   const formColumns=[...activeColumns];
-  // The Companies table requires company_name. Keep this required field visible
-  // even if the verified schema metadata omits it from the frontend field map.
-  if(activeModule==='companies'&&!formColumns.some(c=>c.key==='company_name')){
-   formColumns.unshift({key:'company_name',type:'text',required:true});
+  // Appwrite Companies requires both company_code and company_name.
+  // Keep both fields visible even if schema metadata omits them from the form map.
+  if(activeModule==='companies'){
+   if(!formColumns.some(c=>c.key==='company_code')){
+    formColumns.unshift({key:'company_code',type:'text',required:true});
+   }
+   if(!formColumns.some(c=>c.key==='company_name')){
+    formColumns.unshift({key:'company_name',type:'text',required:true});
+   }
   }
   const allowed=formColumns.filter(c=>!['$id','$createdAt','$updatedAt','created_at'].includes(c.key)&&(c.key!=='company_id'||role==='master_admin'));
   allowed.forEach(col=>{
