@@ -147,4 +147,5 @@ function calculateLotBalance(ledgerRows, expectedUnit) {
   if (quantity < -1e-9) throw new Error("Existing stock ledger has a negative lot balance");
   return Math.max(0, quantity);
 }
-\nmodule.exports = { stockLedgerRowId, buildStockLedgerData, buildAuditLogData, buildSourceStockMovement, calculateLotBalance };
+
+module.exports = { stockLedgerRowId, buildStockLedgerData, buildAuditLogData, buildSourceStockMovement, calculateLotBalance };
