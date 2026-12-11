@@ -8,7 +8,7 @@ const TABLES = {
 };
 const ADMIN_EMAIL = (process.env.MASTER_ADMIN_EMAIL || "asishbahalia98@gmail.com").trim().toLowerCase();
 const json = (value) => JSON.stringify(value);
-const queryEqual = (key, value) => 'equal("' + key + '",[' + json(value) + '])';
+const queryEqual = (key, value) => json({ method: "equal", column: key, values: [value] });
 
 module.exports = async ({ req, res, log, error }) => {
   const origin = req.headers.origin || "";
@@ -97,11 +97,11 @@ module.exports = async ({ req, res, log, error }) => {
         return res.json({ ok: false, message: matches.length ? "Duplicate ERP user email mapping. Contact administrator." : "Your Appwrite account is not mapped to an active ERP user. Ask the administrator to add your email in Users." }, 403, cors);
       }
       profile = matches[0];
-      if (String(profile.status || "").toLowerCase() !== "active") {
+      if (String(profile.status || "").trim().toLowerCase() !== "active") {
         return res.json({ ok: false, message: "Your ERP user account is inactive. Contact administrator." }, 403, cors);
       }
       companyId = String(profile.company_id || "");
-      role = String(profile.role || "viewer").toLowerCase();
+      role = String(profile.role || "viewer").trim().toLowerCase().replace(/[ -]+/g, "_");
       if (!companyId) return res.json({ ok: false, message: "Your ERP user has no company mapping." }, 403, cors);
     }
 
