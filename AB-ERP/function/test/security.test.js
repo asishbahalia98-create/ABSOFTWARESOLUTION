@@ -36,3 +36,11 @@ test("unprovisioned modules fail closed instead of creating fake records", () =>
   assert.match(backend, /This module is not provisioned yet/);
   assert.doesNotMatch(backend, /production:\s*\{|dispatch:\s*\{/);
 });
+
+test("Reports page is read-only and clearly labels its inward/issue difference", () => {
+  assert.match(frontend, /async function loadBasicReport\(\)/);
+  assert.match(frontend, /GRN Inward Qty/);
+  assert.match(frontend, /Material Issue Qty/);
+  assert.match(frontend, /Difference stock balance nahi hai/);
+  assert.match(frontend, /if\(page==='Reports'\)\{loadBasicReport\(\);return;\}/);
+});
