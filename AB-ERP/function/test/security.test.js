@@ -51,7 +51,7 @@ test("read-only report keeps different units separate", () => {
   assert.match(frontend, /code\+'::'\+name\+'::'\+unit/);
   assert.match(frontend, /'Unit'/);
   assert.match(frontend, /item\.unit/);
-  assert.match(frontend, /adhiktam 100 records/);
+  assert.match(frontend, /sabhi available pages ke records/);
 });
 
 
