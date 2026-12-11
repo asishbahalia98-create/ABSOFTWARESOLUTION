@@ -306,3 +306,11 @@ test("ERP identity mapping uses Appwrite auth_user_id and configured master admi
   assert.doesNotMatch(backend, /queryEqual\("email", email\)/);
   assert.doesNotMatch(backend, /MASTER_ADMIN_EMAIL/);
 });
+
+
+test("Material Master exposes user-defined minimum, maximum and reorder stock fields without inventing schema columns", () => {
+  assert.match(frontend, /minimum_stock.*maximum_stock.*reorder_level/);
+  assert.match(frontend, /fields:\['Company ID','Material Code','Material Name','Category','Unit','Minimum Stock','Maximum Stock','Reorder Level','Status'\]/);
+  assert.match(frontend, /!fields\.includes\('reorder_level'\)/);
+  assert.match(frontend, /existing data unchanged rahega/);
+});
