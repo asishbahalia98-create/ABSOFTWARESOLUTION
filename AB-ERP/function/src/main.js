@@ -248,6 +248,7 @@ module.exports = async ({ req, res, log, error }) => {
       const auditRowId = crypto.randomUUID().replace(/-/g, "");
       const operations = [
         { action: "create", databaseId, tableId: ledger.id, rowId: movement.rowId, data: movement.data },
+        ...(currentBalance ? [{ action: "update", databaseId, tableId: balances.id, rowId: balanceId, data: { updated_at: now } }] : []),
         balanceOperation,
         { action: "create", databaseId, tableId: audit.id, rowId: auditRowId, data: auditData }
       ];
