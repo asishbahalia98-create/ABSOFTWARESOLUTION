@@ -57,7 +57,7 @@
    try{token=await account.createJWT();}
    catch(e){throw new Error('Appwrite JWT request failed: '+(e.message||'Unknown error'));}
    let response;
-   try{response=await fetch(FUNCTION_URL,{method:'GET',headers:{'X-Appwrite-User-JWT':token.jwt}});}
+   try{response=await fetch(FUNCTION_URL,{method:'GET',headers:{'Authorization':'Bearer '+token.jwt,'X-Appwrite-User-JWT':token.jwt}});}
    catch(e){throw new Error('Backend Function request failed (check Function CORS and deployment): '+(e.message||'Network error'));}
    let data={};
    try{data=await response.json();}catch(_){}
