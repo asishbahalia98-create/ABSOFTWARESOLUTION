@@ -40,6 +40,7 @@
   <div id="tableConnectionStatus" class="status">Checking existing ERP tables…</div>
  </div>
  <div class="notice"><b>Initial setup stage:</b> Appwrite project connection and sign-in are configured. Transaction screens, live stock totals, company-level permissions and reports will be enabled after the database table IDs and actual column schemas are verified. Do not enter business transactions in this setup preview yet.</div>
+ </div>
 
  <section id="mastersContent" class="hidden">
   <div class="card" style="margin-bottom:16px">
@@ -60,6 +61,14 @@
     </table>
    </div>
    <div class="notice" style="margin-top:16px"><b>Read-only setup:</b> Existing database records ko preserve kiya jayega. Add, Edit, Delete aur Import abhi disabled hain. Company-wise authorization aur backend CRUD validation complete hone ke baad hi enable honge.</div>
+  </div>
+ </section>
+
+ <section id="modulePendingContent" class="hidden">
+  <div class="card">
+   <div class="section" id="pendingModuleTitle" style="margin-top:0">Module setup</div>
+   <p class="sub" id="pendingModuleMessage">This module will be enabled after its database fields and company-level permissions are verified.</p>
+   <div class="notice">Setup preview only. No transaction entry is enabled yet, so existing business data remains protected.</div>
   </div>
  </section>
 
@@ -108,8 +117,9 @@
    (data.tables||[]).forEach(table=>{
     const item=document.createElement('li');
     item.style.margin='5px 0';
-    item.textContent=(table.name||table.expectedName||table.id)+': '+(table.connected?'Connected':'Not connected');
-    item.style.color=table.connected?'#5eead4':'#f6c76b';
+    const schemaText=table.connected?(table.schemaVerified?' · schema verified ('+(table.columns?.length||0)+' columns)':' · schema not verified'):'';
+    item.textContent=(table.name||table.expectedName||table.id)+': '+(table.connected?'Connected':'Not connected')+schemaText;
+    item.style.color=table.connected&&table.schemaVerified?'#5eead4':'#f6c76b';
     list.appendChild(item);
    });
    target.appendChild(list);
@@ -196,10 +206,16 @@
   document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>{
    document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));
    b.classList.add('active');
-   document.getElementById('pageTitle').textContent=b.dataset.page;
-   const isMasters=b.dataset.page==='Masters';
-   document.getElementById('overviewContent').classList.toggle('hidden',isMasters);
-   document.getElementById('mastersContent').classList.toggle('hidden',!isMasters);
+   const page=b.dataset.page;
+   document.getElementById('pageTitle').textContent=page;
+   document.getElementById('overviewContent').classList.toggle('hidden',page!=='Overview');
+   document.getElementById('mastersContent').classList.toggle('hidden',page!=='Masters');
+   const pending=document.getElementById('modulePendingContent');
+   pending.classList.toggle('hidden',page==='Overview'||page==='Masters');
+   if(page!=='Overview'&&page!=='Masters'){
+    document.getElementById('pendingModuleTitle').textContent=page+' setup';
+    document.getElementById('pendingModuleMessage').textContent=page+' will be enabled after its exact Appwrite schema, company isolation and role permissions are verified. No sample transactions are shown.';
+   }
   }));
  }catch(e){status.textContent=e.message;}
 })();
