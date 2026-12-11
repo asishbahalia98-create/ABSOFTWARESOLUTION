@@ -8,7 +8,9 @@ const TABLES = {
   production_orders: { id: "6b1bc52b00014ef01a9f", name: "Production Orders", readOnly: true },
   production_consumption: { id: "6b1bcb2d00118220a944", name: "Production Consumption", readOnly: true },
   production_returns: { id: "6b1bcd3f00366b77bbbc", name: "Production Returns", readOnly: true },
-  dispatch: { id: "6b1bceea0008b559ddfc", name: "Dispatch", readOnly: true }
+  dispatch: { id: "6b1bceea0008b559ddfc", name: "Dispatch", readOnly: true },
+  stock_ledger: { id: "6b1bd3f1002ae30d27f2", name: "Stock Ledger", readOnly: true },
+  audit_logs: { id: "6b1bd6f30000545c6649", name: "Audit Logs", readOnly: true }
 };
 const ADMIN_EMAIL = (process.env.MASTER_ADMIN_EMAIL || "asishbahalia98@gmail.com").trim().toLowerCase();
 const json = (value) => JSON.stringify(value);
