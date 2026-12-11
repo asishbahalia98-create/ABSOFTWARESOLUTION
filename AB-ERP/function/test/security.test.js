@@ -237,3 +237,12 @@ test("backend exposes stock posting preview only and does not write ledger rows 
   assert.match(backend, /Preview only\. No stock or source record has been changed/);
   assert.match(backend, /Live posting remains disabled pending concurrency-safe transaction controls/);
 });
+
+
+test("audit logger uses authenticated request context captured before writes", () => {
+  assert.match(backend, /let authenticatedUserId = ""/);
+  assert.match(backend, /authenticatedUserId = String\(authUser\.\$id \|\| ""\)/);
+  assert.match(backend, /authenticatedCompanyId = companyId/);
+  assert.match(backend, /userId: authenticatedUserId/);
+  assert.doesNotMatch(backend, /userId: authUser\.\$id/);
+});
