@@ -243,6 +243,7 @@ test("audit logger uses authenticated request context captured before writes", (
   assert.match(backend, /let authenticatedUserId = ""/);
   assert.match(backend, /authenticatedUserId = String\(authUser\.\$id \|\| ""\)/);
   assert.match(backend, /authenticatedCompanyId = companyId/);
-  assert.match(backend, /userId: authenticatedUserId/);
-  assert.doesNotMatch(backend, /userId: authUser\.\$id/);
+  const auditLogger = backend.slice(backend.indexOf("const writeAuditLog"), backend.indexOf("try {", backend.indexOf("const writeAuditLog")));
+  assert.match(auditLogger, /userId: authenticatedUserId/);
+  assert.doesNotMatch(auditLogger, /userId: authUser\.\$id/);
 });
