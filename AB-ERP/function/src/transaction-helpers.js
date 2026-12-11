@@ -129,6 +129,37 @@ function buildSourceStockMovement(moduleKey, source, context, ledgerColumns) {
   };
 }
 
+
+function stockBalanceRowId(companyId, materialCode, lotNumber, unit) {
+  const parts = [companyId, materialCode, lotNumber, unit].map(value => String(value || "").trim());
+  if (parts.some(value => !value)) throw new Error("Company, material, lot and unit are required for a stock balance key");
+  return createHash("sha256").update(JSON.stringify(parts), "utf8").digest("hex").slice(0, 32);
+}
+
+function buildStockBalanceData(input, context, availableColumns) {
+  const columns = availableColumns instanceof Set ? availableColumns : new Set(availableColumns || []);
+  const companyId = String(context && context.companyId || "").trim();
+  if (!companyId) throw new Error("Trusted company context is required");
+  const data = {
+    company_id: companyId,
+    material_code: String(input && input.material_code || "").trim(),
+    material_name: String(input && input.material_name || "").trim(),
+    lot_number: String(input && input.lot_number || "").trim(),
+    unit: String(input && input.unit || "").trim(),
+    available_qty: Number(input && input.available_qty),
+    updated_at: String(input && input.updated_at || new Date().toISOString()),
+    created_at: String(input && input.created_at || new Date().toISOString())
+  };
+  if (!data.material_code || !data.material_name || !data.lot_number || !data.unit) {
+    throw new Error("Material, lot and unit are required for a stock balance");
+  }
+  if (!Number.isFinite(data.available_qty) || data.available_qty < 0) {
+    throw new Error("Available stock must be a finite non-negative number");
+  }
+  if (columns.has("grn_number") && input && input.grn_number) data.grn_number = String(input.grn_number).trim();
+  return Object.fromEntries(Object.entries(data).filter(([key]) => columns.has(key)));
+}
+
 function calculateLotBalance(ledgerRows, expectedUnit) {
   const unit = String(expectedUnit || "").trim();
   let quantity = 0;
@@ -148,4 +179,4 @@ function calculateLotBalance(ledgerRows, expectedUnit) {
   return Math.max(0, quantity);
 }
 
-module.exports = { stockLedgerRowId, buildStockLedgerData, buildAuditLogData, buildSourceStockMovement, calculateLotBalance };
+module.exports = { stockLedgerRowId, stockBalanceRowId, buildStockBalanceData, buildStockLedgerData, buildAuditLogData, buildSourceStockMovement, calculateLotBalance };
