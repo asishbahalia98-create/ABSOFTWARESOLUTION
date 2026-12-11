@@ -286,7 +286,9 @@
  async function selectModule(key){
   activeModule=key;currentOffset=0;editingId=null;document.getElementById('liveFormWrap').classList.add('hidden');
   const c=config[key];document.getElementById('liveTitle').textContent=c.title;document.getElementById('liveDescription').textContent=c.desc;
-  document.getElementById('newRecord').classList.toggle('hidden',key==='companies'&&window.erpVerifiedBackendData?.user?.role!=='master_admin');
+  const role=window.erpVerifiedBackendData?.user?.role||'viewer';
+  const canWrite=role==='master_admin'||role==='company_admin';
+  document.getElementById('newRecord').classList.toggle('hidden',!canWrite||(key==='companies'&&role!=='master_admin')||(key==='users'&&role!=='master_admin'));
   renderTabs(currentPage);
   await loadRows();
  }
@@ -317,12 +319,14 @@
    const head=document.getElementById('liveHead');head.replaceChildren();
    const hr=document.createElement('tr');[...fields,'Actions'].forEach(k=>{const th=document.createElement('th');th.textContent=k;hr.appendChild(th)});head.appendChild(hr);
    const body=document.getElementById('liveRows');body.replaceChildren();
+   const role=window.erpVerifiedBackendData?.user?.role||'viewer';
+   const canWrite=role==='master_admin'||role==='company_admin';
    currentRows.forEach(row=>{
     const tr=document.createElement('tr');
     fields.forEach(k=>{const td=document.createElement('td');td.textContent=row[k]===undefined?'':String(row[k]);tr.appendChild(td)});
     const td=document.createElement('td');td.className='actions';
-    td.appendChild(button('Edit',()=>openEdit(row)));
-    if(window.erpVerifiedBackendData?.user?.role==='master_admin'||window.erpVerifiedBackendData?.user?.role==='company_admin')
+    if(canWrite) td.appendChild(button('Edit',()=>openEdit(row)));
+    if(role==='master_admin'||role==='company_admin')
      td.appendChild(button('Delete',()=>removeRow(row.$id),'smallbtn danger'));
     tr.appendChild(td);body.appendChild(tr);
    });
@@ -362,17 +366,20 @@
   }catch(e){setStatus('Save error: '+e.message)}
  };
  async function fetchAllRows(moduleKey){
+  const previousModule=activeModule;
   const rows=[];let offset=0;let total=0;
-  do{
-   activeModule=moduleKey;
-   const result=await call('list',{offset,limit:100});
-   const batch=result.rows||[];
-   rows.push(...batch);
-   total=Number(result.total)||0;
-   if(!batch.length)break;
-   offset+=batch.length;
-  }while(offset<total);
-  return rows;
+  try{
+   do{
+    activeModule=moduleKey;
+    const result=await call('list',{offset,limit:100});
+    const batch=result.rows||[];
+    rows.push(...batch);
+    total=Number(result.total)||0;
+    if(!batch.length)break;
+    offset+=batch.length;
+   }while(offset<total);
+   return rows;
+  }finally{activeModule=previousModule;}
  }
  async function loadBasicReport(){
   document.getElementById('livePager').classList.add('hidden');
