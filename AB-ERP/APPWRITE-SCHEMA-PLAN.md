@@ -6,6 +6,18 @@ This is a provisioning contract for the next ERP release. It does not create tab
 
 Keep the current Companies, Users, Material Master, GRN Inward and Material Issue tables. Before enabling writes, add and backfill trusted identity/team mappings as described in SECURITY-SETUP.md.
 
+### Material Master stock limits
+
+Keep the existing Material Master table ID. Its stock-control fields are company-defined numeric values:
+
+| Column | Type | Required | Purpose |
+|---|---|---:|---|
+| minimum_stock | double | no | User-defined lower stock threshold |
+| maximum_stock | double | no | User-defined upper stock threshold |
+| reorder_level | double | no | User-defined replenishment trigger |
+
+The dashboard must read these values from each material row; it must not apply hard-coded limits. Status precedence: **Red** when available stock is below `minimum_stock`; **Yellow** when stock is at/above minimum and at/below `reorder_level`; **Green** when stock is above reorder and at/below maximum. Stock above `maximum_stock` must be shown as an over-maximum exception, not silently classified as normal. If a threshold is unset, show that material as **Not configured** rather than guessing. Do not backfill invented values.
+
 ## New tables to provision
 
 All company-owned tables require a required `company_id` string column. Use required `created_at` datetime and `created_by` string columns where shown. Use Appwrite row permissions restricted to the owning company Team; do not grant `any` or `guests`.
