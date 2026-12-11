@@ -19,7 +19,8 @@ module.exports = async ({ req, res, log, error }) => {
     const projectId = process.env.APPWRITE_PROJECT_ID;
     const databaseId = process.env.APPWRITE_DATABASE_ID;
     const apiKey = process.env.APPWRITE_API_KEY;
-    const userJwt = req.headers["x-appwrite-user-jwt"];
+    const userJwtHeader = Object.entries(req.headers || {}).find(([name]) => name.toLowerCase() === "x-appwrite-user-jwt");
+    const userJwt = userJwtHeader ? userJwtHeader[1] : (req.headers["X-Appwrite-User-JWT"] || req.headers["x-appwrite-user-jwt"]);
 
     if (!endpoint || !projectId || !databaseId || !apiKey) {
       return res.json({ ok: false, message: "Function environment variables are incomplete." }, 500, cors);
