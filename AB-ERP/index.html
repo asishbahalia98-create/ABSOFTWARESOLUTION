@@ -285,6 +285,13 @@
   return result;
  }
  function button(text,fn,cls='smallbtn'){const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=text;b.onclick=fn;return b;}
+ async function previewStock(rowId){
+  try{
+   const result=await call('preview_post',{rowId});
+   if(result.alreadyPosted){setStatus('Stock preview: yeh document pehle se ledger mein posted hai.');return;}
+   setStatus('Stock preview only — '+result.transactionType+' '+result.referenceNo+' | '+result.materialCode+' / Lot '+result.lotNumber+' | In: '+result.quantityIn+' '+result.unit+' | Out: '+result.quantityOut+' '+result.unit+' | Balance: '+result.balanceBefore+' → '+result.balanceAfter+'. Abhi koi record save nahi hua.');
+  }catch(e){setStatus('Stock preview blocked: '+e.message);}
+ }
  function renderTabs(page){
   const tabs=document.getElementById('liveTabs');tabs.replaceChildren();
   (moduleForPage[page]||[]).forEach(key=>tabs.appendChild(button(config[key].title,()=>selectModule(key),key===activeModule?'smallbtn active':'smallbtn')));
@@ -331,6 +338,7 @@
     const tr=document.createElement('tr');
     fields.forEach(k=>{const td=document.createElement('td');td.textContent=row[k]===undefined?'':String(row[k]);tr.appendChild(td)});
     const td=document.createElement('td');td.className='actions';
+    if((activeModule==='grn'||activeModule==='issues')&&(role==='master_admin'||role==='company_admin')) td.appendChild(button('Preview Stock',()=>previewStock(row.$id)));
     if(canWrite) td.appendChild(button('Edit',()=>openEdit(row)));
     if((role==='master_admin'||role==='company_admin')&&!config[activeModule]?.readOnly)
      td.appendChild(button('Delete',()=>removeRow(row.$id),'smallbtn danger'));
