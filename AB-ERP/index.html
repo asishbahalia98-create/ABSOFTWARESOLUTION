@@ -266,10 +266,14 @@
   materials:{title:'Material Master',desc:'Material codes, categories, units and stock limits.',fields:['material_code','material_name','material_category','unit','minimum_stock','maximum_stock','status']},
   grn:{title:'GRN Inward',desc:'Goods receipt, supplier, lot and inward quantity.',fields:['grn_number','grn_date','supplier_name','material_code','material_name','lot_number','quantity','unit','rate','total_amount']},
   issues:{title:'Material Issue',desc:'Lot-wise material issue to machine and department.',fields:['issue_number','issue_date','material_code','material_name','lot_number','grn_number','quantity','unit','machine_number','department']},
+  production_orders:{title:'Production Orders',desc:'Production order records (read-only setup preview).',fields:[] ,readOnly:true},
+  production_consumption:{title:'Production Consumption',desc:'Production material consumption records (read-only setup preview).',fields:[],readOnly:true},
+  production_returns:{title:'Production Returns',desc:'Material returned from production (read-only setup preview).',fields:[],readOnly:true},
+  dispatch:{title:'Dispatch',desc:'Dispatch records (read-only setup preview).',fields:[],readOnly:true},
   companies:{title:'Companies',desc:'Company records (Master Admin only).',fields:[]},
   users:{title:'User Master',desc:'Company user profiles and role assignments.',fields:[]}
  };
- const moduleForPage={Masters:['materials','companies','users'],Inventory:['grn','issues'],Production:[],Dispatch:[],Reports:[],Administration:['users']};
+ const moduleForPage={Masters:['materials','companies','users'],Inventory:['grn','issues'],Production:['production_orders','production_consumption','production_returns'],Dispatch:['dispatch'],Reports:[],Administration:['users']};
  function setStatus(message){document.getElementById('liveStatus').textContent=message;}
  async function call(action,data={}){
   const token=await window.erpAccount.createJWT();
@@ -287,7 +291,7 @@
   activeModule=key;currentOffset=0;editingId=null;document.getElementById('liveFormWrap').classList.add('hidden');
   const c=config[key];document.getElementById('liveTitle').textContent=c.title;document.getElementById('liveDescription').textContent=c.desc;
   const role=window.erpVerifiedBackendData?.user?.role||'viewer';
-  const canWrite=role==='master_admin'||role==='company_admin';
+  const canWrite=(role==='master_admin'||role==='company_admin')&&!c.readOnly;
   document.getElementById('newRecord').classList.toggle('hidden',!canWrite||(key==='companies'&&role!=='master_admin')||(key==='users'&&role!=='master_admin'));
   renderTabs(currentPage);
   await loadRows();
@@ -320,13 +324,13 @@
    const hr=document.createElement('tr');[...fields,'Actions'].forEach(k=>{const th=document.createElement('th');th.textContent=k;hr.appendChild(th)});head.appendChild(hr);
    const body=document.getElementById('liveRows');body.replaceChildren();
    const role=window.erpVerifiedBackendData?.user?.role||'viewer';
-   const canWrite=role==='master_admin'||role==='company_admin';
+   const canWrite=(role==='master_admin'||role==='company_admin')&&!config[activeModule]?.readOnly;
    currentRows.forEach(row=>{
     const tr=document.createElement('tr');
     fields.forEach(k=>{const td=document.createElement('td');td.textContent=row[k]===undefined?'':String(row[k]);tr.appendChild(td)});
     const td=document.createElement('td');td.className='actions';
     if(canWrite) td.appendChild(button('Edit',()=>openEdit(row)));
-    if(role==='master_admin'||role==='company_admin')
+    if((role==='master_admin'||role==='company_admin')&&!config[activeModule]?.readOnly)
      td.appendChild(button('Delete',()=>removeRow(row.$id),'smallbtn danger'));
     tr.appendChild(td);body.appendChild(tr);
    });
@@ -439,11 +443,10 @@
   if(options.length){selectModule(options[0]);return;}
   document.getElementById('liveTitle').textContent=page;
   if(page==='Reports'){loadBasicReport();return;}
-  document.getElementById('liveDescription').textContent=page==='Production'||page==='Dispatch'
-   ?'Is module ke liye Appwrite table abhi create nahi hui hai. Existing data ko bina approval touch nahi kiya jayega.':'Administration';
+  document.getElementById('liveDescription').textContent='Select a module to continue.';
   document.getElementById('newRecord').classList.add('hidden');
   document.getElementById('liveHead').replaceChildren();document.getElementById('liveRows').replaceChildren();
-  setStatus(page==='Production'||page==='Dispatch'?'Database table provisioning required.':'Select a module to continue.');
+  setStatus('Select a module to continue.');
  }
  const oldNav=document.querySelectorAll('.nav button');
  oldNav.forEach(b=>b.addEventListener('click',()=>setTimeout(()=>openPage(b.dataset.page),0)));
