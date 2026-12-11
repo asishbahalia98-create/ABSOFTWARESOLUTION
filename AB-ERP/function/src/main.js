@@ -1,4 +1,4 @@
-const { buildAuditLogData } = require("./transaction-helpers");
+const { buildAuditLogData, buildSourceStockMovement, calculateLotBalance } = require("./transaction-helpers");
 const ALLOWED_ORIGIN = "https://asishbahalia98-create.github.io";
 const TABLES = {
   companies: { id: "6b1abd0c00111379fe76", name: "Companies", adminOnly: true },
@@ -169,6 +169,65 @@ module.exports = async ({ req, res, log, error }) => {
       const rows = (result.rows || []).filter(row => role === "master_admin" || table.adminOnly || !companyScoped || String(row.company_id) === companyId);
       const total = Number.isFinite(Number(result.total)) ? Number(result.total) : offset + rows.length;
       return res.json({ ok: true, rows, total, offset, limit, hasMore: offset + rows.length < total }, 200, cors);
+    }
+
+    if (action === "preview_post") {
+      if (!["grn", "issues"].includes(moduleKey)) {
+        return res.json({ ok: false, message: "Only GRN Inward and Material Issue can be previewed." }, 400, cors);
+      }
+      if (!["master_admin", "company_admin"].includes(role)) {
+        return res.json({ ok: false, message: "Only authorized administrators can preview stock posting." }, 403, cors);
+      }
+      const sourceId = String(body.rowId || "");
+      if (!sourceId) return res.json({ ok: false, message: "rowId is required." }, 400, cors);
+      const sourceResult = await listRows(table.id, [...scopedQueries, queryEqual("$id", sourceId)], { limit: 1 });
+      const source = (sourceResult.rows || [])[0];
+      if (!source) return res.json({ ok: false, message: "Source record not found in your company." }, 404, cors);
+
+      const sourceCompanyId = String(source.company_id || (role === "master_admin" ? "" : companyId));
+      if (!sourceCompanyId) return res.json({ ok: false, message: "Source record has no company_id; posting preview is blocked." }, 409, cors);
+      const ledger = TABLES.stock_ledger;
+      const ledgerColumns = await getColumns(ledger.id);
+      const ledgerKeys = new Set(ledgerColumns.map(column => column.key));
+      const movement = buildSourceStockMovement(moduleKey, source, { companyId: sourceCompanyId, userId: authUser.$id }, ledgerKeys);
+
+      const existing = await listRows(ledger.id, [queryEqual("$id", movement.rowId)], { limit: 1 });
+      if ((existing.rows || []).length) {
+        const row = existing.rows[0];
+        if (row.transaction_key !== movement.transactionKey) {
+          return res.json({ ok: false, message: "Idempotency row ID collision detected. Posting is blocked." }, 409, cors);
+        }
+        return res.json({ ok: true, preview: true, alreadyPosted: true, ledgerRowId: movement.rowId,
+          message: "This source document already has a matching stock ledger movement." }, 200, cors);
+      }
+
+      const lotQueries = [
+        queryEqual("company_id", sourceCompanyId),
+        queryEqual("material_code", source.material_code),
+        queryEqual("lot_number", source.lot_number)
+      ];
+      const ledgerRows = [];
+      for (let offset = 0; offset < 1000000; offset += 100) {
+        const page = await listRows(ledger.id, lotQueries, { limit: 100, offset });
+        const batch = page.rows || [];
+        ledgerRows.push(...batch);
+        if (batch.length < 100) break;
+      }
+      const balanceBefore = calculateLotBalance(ledgerRows, source.unit);
+      const incoming = Number(movement.data.quantity_in || 0);
+      const outgoing = Number(movement.data.quantity_out || 0);
+      if (outgoing > balanceBefore) {
+        return res.json({ ok: false, preview: true, canPost: false, balanceBefore,
+          requestedQty: outgoing, unit: source.unit,
+          message: "Insufficient lot balance. Stock posting is blocked." }, 409, cors);
+      }
+      return res.json({ ok: true, preview: true, canPost: true, alreadyPosted: false,
+        sourceModule: moduleKey, sourceRowId: sourceId, ledgerRowId: movement.rowId,
+        transactionType: movement.data.transaction_type, referenceNo: movement.data.reference_no,
+        materialCode: movement.data.material_code, lotNumber: movement.data.lot_number,
+        quantityIn: incoming, quantityOut: outgoing, unit: movement.data.unit,
+        balanceBefore, balanceAfter: balanceBefore + incoming - outgoing,
+        message: "Preview only. No stock or source record has been changed. Live posting remains disabled pending concurrency-safe transaction controls." }, 200, cors);
     }
 
     if (!["create", "update", "delete"].includes(action)) return res.json({ ok: false, message: "Unknown action." }, 400, cors);
