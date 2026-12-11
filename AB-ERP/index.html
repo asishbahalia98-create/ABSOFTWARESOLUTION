@@ -259,7 +259,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
 
 
   const masterViews={
-   material:{title:'Material Master',description:'Material codes, category, unit and stock limits.',fields:['Company ID','Material Code','Material Name','Category','Unit','Minimum Stock','Maximum Stock','Status']},
+   material:{title:'Material Master',description:'Material codes, category, unit, minimum stock, maximum stock and reorder level.',fields:['Company ID','Material Code','Material Name','Category','Unit','Minimum Stock','Maximum Stock','Reorder Level','Status']},
    company:{title:'Company Master',description:'Company identity and contact details.',fields:['Company Name','Company Code','GST Number','Address','Phone','Email','Status']},
    users:{title:'User Master',description:'Company-linked user profile and access metadata.',fields:['Company ID','User Name','Email','Role','Status','Permissions','Created At']},
    partner:{title:'Customer / Supplier Master',description:'Dedicated Customer and Supplier tables are not yet present in the verified database.',fields:['Setup required']}
@@ -279,6 +279,9 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
    document.getElementById('masterEmpty').textContent=fields.length
     ? 'Schema verified. Records and editing will be enabled only after secure company-level authorization is completed.'
     : (key==='partner'?'Customer/Supplier ke liye verified table abhi available nahi hai.':'Database se actual column schema verify hone ke baad fields yahan dikhenge.');
+   if(key==='material'&&verifiedTable?.schemaVerified&&!fields.includes('reorder_level')){
+    document.getElementById('masterEmpty').textContent+=' Material Master mein reorder_level column abhi Appwrite schema mein nahi mila. Is column ko provision karne ke baad hi Reorder Level save hoga; existing data unchanged rahega.';
+   }
    document.querySelectorAll('.master-tab').forEach(b=>b.classList.toggle('active',b.dataset.master===key));
   }
   document.querySelectorAll('.master-tab').forEach(b=>b.addEventListener('click',()=>showMaster(b.dataset.master)));
@@ -326,7 +329,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
  let activeModule='materials', activeColumns=[], currentRows=[], editingId=null, currentPage='Overview';
  let currentOffset=0, currentTotal=0, pageSize=50;
  const config={
-  materials:{title:'Material Master',desc:'Material codes, categories, units and stock limits.',fields:['material_code','material_name','material_category','unit','minimum_stock','maximum_stock','status']},
+  materials:{title:'Material Master',desc:'Material codes, categories, units, minimum, maximum and reorder stock levels.',fields:['material_code','material_name','material_category','unit','minimum_stock','maximum_stock','reorder_level','status']},
   grn:{title:'GRN Inward',desc:'Goods receipt, supplier, lot and inward quantity.',fields:['grn_number','grn_date','supplier_name','material_code','material_name','lot_number','quantity','unit','rate','total_amount']},
   issues:{title:'Material Issue',desc:'Lot-wise material issue to machine and department.',fields:['issue_number','issue_date','material_code','material_name','lot_number','grn_number','quantity','unit','machine_number','department']},
   production_orders:{title:'Production Orders',desc:'Production order records (read-only setup preview).',fields:[] ,readOnly:true},
