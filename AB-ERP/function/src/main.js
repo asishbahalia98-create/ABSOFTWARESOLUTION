@@ -11,6 +11,7 @@ const TABLES = {
   production_returns: { id: "6b1bcd3f00366b77bbbc", name: "Production Returns", readOnly: true },
   dispatch: { id: "6b1bceea0008b559ddfc", name: "Dispatch", readOnly: true },
   stock_ledger: { id: "6b1bd3f1002ae30d27f2", name: "Stock Ledger", readOnly: true },
+  stock_balances: { id: "stock_balances", name: "Stock Balances", readOnly: true },
   audit_logs: { id: "6b1bd6f30000545c6649", name: "Audit Logs", readOnly: true }
 };
 const ADMIN_EMAIL = (process.env.MASTER_ADMIN_EMAIL || "asishbahalia98@gmail.com").trim().toLowerCase();
