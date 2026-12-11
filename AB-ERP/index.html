@@ -136,6 +136,8 @@
     verifiedBackendData=verified;
     window.erpVerifiedBackendData=verified;
     renderBackendDiagnostics(verified);
+    // Refresh the Masters field map only after authenticated schema data is available.
+    showMaster('material');
     login.classList.add('hidden');
     app.classList.remove('hidden');
     document.getElementById('userLabel').textContent=u.email||u.name||verified.user.email||'Signed in';
