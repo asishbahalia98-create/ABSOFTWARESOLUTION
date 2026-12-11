@@ -93,6 +93,17 @@ module.exports = async ({ req, res, log, error }) => {
 
     const allTablesConnected = tableChecks.every((table) => table.connected);
 
+    // Log only non-sensitive table IDs/names and connection booleans.
+    // Never log API keys, JWTs, passwords, or user records.
+    log("ERP_TABLE_CHECK " + JSON.stringify({
+      allTablesConnected,
+      tables: tableChecks.map(({ id, name, connected, expectedName }) => ({
+        id,
+        name: name || expectedName,
+        connected
+      }))
+    }));
+
     return res.json({
       ok: true,
       message: allTablesConnected
