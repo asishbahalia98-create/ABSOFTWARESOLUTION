@@ -12,7 +12,7 @@ module.exports = async ({ req, res, log, error }) => {
   if (origin && origin !== ALLOWED_ORIGIN) {
     return res.json({ ok: false, message: "Origin not allowed" }, 403, cors);
   }
-  if (req.method === "OPTIONS") return res.empty(204, cors);
+  if (req.method === "OPTIONS") return res.text("", 204, cors);
 
   try {
     const endpoint = process.env.APPWRITE_ENDPOINT;
