@@ -415,7 +415,7 @@
    });
    const sumIn=inward.reduce((sum,row)=>sum+(Number(row.quantity)||0),0);
    const sumOut=issued.reduce((sum,row)=>sum+(Number(row.quantity)||0),0);
-   setStatus('Read-only report: '+inward.length+' GRN row(s), '+issued.length+' Issue row(s). Total inward: '+sumIn+' | Total issue: '+sumOut+'. Report har table ke adhiktam 100 records par based hai. Difference stock balance nahi hai; production, returns, adjustments aur opening stock isme include nahi hain.');
+   setStatus('Read-only report: '+inward.length+' GRN row(s), '+issued.length+' Issue row(s). Total inward: '+sumIn+' | Total issue: '+sumOut+'. Report har table ke sabhi available pages ke records par based hai. Difference stock balance nahi hai; production, returns, adjustments aur opening stock isme include nahi hain.');
   }catch(e){setStatus('Report load error: '+e.message);}
  }
  function openPage(page){
