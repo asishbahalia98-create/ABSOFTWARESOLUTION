@@ -327,7 +327,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
  const workspace=document.getElementById('liveWorkspace');
  if(!workspace) return;
  let activeModule='materials', activeColumns=[], currentRows=[], editingId=null, currentPage='Overview';
- let currentOffset=0, currentTotal=0, pageSize=50;
+ let currentOffset=0, currentTotal=0, pageSize=50, loadRequestId=0;
  let companyOptions=[], companyOptionsLoaded=false;
  function currentRole(){return String(window.erpVerifiedBackendData?.user?.role||'viewer').trim().toLowerCase().replace(/[ -]+/g,'_');}
  const config={
@@ -427,26 +427,30 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   });
  }
  async function loadRows(offset=currentOffset){
+  const moduleKey=activeModule;
+  const requestId=++loadRequestId;
   currentOffset=Math.max(0,offset);
   setStatus('Appwrite se records load ho rahe hain…');
   try{
-   const result=await call('list',{offset:currentOffset,limit:pageSize});currentRows=result.rows||[];
+   const result=await call('list',{module:moduleKey,offset:currentOffset,limit:pageSize});
+   if(requestId!==loadRequestId||activeModule!==moduleKey)return;
+   currentRows=result.rows||[];
    currentTotal=Number(result.total)||0;
-   const schema=(window.erpVerifiedBackendData?.tables||[]).find(t=>t.key===activeModule);
+   const schema=(window.erpVerifiedBackendData?.tables||[]).find(t=>t.key===moduleKey);
    activeColumns=schema?.columns||[];
    const fields=activeColumns.filter(c=>!['$id','$createdAt','$updatedAt'].includes(c.key)).map(c=>c.key);
    const head=document.getElementById('liveHead');head.replaceChildren();
    const hr=document.createElement('tr');[...fields,'Actions'].forEach(k=>{const th=document.createElement('th');th.textContent=k;hr.appendChild(th)});head.appendChild(hr);
    const body=document.getElementById('liveRows');body.replaceChildren();
    const role=currentRole();
-   const canWrite=(role==='master_admin'||role==='company_admin')&&!config[activeModule]?.readOnly;
+   const canWrite=(role==='master_admin'||role==='company_admin')&&!config[moduleKey]?.readOnly;
    currentRows.forEach(row=>{
     const tr=document.createElement('tr');
     fields.forEach(k=>{const td=document.createElement('td');td.textContent=row[k]===undefined?'':String(row[k]);tr.appendChild(td)});
     const td=document.createElement('td');td.className='actions';
-    if((activeModule==='grn'||activeModule==='issues')&&(role==='master_admin'||role==='company_admin')) td.appendChild(button('Preview Stock',()=>previewStock(row.$id)));
+    if((moduleKey==='grn'||moduleKey==='issues')&&(role==='master_admin'||role==='company_admin')) td.appendChild(button('Preview Stock',()=>previewStock(row.$id)));
     if(canWrite) td.appendChild(button('Edit',()=>openEdit(row)));
-    if((role==='master_admin'||role==='company_admin')&&!config[activeModule]?.readOnly)
+    if((role==='master_admin'||role==='company_admin')&&!config[moduleKey]?.readOnly)
      td.appendChild(button('Delete',()=>removeRow(row.$id),'smallbtn danger'));
     tr.appendChild(td);body.appendChild(tr);
    });
@@ -457,7 +461,9 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
    document.getElementById('pageNext').disabled=currentOffset+currentRows.length>=currentTotal;
    document.getElementById('livePager').classList.remove('hidden');
    setStatus(currentRows.length+' record(s) loaded on this page.');
-  }catch(e){setStatus('Load error: '+e.message);}
+  }catch(e){
+   if(requestId===loadRequestId&&activeModule===moduleKey)setStatus('Load error: '+e.message);
+  }
  }
  async function openEdit(row){
   const role=currentRole();
