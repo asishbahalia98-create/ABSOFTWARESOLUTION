@@ -386,7 +386,13 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
  function buildFields(row={}){
   const wrap=document.getElementById('recordFields');wrap.replaceChildren();
   const role=currentRole();
-  const allowed=activeColumns.filter(c=>!['$id','$createdAt','$updatedAt','created_at'].includes(c.key)&&(c.key!=='company_id'||role==='master_admin'));
+  const formColumns=[...activeColumns];
+  // The Companies table requires company_name. Keep this required field visible
+  // even if the verified schema metadata omits it from the frontend field map.
+  if(activeModule==='companies'&&!formColumns.some(c=>c.key==='company_name')){
+   formColumns.unshift({key:'company_name',type:'text',required:true});
+  }
+  const allowed=formColumns.filter(c=>!['$id','$createdAt','$updatedAt','created_at'].includes(c.key)&&(c.key!=='company_id'||role==='master_admin'));
   allowed.forEach(col=>{
    const label=document.createElement('label');label.textContent=col.key.replaceAll('_',' ').replace(/\b\w/g,x=>x.toUpperCase());
    let input;
