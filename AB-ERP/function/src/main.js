@@ -134,7 +134,8 @@ module.exports = async ({ req, res, log, error }) => {
     }
 
     const allTablesConnected = checks.every(t => t.connected);
-    authenticatedCompanyId = companyId;\n    const responseBase = {
+    authenticatedCompanyId = companyId;
+    const responseBase = {
       ok: true, message: "Authenticated ERP session.",
       user: { id: authUser.$id, email, role, companyId },
       database: { id: database.$id, name: database.name },
