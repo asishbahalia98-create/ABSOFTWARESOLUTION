@@ -191,7 +191,8 @@
    document.getElementById('masterTitle').textContent=view.title;
    document.getElementById('masterDescription').textContent=view.description;
    const tableName={material:'Material Master',company:'Companies',users:'Users'}[key];
-   const verifiedTable=(window.erpVerifiedBackendData?.tables||[]).find(t=>t.name===tableName||t.expectedName===tableName);
+   const tableKey={material:'materials',company:'companies',users:'users'}[key];
+   const verifiedTable=(window.erpVerifiedBackendData?.tables||[]).find(t=>(tableKey&&t.key===tableKey)||t.name===tableName||t.expectedName===tableName);
    const fields=(verifiedTable?.schemaVerified ? verifiedTable.columns.map(c=>c.key) : []);
    const head=document.getElementById('masterHead');head.replaceChildren();
    const shownFields=fields.length?fields:[(verifiedTable?.schemaVerified?'No columns found':'Actual database columns not verified yet')];
