@@ -270,10 +270,12 @@
   production_consumption:{title:'Production Consumption',desc:'Production material consumption records (read-only setup preview).',fields:[],readOnly:true},
   production_returns:{title:'Production Returns',desc:'Material returned from production (read-only setup preview).',fields:[],readOnly:true},
   dispatch:{title:'Dispatch',desc:'Dispatch records (read-only setup preview).',fields:[],readOnly:true},
+  stock_ledger:{title:'Stock Ledger',desc:'Company-wise stock movement ledger (read-only setup preview).',fields:[],readOnly:true},
+  audit_logs:{title:'Audit Logs',desc:'Security and transaction activity history (read-only setup preview).',fields:[],readOnly:true},
   companies:{title:'Companies',desc:'Company records (Master Admin only).',fields:[]},
   users:{title:'User Master',desc:'Company user profiles and role assignments.',fields:[]}
  };
- const moduleForPage={Masters:['materials','companies','users'],Inventory:['grn','issues'],Production:['production_orders','production_consumption','production_returns'],Dispatch:['dispatch'],Reports:[],Administration:['users']};
+ const moduleForPage={Masters:['materials','companies','users'],Inventory:['grn','issues','stock_ledger'],Production:['production_orders','production_consumption','production_returns'],Dispatch:['dispatch'],Reports:[],Administration:['users','audit_logs']};
  function setStatus(message){document.getElementById('liveStatus').textContent=message;}
  async function call(action,data={}){
   const token=await window.erpAccount.createJWT();
