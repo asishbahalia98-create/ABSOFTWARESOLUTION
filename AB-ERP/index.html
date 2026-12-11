@@ -34,6 +34,10 @@
  <div class="card module"><div class="ico">☑</div><h3>Daily Tasks</h3><p>Planned tasks, actual result and completion tracking.</p></div>
  <div class="card module"><div class="ico">♙</div><h3>Administration</h3><p>Master admin, company admins, sub-users and access control.</p></div>
  </div>
+ <div class="card" id="backendDiagnostics" style="margin-top:18px">
+  <div class="section" style="margin-top:0">Database Connection Status</div>
+  <div id="tableConnectionStatus" class="status">Checking existing ERP tables…</div>
+ </div>
  <div class="notice"><b>Initial setup stage:</b> Appwrite project connection and sign-in are configured. Transaction screens, live stock totals, company-level permissions and reports will be enabled after the database table IDs and actual column schemas are verified. Do not enter business transactions in this setup preview yet.</div>
  <div class="footer">© 2026 AB Software Solution. All rights reserved.</div>
  </main>
@@ -65,6 +69,27 @@
    return data;
   }
 
+  function renderBackendDiagnostics(data){
+   const target=document.getElementById('tableConnectionStatus');
+   target.replaceChildren();
+   const summary=document.createElement('div');
+   summary.textContent=data.allTablesConnected
+    ? 'All configured ERP tables are connected.'
+    : 'Database is reachable, but one or more tables could not be read.';
+   target.appendChild(summary);
+   const list=document.createElement('ul');
+   list.style.margin='10px 0 0';
+   list.style.paddingLeft='22px';
+   (data.tables||[]).forEach(table=>{
+    const item=document.createElement('li');
+    item.style.margin='5px 0';
+    item.textContent=(table.name||table.expectedName||table.id)+': '+(table.connected?'Connected':'Not connected');
+    item.style.color=table.connected?'#5eead4':'#f6c76b';
+    list.appendChild(item);
+   });
+   target.appendChild(list);
+  }
+
   const show=async()=>{
    let stage='Checking Appwrite login session';
    try{
@@ -72,6 +97,7 @@
     stage='Verifying backend connection';
     status.textContent='Verifying your secure ERP session…';
     const verified=await verifyBackendSession();
+    renderBackendDiagnostics(verified);
     login.classList.add('hidden');
     app.classList.remove('hidden');
     document.getElementById('userLabel').textContent=u.email||u.name||verified.user.email||'Signed in';
