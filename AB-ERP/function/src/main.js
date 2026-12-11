@@ -63,7 +63,9 @@ module.exports = async ({ req, res, log, error }) => {
       method: "POST", body: json({ queries, limit, offset, total: options.total === true })
     });
   };
-  let authenticatedUserId = "";\n  let authenticatedCompanyId = "";\n  const writeAuditLog = async ({ action, module, recordId, referenceNo, before, after, auditCompanyId }) => {
+  let authenticatedUserId = "";
+  let authenticatedCompanyId = "";
+  const writeAuditLog = async ({ action, module, recordId, referenceNo, before, after, auditCompanyId }) => {
     const auditTable = TABLES.audit_logs;
     const auditColumns = await getColumns(auditTable.id);
     const auditKeys = new Set(auditColumns.map(column => column.key));
