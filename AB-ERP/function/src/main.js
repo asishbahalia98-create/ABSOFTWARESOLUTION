@@ -92,7 +92,8 @@ module.exports = async ({ req, res, log, error }) => {
       headers: { "X-Appwrite-Project": projectId, "X-Appwrite-JWT": jwt }
     });
     if (!authResponse.ok) return res.json({ ok: false, message: "Session expired. Please sign in again." }, 401, cors);
-    const authUser = await authResponse.json();\n    authenticatedUserId = String(authUser.$id || "");
+    const authUser = await authResponse.json();
+    authenticatedUserId = String(authUser.$id || "");
     const email = String(authUser.email || "").trim().toLowerCase();
     if (!email) return res.json({ ok: false, message: "Authenticated account email is unavailable." }, 403, cors);
 
