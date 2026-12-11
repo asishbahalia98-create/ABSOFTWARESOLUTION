@@ -178,3 +178,62 @@ test("stock ledger remains read-only until a complete posting engine is verified
   assert.match(backend, /stock_ledger: \{ id: "[^"]+", name: "Stock Ledger", readOnly: true \}/);
   assert.match(backend, /table\.readOnly && action !== "list"/);
 });
+
+
+test("GRN and issue source rows produce stable lot-specific stock movement previews", () => {
+  const { buildSourceStockMovement } = require("../src/transaction-helpers");
+  const columns = new Set([
+    "transaction_key", "transaction_type", "reference_no", "material_code",
+    "material_name", "quantity_in", "quantity_out", "unit", "company_id",
+    "created_by", "created_at", "transaction_date", "lot_number", "grn_number",
+    "machine_number"
+  ]);
+  const grn = buildSourceStockMovement("grn", {
+    $id: "grn-row-1", company_id: "company-a", grn_number: "GRN-1",
+    grn_date: "2026-12-11T10:00:00.000Z", material_code: "RM-1",
+    material_name: "Resin", lot_number: "LOT-1", quantity: 25, unit: "KG"
+  }, { companyId: "company-a", userId: "user-1" }, columns);
+  assert.equal(grn.data.transaction_type, "GRN");
+  assert.equal(grn.data.quantity_in, 25);
+  assert.equal(grn.data.quantity_out, 0);
+  assert.equal(grn.data.transaction_date, "2026-12-11T10:00:00.000Z");
+  assert.equal(grn.rowId, buildSourceStockMovement("grn", {
+    $id: "grn-row-1", company_id: "company-a", grn_number: "GRN-1",
+    material_code: "RM-1", material_name: "Resin", lot_number: "LOT-1",
+    quantity: 25, unit: "KG"
+  }, { companyId: "company-a", userId: "user-1" }, columns).rowId);
+
+  const issue = buildSourceStockMovement("issues", {
+    $id: "issue-row-1", company_id: "company-a", issue_number: "ISS-1",
+    material_code: "RM-1", material_name: "Resin", lot_number: "LOT-1",
+    quantity: 4, unit: "KG"
+  }, { companyId: "company-a", userId: "user-1" }, columns);
+  assert.equal(issue.data.transaction_type, "ISSUE");
+  assert.equal(issue.data.quantity_in, 0);
+  assert.equal(issue.data.quantity_out, 4);
+});
+
+test("stock balance calculation keeps units separate and blocks negative or mixed-unit lots", () => {
+  const { calculateLotBalance } = require("../src/transaction-helpers");
+  assert.equal(calculateLotBalance([
+    { quantity_in: 20, quantity_out: 0, unit: "KG" },
+    { quantity_in: 0, quantity_out: 7, unit: "KG" }
+  ], "KG"), 13);
+  assert.throws(() => calculateLotBalance([
+    { quantity_in: 5, quantity_out: 0, unit: "KG" },
+    { quantity_in: 2, quantity_out: 0, unit: "L" }
+  ], "KG"), /mixed units/);
+  assert.throws(() => calculateLotBalance([
+    { quantity_in: 1, quantity_out: 5, unit: "KG" }
+  ], "KG"), /invalid movement/);
+  assert.throws(() => calculateLotBalance([
+    { quantity_in: 0, quantity_out: 5, unit: "KG" }
+  ], "KG"), /negative lot balance/);
+});
+
+test("backend exposes stock posting preview only and does not write ledger rows from preview", () => {
+  assert.match(backend, /action === "preview_post"/);
+  assert.match(backend, /Only GRN Inward and Material Issue can be previewed/);
+  assert.match(backend, /Preview only\. No stock or source record has been changed/);
+  assert.match(backend, /Live posting remains disabled pending concurrency-safe transaction controls/);
+});
