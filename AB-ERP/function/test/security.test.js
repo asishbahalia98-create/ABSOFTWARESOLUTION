@@ -69,3 +69,15 @@ test("frontend provides page navigation and fetches every report page", () => {
   assert.match(frontend, /while\(offset<total\)/);
   assert.match(frontend, /call\('list',\{offset:currentOffset,limit:pageSize\}\)/);
 });
+
+
+test("frontend hides write controls for read-only roles", () => {
+  assert.match(frontend, /const canWrite=role==='master_admin'\|\|role==='company_admin'/);
+  assert.match(frontend, /if\(canWrite\) td\.appendChild\(button\('Edit'/);
+  assert.match(frontend, /classList\.toggle\('hidden',!canWrite/);
+});
+
+test("report pagination restores the previously selected module", () => {
+  assert.match(frontend, /const previousModule=activeModule/);
+  assert.match(frontend, /finally\{activeModule=previousModule;\}/);
+});
