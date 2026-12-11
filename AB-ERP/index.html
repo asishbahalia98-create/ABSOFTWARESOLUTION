@@ -362,9 +362,10 @@
    const add=(row,kind)=>{
     const code=String(row.material_code||'').trim();
     const name=String(row.material_name||'').trim();
-    const key=code+'::'+name;
+    const unit=String(row.unit||'—').trim()||'—';
+    const key=code+'::'+name+'::'+unit;
     if(!code&&!name)return;
-    if(!totals.has(key))totals.set(key,{code,name,inward:0,issued:0});
+    if(!totals.has(key))totals.set(key,{code,name,unit,inward:0,issued:0});
     const value=Number(row.quantity||0);
     if(Number.isFinite(value))totals.get(key)[kind]+=value;
    };
@@ -372,21 +373,21 @@
    issued.forEach(row=>add(row,'issued'));
    const head=document.getElementById('liveHead');
    const tr=document.createElement('tr');
-   ['Material Code','Material Name','GRN Inward Qty','Material Issue Qty','Difference (Inward - Issue)'].forEach(label=>{
+   ['Material Code','Material Name','Unit','GRN Inward Qty','Material Issue Qty','Difference (Inward - Issue)'].forEach(label=>{
     const th=document.createElement('th');th.textContent=label;tr.appendChild(th);
    });
    head.appendChild(tr);
    const body=document.getElementById('liveRows');
-   [...totals.values()].sort((a,b)=>a.code.localeCompare(b.code)).forEach(item=>{
+   [...totals.values()].sort((a,b)=>a.code.localeCompare(b.code)||a.unit.localeCompare(b.unit)).forEach(item=>{
     const row=document.createElement('tr');
-    [item.code,item.name,String(item.inward),String(item.issued),String(item.inward-item.issued)].forEach(value=>{
+    [item.code,item.name,item.unit,String(item.inward),String(item.issued),String(item.inward-item.issued)].forEach(value=>{
      const td=document.createElement('td');td.textContent=value;row.appendChild(td);
     });
     body.appendChild(row);
    });
    const sumIn=inward.reduce((sum,row)=>sum+(Number(row.quantity)||0),0);
    const sumOut=issued.reduce((sum,row)=>sum+(Number(row.quantity)||0),0);
-   setStatus('Read-only report: '+inward.length+' GRN row(s), '+issued.length+' Issue row(s). Total inward: '+sumIn+' | Total issue: '+sumOut+'. Difference stock balance nahi hai; production, returns, adjustments aur opening stock isme include nahi hain.');
+   setStatus('Read-only report: '+inward.length+' GRN row(s), '+issued.length+' Issue row(s). Total inward: '+sumIn+' | Total issue: '+sumOut+'. Report har table ke adhiktam 100 records par based hai. Difference stock balance nahi hai; production, returns, adjustments aur opening stock isme include nahi hain.');
   }catch(e){setStatus('Report load error: '+e.message);}
  }
  function openPage(page){
