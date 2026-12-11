@@ -4,7 +4,7 @@ module.exports = async ({ req, res, log, error }) => {
   const origin = req.headers.origin || "";
   const cors = {
     "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
-    "Access-Control-Allow-Headers": "Content-Type, X-Appwrite-User-JWT",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Appwrite-User-JWT",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Vary": "Origin"
   };
@@ -20,7 +20,10 @@ module.exports = async ({ req, res, log, error }) => {
     const databaseId = process.env.APPWRITE_DATABASE_ID;
     const apiKey = process.env.APPWRITE_API_KEY;
     const userJwtHeader = Object.entries(req.headers || {}).find(([name]) => name.toLowerCase() === "x-appwrite-user-jwt");
-    const userJwt = userJwtHeader ? userJwtHeader[1] : (req.headers["X-Appwrite-User-JWT"] || req.headers["x-appwrite-user-jwt"]);
+    const authorizationHeader = Object.entries(req.headers || {}).find(([name]) => name.toLowerCase() === "authorization");
+    const authorizationValue = authorizationHeader ? String(authorizationHeader[1] || "") : "";
+    const bearerJwt = authorizationValue.match(/^Bearer\s+(.+)$/i);
+    const userJwt = (userJwtHeader && userJwtHeader[1]) || (bearerJwt && bearerJwt[1]) || req.headers["X-Appwrite-User-JWT"] || req.headers["x-appwrite-user-jwt"];
 
     if (!endpoint || !projectId || !databaseId || !apiKey) {
       return res.json({ ok: false, message: "Function environment variables are incomplete." }, 500, cors);
