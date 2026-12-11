@@ -44,7 +44,7 @@ module.exports = async ({ req, res, log, error }) => {
     }
     const user = await userResponse.json();
 
-    const dbResponse = await fetch(base + "/databases/" + encodeURIComponent(databaseId), {
+    const dbResponse = await fetch(base + "/tablesdb/" + encodeURIComponent(databaseId), {
       headers: {
         "X-Appwrite-Project": projectId,
         "X-Appwrite-Key": apiKey
@@ -69,7 +69,7 @@ module.exports = async ({ req, res, log, error }) => {
 
     const tableChecks = await Promise.all(expectedTables.map(async (table) => {
       const response = await fetch(
-        base + "/databases/" + encodeURIComponent(databaseId) +
+        base + "/tablesdb/" + encodeURIComponent(databaseId) +
         "/tables/" + encodeURIComponent(table.id),
         {
           headers: {
