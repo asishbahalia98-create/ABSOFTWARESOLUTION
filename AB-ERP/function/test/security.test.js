@@ -39,7 +39,8 @@ test("new production and dispatch tables use the confirmed Appwrite IDs", () => 
     "6b1bcd3f00366b77bbbc",
     "6b1bceea0008b559ddfc",
     "6b1bd3f1002ae30d27f2",
-    "6b1bd6f30000545c6649"
+    "6b1bd6f30000545c6649",
+    "stock_balances"
   ];
   for (const id of ids) assert.ok(backend.includes(id), "Missing new table ID: " + id);
   for (const key of ["production_orders", "production_consumption", "production_returns", "dispatch"]) {
@@ -99,6 +100,35 @@ test("report pagination restores the previously selected module", () => {
   assert.match(frontend, /finally\{activeModule=previousModule;\}/);
 });
 
+
+
+test("stock balance rows use deterministic company-material-lot-unit IDs", () => {
+  const { stockBalanceRowId } = require("../src/transaction-helpers");
+  const first = stockBalanceRowId("c1", "RM-1", "LOT-1", "KG");
+  assert.equal(first, stockBalanceRowId("c1", "RM-1", "LOT-1", "KG"));
+  assert.equal(first.length, 32);
+  assert.notEqual(first, stockBalanceRowId("c2", "RM-1", "LOT-1", "KG"));
+  assert.notEqual(first, stockBalanceRowId("c1", "RM-1", "LOT-1", "LTR"));
+  assert.throws(() => stockBalanceRowId("c1", "RM-1", "", "KG"), /required/);
+});
+
+test("stock balance payload trusts company context and validates non-negative quantity", () => {
+  const { buildStockBalanceData } = require("../src/transaction-helpers");
+  const columns = new Set(["company_id", "material_code", "material_name", "lot_number", "grn_number",
+    "unit", "available_qty", "updated_at", "created_at"]);
+  const data = buildStockBalanceData({
+    company_id: "untrusted-company", material_code: "RM-1", material_name: "Resin",
+    lot_number: "LOT-1", grn_number: "GRN-1", unit: "KG", available_qty: 15
+  }, { companyId: "trusted-company" }, columns);
+  assert.equal(data.company_id, "trusted-company");
+  assert.equal(data.available_qty, 15);
+  assert.equal(data.grn_number, "GRN-1");
+  assert.ok(data.created_at);
+  assert.ok(data.updated_at);
+  assert.throws(() => buildStockBalanceData({
+    material_code: "RM-1", material_name: "Resin", lot_number: "LOT-1", unit: "KG", available_qty: -1
+  }, { companyId: "c1" }, columns), /non-negative/);
+});
 
 test("stock ledger idempotency keys map to stable Appwrite row IDs", () => {
   const { stockLedgerRowId } = require("../src/transaction-helpers");
