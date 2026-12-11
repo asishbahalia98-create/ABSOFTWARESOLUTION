@@ -285,3 +285,16 @@ test("GRN and issue rows expose an administrator-only stock preview button", () 
   assert.match(frontend, /activeModule==='grn'\|\|activeModule==='issues'/);
   assert.match(frontend, /button\('Preview Stock',\(\)=>previewStock\(row\.\$id\)\)/);
 });
+
+
+test("stock posting route stages ledger, balance and audit writes in one Appwrite transaction", () => {
+  assert.match(backend, /action === "post_stock"/);
+  assert.match(backend, /STOCK_POSTING_ENABLED !== "true"/);
+  assert.match(backend, /tablesdb\\/transactions/);
+  assert.match(backend, /action: "increment"/);
+  assert.match(backend, /action: "decrement"/);
+  assert.match(backend, /min: 0/);
+  assert.match(backend, /Stock Ledger, Stock Balances and Audit Logs committed atomically/);
+  assert.match(backend, /Idempotency row ID collision/);
+  assert.match(backend, /alreadyPosted: true/);
+});
