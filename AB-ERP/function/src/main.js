@@ -84,10 +84,36 @@ module.exports = async ({ req, res, log, error }) => {
         return { id: table.id, expectedName: table.name, connected: false };
       }
       const actual = await response.json();
+      // Read the real column schema so the frontend never guesses table fields.
+      const columnsResponse = await fetch(
+        base + "/tablesdb/" + encodeURIComponent(databaseId) +
+        "/tables/" + encodeURIComponent(table.id) + "/columns",
+        {
+          headers: {
+            "X-Appwrite-Project": projectId,
+            "X-Appwrite-Key": apiKey
+          }
+        }
+      );
+      let columns = [];
+      let schemaVerified = false;
+      if (columnsResponse.ok) {
+        const columnPayload = await columnsResponse.json();
+        columns = Array.isArray(columnPayload.columns)
+          ? columnPayload.columns.map(({ key, type, required, size, array }) => ({
+              key, type, required: !!required, size: size || null, array: !!array
+            }))
+          : [];
+        schemaVerified = true;
+      } else {
+        error("Appwrite column schema check failed for " + table.name + ": " + await columnsResponse.text());
+      }
       return {
         id: actual.$id,
         name: actual.name || table.name,
-        connected: true
+        connected: true,
+        schemaVerified,
+        columns
       };
     }));
 
@@ -112,6 +138,7 @@ module.exports = async ({ req, res, log, error }) => {
       user: { id: user.$id, email: user.email },
       database: { id: database.$id, name: database.name },
       tables: tableChecks,
+      allSchemasVerified: tableChecks.every((table) => table.connected && table.schemaVerified),
       allTablesConnected
     }, 200, cors);
   } catch (e) {
