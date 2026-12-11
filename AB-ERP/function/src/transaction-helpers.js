@@ -86,4 +86,65 @@ function buildAuditLogData(input, context, availableColumns) {
   return Object.fromEntries(Object.entries(data).filter(([key]) => columns.has(key)));
 }
 
-module.exports = { stockLedgerRowId, buildStockLedgerData, buildAuditLogData };
+
+
+function buildSourceStockMovement(moduleKey, source, context, ledgerColumns) {
+  if (!["grn", "issues"].includes(moduleKey)) throw new Error("Only GRN and Material Issue can be previewed for stock posting");
+  const companyId = String(context && context.companyId || "").trim();
+  const userId = String(context && context.userId || "").trim();
+  const sourceId = String(source && source.$id || "").trim();
+  if (!companyId || !userId || !sourceId) throw new Error("Trusted company, user and source record are required");
+
+  const quantity = Number(source.quantity);
+  if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("Source quantity must be greater than zero");
+  const materialCode = String(source.material_code || "").trim();
+  const materialName = String(source.material_name || "").trim();
+  const lotNumber = String(source.lot_number || "").trim();
+  const unit = String(source.unit || "").trim();
+  const referenceNo = String(moduleKey === "grn" ? source.grn_number : source.issue_number || "").trim();
+  if (!materialCode || !materialName || !lotNumber || !unit || !referenceNo) {
+    throw new Error("Source record is missing material, lot, unit or document number");
+  }
+
+  const transactionType = moduleKey === "grn" ? "GRN" : "ISSUE";
+  const transactionKey = [moduleKey.toUpperCase(), companyId, sourceId].join(":");
+  const movement = {
+    transaction_key: transactionKey,
+    transaction_type: transactionType,
+    reference_no: referenceNo,
+    material_code: materialCode,
+    material_name: materialName,
+    lot_number: lotNumber,
+    quantity_in: moduleKey === "grn" ? quantity : 0,
+    quantity_out: moduleKey === "issues" ? quantity : 0,
+    unit,
+    transaction_at: source.grn_date || source.issue_date || source.$createdAt || new Date().toISOString(),
+    grn_number: source.grn_number || "",
+    machine_number: source.machine_number || ""
+  };
+  return {
+    transactionKey,
+    rowId: stockLedgerRowId(transactionKey),
+    data: buildStockLedgerData(movement, { companyId, userId }, ledgerColumns)
+  };
+}
+
+function calculateLotBalance(ledgerRows, expectedUnit) {
+  const unit = String(expectedUnit || "").trim();
+  let quantity = 0;
+  for (const row of ledgerRows || []) {
+    if (String(row.unit || "").trim() !== unit) {
+      throw new Error("Lot contains mixed units; stock cannot be safely calculated");
+    }
+    const incoming = Number(row.quantity_in || 0);
+    const outgoing = Number(row.quantity_out || 0);
+    if (!Number.isFinite(incoming) || !Number.isFinite(outgoing) || incoming < 0 || outgoing < 0 ||
+        (incoming > 0 && outgoing > 0)) {
+      throw new Error("Existing stock ledger contains an invalid movement");
+    }
+    quantity += incoming - outgoing;
+  }
+  if (quantity < -1e-9) throw new Error("Existing stock ledger has a negative lot balance");
+  return Math.max(0, quantity);
+}
+\nmodule.exports = { stockLedgerRowId, buildStockLedgerData, buildAuditLogData, buildSourceStockMovement, calculateLotBalance };
