@@ -72,6 +72,24 @@
   </div>
  </section>
 
+<section id="liveWorkspace" class="hidden">
+ <div class="card">
+  <div class="toolbar"><div><div class="section" id="liveTitle" style="margin:0">Workspace</div><div class="sub" id="liveDescription">Live Appwrite records</div></div><button class="btn" id="newRecord">+ Add New</button></div>
+  <div class="tabrow" id="liveTabs"></div>
+  <div id="liveFormWrap" class="hidden" style="border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0">
+   <div class="toolbar"><b id="formTitle">New Record</b><button class="smallbtn" id="cancelForm">Cancel</button></div>
+   <form id="recordForm"><div class="fields" id="recordFields"></div><div style="margin-top:14px"><button class="btn" type="submit">Save Record</button></div></form>
+  </div>
+  <div id="liveStatus" class="statusline">Loading records…</div>
+  <div style="overflow:auto"><table><thead id="liveHead"></thead><tbody id="liveRows"></tbody></table></div>
+  <div id="livePager" class="toolbar" style="margin-top:12px">
+   <button class="smallbtn" id="pagePrev" type="button" disabled>Previous</button>
+   <span id="pageLabel" class="sub">Page 1</span>
+   <button class="smallbtn" id="pageNext" type="button" disabled>Next</button>
+  </div>
+ </div>
+</section>
+
  <div class="footer">© 2026 AB Software Solution. All rights reserved.</div>
  </main>
 </div>
@@ -241,23 +259,7 @@
 #liveWorkspace .tabrow button.active{background:#29466b;border-color:var(--blue)}
 @media(max-width:650px){#liveWorkspace .fields{grid-template-columns:1fr 1fr}}
 </style>
-<section id="liveWorkspace" class="hidden">
- <div class="card">
-  <div class="toolbar"><div><div class="section" id="liveTitle" style="margin:0">Workspace</div><div class="sub" id="liveDescription">Live Appwrite records</div></div><button class="btn" id="newRecord">+ Add New</button></div>
-  <div class="tabrow" id="liveTabs"></div>
-  <div id="liveFormWrap" class="hidden" style="border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0">
-   <div class="toolbar"><b id="formTitle">New Record</b><button class="smallbtn" id="cancelForm">Cancel</button></div>
-   <form id="recordForm"><div class="fields" id="recordFields"></div><div style="margin-top:14px"><button class="btn" type="submit">Save Record</button></div></form>
-  </div>
-  <div id="liveStatus" class="statusline">Loading records…</div>
-  <div style="overflow:auto"><table><thead id="liveHead"></thead><tbody id="liveRows"></tbody></table></div>
-  <div id="livePager" class="toolbar" style="margin-top:12px">
-   <button class="smallbtn" id="pagePrev" type="button" disabled>Previous</button>
-   <span id="pageLabel" class="sub">Page 1</span>
-   <button class="smallbtn" id="pageNext" type="button" disabled>Next</button>
-  </div>
- </div>
-</section>
+
 <script>
 (()=> {
  const API='https://absoftwaresolution.sgp.appwrite.run/api';
