@@ -37,7 +37,9 @@ test("new production and dispatch tables use the confirmed Appwrite IDs", () => 
     "6b1bc52b00014ef01a9f",
     "6b1bcb2d00118220a944",
     "6b1bcd3f00366b77bbbc",
-    "6b1bceea0008b559ddfc"
+    "6b1bceea0008b559ddfc",
+    "6b1bd3f1002ae30d27f2",
+    "6b1bd6f30000545c6649"
   ];
   for (const id of ids) assert.ok(backend.includes(id), "Missing new table ID: " + id);
   for (const key of ["production_orders", "production_consumption", "production_returns", "dispatch"]) {
