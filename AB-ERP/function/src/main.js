@@ -49,9 +49,13 @@ module.exports = async ({ req, res, log, error }) => {
     const result = await appwrite(tablePath(id) + "/columns?limit=100");
     return result.columns || [];
   };
-  const listRows = async (id, queries = []) => appwrite(tablePath(id) + "/rows/query", {
-    method: "POST", body: json({ queries, limit: 100, total: false })
-  });
+  const listRows = async (id, queries = [], options = {}) => {
+    const limit = Math.max(1, Math.min(100, Number(options.limit) || 100));
+    const offset = Math.max(0, Math.min(1000000, Number(options.offset) || 0));
+    return appwrite(tablePath(id) + "/rows/query", {
+      method: "POST", body: json({ queries, limit, offset, total: options.total === true })
+    });
+  };
 
   try {
     const h = Object.entries(req.headers || {});
@@ -137,9 +141,12 @@ module.exports = async ({ req, res, log, error }) => {
     const scopedQueries = companyScoped && role !== "master_admin" ? [queryEqual("company_id", companyId)] : companyQueries;
 
     if (action === "list") {
-      const result = await listRows(table.id, scopedQueries);
+      const limit = Math.max(1, Math.min(100, Number(body.limit) || 50));
+      const offset = Math.max(0, Math.min(1000000, Number(body.offset) || 0));
+      const result = await listRows(table.id, scopedQueries, { limit, offset, total: true });
       const rows = (result.rows || []).filter(row => role === "master_admin" || table.adminOnly || !companyScoped || String(row.company_id) === companyId);
-      return res.json({ ok: true, rows, total: rows.length }, 200, cors);
+      const total = Number.isFinite(Number(result.total)) ? Number(result.total) : offset + rows.length;
+      return res.json({ ok: true, rows, total, offset, limit, hasMore: offset + rows.length < total }, 200, cors);
     }
 
     if (!["create", "update", "delete"].includes(action)) return res.json({ ok: false, message: "Unknown action." }, 400, cors);
