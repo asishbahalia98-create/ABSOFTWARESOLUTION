@@ -16,7 +16,7 @@ const TABLES = {
 };
 const MASTER_ADMIN_USER_ID = String(process.env.MASTER_ADMIN_USER_ID || "").trim();
 const json = (value) => JSON.stringify(value);
-const queryEqual = (key, value) => json({ method: "equal", column: key, values: [value] });
+const queryEqual = (key, value) => json({ method: "equal", attribute: key, values: [value] });
 
 module.exports = async ({ req, res, log, error }) => {
   const origin = req.headers.origin || "";
