@@ -338,7 +338,7 @@
   event.preventDefault();const data={};
   new FormData(event.currentTarget).forEach((v,k)=>{
    const col=activeColumns.find(c=>c.key===k);const numeric=['double','integer','float','numeric','bigint'].includes(String(col?.type||'').toLowerCase());
-   data[k]=numeric?(v===''?null:Number(v)):v;
+   data[k]=numeric?(v===''?null:Number(v)):(String(col?.type||'').toLowerCase().includes('datetime')&&v?new Date(v).toISOString():v);
   });
   try{
    await call(editingId?'update':'create',{rowId:editingId||undefined,data});
