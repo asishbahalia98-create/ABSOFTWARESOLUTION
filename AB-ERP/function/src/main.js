@@ -1,4 +1,4 @@
-const { buildAuditLogData, buildSourceStockMovement, calculateLotBalance } = require("./transaction-helpers");
+const { buildAuditLogData, buildSourceStockMovement, calculateLotBalance, stockBalanceRowId, buildStockBalanceData } = require("./transaction-helpers");
 const ALLOWED_ORIGIN = "https://asishbahalia98-create.github.io";
 const TABLES = {
   companies: { id: "6b1abd0c00111379fe76", name: "Companies", adminOnly: true },
@@ -174,6 +174,102 @@ module.exports = async ({ req, res, log, error }) => {
       const rows = (result.rows || []).filter(row => role === "master_admin" || table.adminOnly || !companyScoped || String(row.company_id) === companyId);
       const total = Number.isFinite(Number(result.total)) ? Number(result.total) : offset + rows.length;
       return res.json({ ok: true, rows, total, offset, limit, hasMore: offset + rows.length < total }, 200, cors);
+    }
+
+    if (action === "post_stock") {
+      if (process.env.STOCK_POSTING_ENABLED !== "true") {
+        return res.json({ ok: false, message: "Live stock posting is disabled until Appwrite runtime and concurrency tests are completed." }, 403, cors);
+      }
+      if (!["grn", "issues"].includes(moduleKey)) return res.json({ ok: false, message: "Only GRN Inward and Material Issue can be posted." }, 400, cors);
+      if (!["master_admin", "company_admin"].includes(role)) return res.json({ ok: false, message: "Only authorized administrators can post stock." }, 403, cors);
+      const sourceId = String(body.rowId || "");
+      if (!sourceId) return res.json({ ok: false, message: "rowId is required." }, 400, cors);
+      const sourceResult = await listRows(table.id, [...scopedQueries, queryEqual("$id", sourceId)], { limit: 1 });
+      const source = (sourceResult.rows || [])[0];
+      if (!source) return res.json({ ok: false, message: "Source record not found in your company." }, 404, cors);
+      const sourceCompanyId = String(source.company_id || (role === "master_admin" ? "" : companyId));
+      if (!sourceCompanyId || (role !== "master_admin" && sourceCompanyId !== companyId)) {
+        return res.json({ ok: false, message: "Source company could not be verified." }, 403, cors);
+      }
+
+      const ledger = TABLES.stock_ledger, balances = TABLES.stock_balances, audit = TABLES.audit_logs;
+      const [ledgerColumns, balanceColumns, auditColumns] = await Promise.all([
+        getColumns(ledger.id), getColumns(balances.id), getColumns(audit.id)
+      ]);
+      const ledgerKeys = new Set(ledgerColumns.map(c => c.key));
+      const balanceKeys = new Set(balanceColumns.map(c => c.key));
+      const auditKeys = new Set(auditColumns.map(c => c.key));
+      const movement = buildSourceStockMovement(moduleKey, source, { companyId: sourceCompanyId, userId: authUser.$id }, ledgerKeys);
+
+      const duplicate = await listRows(ledger.id, [queryEqual("$id", movement.rowId)], { limit: 1 });
+      if ((duplicate.rows || []).length) {
+        const prior = duplicate.rows[0];
+        if (prior.transaction_key !== movement.transactionKey) return res.json({ ok: false, message: "Idempotency row ID collision. Posting blocked." }, 409, cors);
+        return res.json({ ok: true, alreadyPosted: true, ledgerRowId: movement.rowId, message: "Stock movement already posted; no duplicate balance update was made." }, 200, cors);
+      }
+
+      const balanceId = stockBalanceRowId(sourceCompanyId, source.material_code, source.lot_number, source.unit);
+      const balancePath = tablePath(balances.id) + "/rows/" + encodeURIComponent(balanceId);
+      let currentBalance = null;
+      try { currentBalance = await appwrite(balancePath); }
+      catch (e) { if (e.status !== 404) throw e; }
+      const incoming = Number(movement.data.quantity_in || 0), outgoing = Number(movement.data.quantity_out || 0);
+      const now = new Date().toISOString();
+      let balanceOperation;
+      if (!currentBalance) {
+        if (outgoing > 0) return res.json({ ok: false, message: "Stock balance row does not exist. Issue posting is blocked until inward stock is posted." }, 409, cors);
+        const balanceData = buildStockBalanceData({
+          material_code: source.material_code, material_name: source.material_name,
+          lot_number: source.lot_number, grn_number: source.grn_number || "",
+          unit: source.unit, available_qty: incoming, created_at: now, updated_at: now
+        }, { companyId: sourceCompanyId }, balanceKeys);
+        balanceOperation = { action: "create", databaseId, tableId: balances.id, rowId: balanceId, data: balanceData };
+      } else {
+        if (String(currentBalance.company_id) !== sourceCompanyId ||
+            String(currentBalance.material_code) !== String(source.material_code) ||
+            String(currentBalance.lot_number) !== String(source.lot_number) ||
+            String(currentBalance.unit) !== String(source.unit) ||
+            !Number.isFinite(Number(currentBalance.available_qty)) || Number(currentBalance.available_qty) < 0) {
+          return res.json({ ok: false, message: "Existing Stock Balances row does not match the source or contains invalid quantity." }, 409, cors);
+        }
+        if (outgoing > Number(currentBalance.available_qty)) {
+          return res.json({ ok: false, message: "Insufficient stock. Available: " + currentBalance.available_qty + " " + source.unit }, 409, cors);
+        }
+        balanceOperation = incoming > 0
+          ? { action: "increment", databaseId, tableId: balances.id, rowId: balanceId, data: { column: "available_qty", value: incoming } }
+          : { action: "decrement", databaseId, tableId: balances.id, rowId: balanceId, data: { column: "available_qty", value: outgoing, min: 0 } };
+      }
+
+      const auditData = buildAuditLogData({
+        action: "post_stock", module: moduleKey, record_id: movement.rowId,
+        reference_no: movement.data.reference_no, before_json: currentBalance || null,
+        after_json: { balanceRowId: balanceId, quantityIn: incoming, quantityOut: outgoing, unit: source.unit }
+      }, { companyId: sourceCompanyId, userId: authUser.$id }, auditKeys);
+      const auditRowId = crypto.randomUUID().replace(/-/g, "");
+      const operations = [
+        { action: "create", databaseId, tableId: ledger.id, rowId: movement.rowId, data: movement.data },
+        balanceOperation,
+        { action: "create", databaseId, tableId: audit.id, rowId: auditRowId, data: auditData }
+      ];
+      const transaction = await appwrite("/tablesdb/transactions", { method: "POST", body: json({ ttl: 60 }) });
+      try {
+        await appwrite("/tablesdb/transactions/" + encodeURIComponent(transaction.$id) + "/operations", {
+          method: "POST", body: json({ operations })
+        });
+        const committed = await appwrite("/tablesdb/transactions/" + encodeURIComponent(transaction.$id), {
+          method: "PATCH", body: json({ commit: true })
+        });
+        if (committed.status !== "committed") throw new Error("Appwrite transaction did not reach committed status.");
+      } catch (transactionError) {
+        try {
+          await appwrite("/tablesdb/transactions/" + encodeURIComponent(transaction.$id), {
+            method: "PATCH", body: json({ rollback: true })
+          });
+        } catch (_) {}
+        throw transactionError;
+      }
+      return res.json({ ok: true, posted: true, ledgerRowId: movement.rowId, balanceRowId: balanceId,
+        transactionId: transaction.$id, message: "Stock Ledger, Stock Balances and Audit Logs committed atomically." }, 200, cors);
     }
 
     if (action === "preview_post") {
