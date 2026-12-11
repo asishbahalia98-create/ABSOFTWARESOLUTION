@@ -367,11 +367,26 @@ module.exports = async ({ req, res, log, error }) => {
 
     const input = body.data && typeof body.data === "object" && !Array.isArray(body.data) ? body.data : {};
     const clean = {};
+    const requestedCompanyId = String(input.company_id || "").trim();
     for (const [key, value] of Object.entries(input)) {
       if (key.startsWith("$") || key === "company_id" || !columnKeys.has(key)) continue;
       clean[key] = value;
     }
-    if (companyScoped && role !== "master_admin") clean.company_id = companyId;
+    if (companyScoped) {
+      if (role !== "master_admin") {
+        clean.company_id = companyId;
+      } else {
+        const targetCompanyId = requestedCompanyId || String(beforeRecord && beforeRecord.company_id || "").trim();
+        if (!targetCompanyId) {
+          return res.json({ ok: false, message: "Please select a company before saving this record." }, 400, cors);
+        }
+        const companyMatch = await listRows(TABLES.companies.id, [queryEqual("$id", targetCompanyId)], { limit: 1 });
+        if (!(companyMatch.rows || []).length) {
+          return res.json({ ok: false, message: "Selected company was not found. Please choose a valid company." }, 400, cors);
+        }
+        clean.company_id = targetCompanyId;
+      }
+    }
     if (columnKeys.has("created_at") && action === "create" && !clean.created_at) clean.created_at = new Date().toISOString();
     if (!Object.keys(clean).length) return res.json({ ok: false, message: "No valid fields were supplied." }, 400, cors);
 

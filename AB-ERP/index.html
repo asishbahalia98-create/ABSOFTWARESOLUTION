@@ -328,6 +328,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
  if(!workspace) return;
  let activeModule='materials', activeColumns=[], currentRows=[], editingId=null, currentPage='Overview';
  let currentOffset=0, currentTotal=0, pageSize=50;
+ let companyOptions=[], companyOptionsLoaded=false;
  const config={
   materials:{title:'Material Master',desc:'Material codes, categories, units, minimum, maximum and reorder stock levels.',fields:['material_code','material_name','material_category','unit','minimum_stock','maximum_stock','reorder_level','status']},
   grn:{title:'GRN Inward',desc:'Goods receipt, supplier, lot and inward quantity.',fields:['grn_number','grn_date','supplier_name','material_code','material_name','lot_number','quantity','unit','rate','total_amount']},
@@ -371,17 +372,44 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   renderTabs(currentPage);
   await loadRows();
  }
+ async function ensureCompanyOptions(){
+  if(companyOptionsLoaded)return;
+  const previousModule=activeModule;
+  try{
+   activeModule='companies';
+   const result=await call('list',{limit:100});
+   companyOptions=result.rows||[];
+   companyOptionsLoaded=true;
+  }finally{activeModule=previousModule;}
+ }
  function buildFields(row={}){
   const wrap=document.getElementById('recordFields');wrap.replaceChildren();
-  const allowed=activeColumns.filter(c=>!['$id','$createdAt','$updatedAt','company_id','created_at'].includes(c.key));
+  const role=window.erpVerifiedBackendData?.user?.role||'viewer';
+  const allowed=activeColumns.filter(c=>!['$id','$createdAt','$updatedAt','created_at'].includes(c.key)&&(c.key!=='company_id'||role==='master_admin'));
   allowed.forEach(col=>{
    const label=document.createElement('label');label.textContent=col.key.replaceAll('_',' ').replace(/\b\w/g,x=>x.toUpperCase());
-   let input=document.createElement('input');input.name=col.key;
-   const t=String(col.type||'').toLowerCase();
-   input.type=t.includes('double')||t.includes('integer')||t.includes('float')||t.includes('numeric')?'number':t.includes('datetime')?'datetime-local':'text';
-   if(input.type==='number') input.step='any';
-   if(input.type==='datetime-local'&&row[col.key]) input.value=String(row[col.key]).slice(0,16);
-   else if(row[col.key]!==undefined&&row[col.key]!==null) input.value=row[col.key];
+   let input;
+   if(col.key==='company_id'&&role==='master_admin'){
+    input=document.createElement('select');input.name=col.key;input.required=true;
+    const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Select Company';input.appendChild(placeholder);
+    companyOptions.forEach(company=>{
+     const option=document.createElement('option');option.value=company.$id;
+     option.textContent=company.company_name||company.name||company.company_code||company.$id;
+     input.appendChild(option);
+    });
+    if(row.company_id)input.value=row.company_id;
+    if(!companyOptions.length){
+     placeholder.textContent='No companies found — add a company first';
+     input.disabled=true;
+    }
+   }else{
+    input=document.createElement('input');input.name=col.key;
+    const t=String(col.type||'').toLowerCase();
+    input.type=t.includes('double')||t.includes('integer')||t.includes('float')||t.includes('numeric')?'number':t.includes('datetime')?'datetime-local':'text';
+    if(input.type==='number') input.step='any';
+    if(input.type==='datetime-local'&&row[col.key]) input.value=String(row[col.key]).slice(0,16);
+    else if(row[col.key]!==undefined&&row[col.key]!==null) input.value=row[col.key];
+   }
    if(col.required) input.required=true;
    label.appendChild(input);wrap.appendChild(label);
   });
@@ -419,7 +447,9 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
    setStatus(currentRows.length+' record(s) loaded on this page.');
   }catch(e){setStatus('Load error: '+e.message);}
  }
- function openEdit(row){
+ async function openEdit(row){
+  const role=window.erpVerifiedBackendData?.user?.role||'viewer';
+  if(role==='master_admin'&&activeColumns.some(c=>c.key==='company_id'))await ensureCompanyOptions();
   editingId=row.$id;document.getElementById('formTitle').textContent='Edit Record';
   buildFields(row);document.getElementById('liveFormWrap').classList.remove('hidden');
  }
@@ -429,7 +459,12 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
  }
  document.getElementById('pagePrev').onclick=()=>loadRows(Math.max(0,currentOffset-pageSize));
  document.getElementById('pageNext').onclick=()=>loadRows(currentOffset+pageSize);
- document.getElementById('newRecord').onclick=()=>{
+ document.getElementById('newRecord').onclick=async()=>{
+  const role=window.erpVerifiedBackendData?.user?.role||'viewer';
+  if(role==='master_admin'&&activeColumns.some(c=>c.key==='company_id')){
+   try{await ensureCompanyOptions();}
+   catch(e){setStatus('Company list load error: '+e.message);return;}
+  }
   editingId=null;document.getElementById('formTitle').textContent='New Record';buildFields({});
   document.getElementById('liveFormWrap').classList.remove('hidden');
  };
