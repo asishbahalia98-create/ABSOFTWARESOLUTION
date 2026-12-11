@@ -32,9 +32,23 @@ test("API keys are not embedded in the browser bundle", () => {
   assert.doesNotMatch(frontend, /APPWRITE_API_KEY|X-Appwrite-Key/);
 });
 
-test("unprovisioned modules fail closed instead of creating fake records", () => {
-  assert.match(backend, /This module is not provisioned yet/);
-  assert.doesNotMatch(backend, /production:\s*\{|dispatch:\s*\{/);
+test("new production and dispatch tables use the confirmed Appwrite IDs", () => {
+  const ids = [
+    "6b1bc52b00014ef01a9f",
+    "6b1bcb2d00118220a944",
+    "6b1bcd3f00366b77bbbc",
+    "6b1bceea0008b559ddfc"
+  ];
+  for (const id of ids) assert.ok(backend.includes(id), "Missing new table ID: " + id);
+  for (const key of ["production_orders", "production_consumption", "production_returns", "dispatch"]) {
+    assert.match(backend, new RegExp(key + ": \\{ id:"));
+  }
+});
+
+test("new modules are read-only in backend until transaction posting is implemented", () => {
+  assert.match(backend, /table\.readOnly && action !== "list"/);
+  assert.match(backend, /Production Returns.*readOnly: true/);
+  assert.match(backend, /Dispatch.*readOnly: true/);
 });
 
 test("Reports page is read-only and clearly labels its inward/issue difference", () => {
@@ -72,9 +86,10 @@ test("frontend provides page navigation and fetches every report page", () => {
 
 
 test("frontend hides write controls for read-only roles", () => {
-  assert.match(frontend, /const canWrite=role==='master_admin'\|\|role==='company_admin'/);
+  assert.match(frontend, /const canWrite=\(role==='master_admin'\|\|role==='company_admin'\)&&!c\.readOnly/);
   assert.match(frontend, /if\(canWrite\) td\.appendChild\(button\('Edit'/);
   assert.match(frontend, /classList\.toggle\('hidden',!canWrite/);
+  assert.match(frontend, /!config\[activeModule\]\?\.readOnly/);
 });
 
 test("report pagination restores the previously selected module", () => {
