@@ -89,10 +89,11 @@
   if(!window.Appwrite) throw new Error('Appwrite SDK did not load. Check your internet connection.');
   const client=new Appwrite.Client().setEndpoint(ENDPOINT).setProject(PROJECT_ID);
   account=new Appwrite.Account(client);
+  window.erpAccount=account;
 
   async function verifyBackendSession(){
    let token;
-   try{token=await account.createJWT();}
+   try{token=await window.erpAccount.createJWT();}
    catch(e){throw new Error('Appwrite JWT request failed: '+(e.message||'Unknown error'));}
    let response;
    try{response=await fetch(FUNCTION_URL,{method:'GET',headers:{'Authorization':'Bearer '+token.jwt,'X-Appwrite-User-JWT':token.jwt}});}
@@ -133,6 +134,7 @@
     status.textContent='Verifying your secure ERP session…';
     const verified=await verifyBackendSession();
     verifiedBackendData=verified;
+    window.erpVerifiedBackendData=verified;
     renderBackendDiagnostics(verified);
     login.classList.add('hidden');
     app.classList.remove('hidden');
@@ -189,7 +191,7 @@
    document.getElementById('masterTitle').textContent=view.title;
    document.getElementById('masterDescription').textContent=view.description;
    const tableName={material:'Material Master',company:'Companies',users:'Users'}[key];
-   const verifiedTable=(verifiedBackendData?.tables||[]).find(t=>t.name===tableName||t.expectedName===tableName);
+   const verifiedTable=(window.erpVerifiedBackendData?.tables||[]).find(t=>t.name===tableName||t.expectedName===tableName);
    const fields=(verifiedTable?.schemaVerified ? verifiedTable.columns.map(c=>c.key) : []);
    const head=document.getElementById('masterHead');head.replaceChildren();
    const shownFields=fields.length?fields:[(verifiedTable?.schemaVerified?'No columns found':'Actual database columns not verified yet')];
@@ -278,7 +280,7 @@
  async function selectModule(key){
   activeModule=key;editingId=null;document.getElementById('liveFormWrap').classList.add('hidden');
   const c=config[key];document.getElementById('liveTitle').textContent=c.title;document.getElementById('liveDescription').textContent=c.desc;
-  document.getElementById('newRecord').classList.toggle('hidden',key==='companies'&&verifiedBackendData?.user?.role!=='master_admin');
+  document.getElementById('newRecord').classList.toggle('hidden',key==='companies'&&window.erpVerifiedBackendData?.user?.role!=='master_admin');
   renderTabs(currentPage);
   await loadRows();
  }
@@ -301,7 +303,7 @@
   setStatus('Appwrite se records load ho rahe hain…');
   try{
    const result=await call('list');currentRows=result.rows||[];
-   const schema=(verifiedBackendData?.tables||[]).find(t=>t.key===activeModule);
+   const schema=(window.erpVerifiedBackendData?.tables||[]).find(t=>t.key===activeModule);
    activeColumns=schema?.columns||[];
    const fields=activeColumns.filter(c=>!['$id','$createdAt','$updatedAt'].includes(c.key)).map(c=>c.key);
    const head=document.getElementById('liveHead');head.replaceChildren();
