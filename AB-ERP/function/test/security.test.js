@@ -298,3 +298,11 @@ test("stock posting route stages ledger, balance and audit writes in one Appwrit
   assert.match(backend, /Idempotency row ID collision/);
   assert.match(backend, /alreadyPosted: true/);
 });
+
+test("ERP identity mapping uses Appwrite auth_user_id and configured master admin user ID", () => {
+  assert.match(backend, /MASTER_ADMIN_USER_ID/);
+  assert.match(backend, /authUser\.\$id === MASTER_ADMIN_USER_ID/);
+  assert.match(backend, /queryEqual\("auth_user_id", authUser\.\$id\)/);
+  assert.doesNotMatch(backend, /queryEqual\("email", email\)/);
+  assert.doesNotMatch(backend, /MASTER_ADMIN_EMAIL/);
+});
