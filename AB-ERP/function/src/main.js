@@ -1,4 +1,4 @@
-const { buildAuditLogData, stockLedgerRowId } = require("./transaction-helpers");
+const { buildAuditLogData } = require("./transaction-helpers");
 const ALLOWED_ORIGIN = "https://asishbahalia98-create.github.io";
 const TABLES = {
   companies: { id: "6b1abd0c00111379fe76", name: "Companies", adminOnly: true },
