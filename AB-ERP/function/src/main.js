@@ -1,4 +1,14 @@
 const ALLOWED_ORIGIN = "https://asishbahalia98-create.github.io";
+const TABLES = {
+  companies: { id: "6b1abd0c00111379fe76", name: "Companies", adminOnly: true },
+  users: { id: "6b1ac452000da3cb04fd", name: "Users", adminOnly: true },
+  materials: { id: "6b1ac5ae000ded8cd3f7", name: "Material Master" },
+  grn: { id: "6b1ac71400259438b2ff", name: "GRN Inward" },
+  issues: { id: "6b1ac8c1003920dab4ce", name: "Material Issue" }
+};
+const ADMIN_EMAIL = (process.env.MASTER_ADMIN_EMAIL || "asishbahalia98@gmail.com").trim().toLowerCase();
+const json = (value) => JSON.stringify(value);
+const queryEqual = (key, value) => 'equal("' + key + '",[' + json(value) + '])';
 
 module.exports = async ({ req, res, log, error }) => {
   const origin = req.headers.origin || "";
@@ -6,149 +16,174 @@ module.exports = async ({ req, res, log, error }) => {
     "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
     "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Appwrite-User-JWT",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Credentials": "true",
     "Vary": "Origin"
   };
-
-  if (origin && origin !== ALLOWED_ORIGIN) {
-    return res.json({ ok: false, message: "Origin not allowed" }, 403, cors);
-  }
+  if (origin && origin !== ALLOWED_ORIGIN) return res.json({ ok: false, message: "Origin not allowed" }, 403, cors);
   if (req.method === "OPTIONS") return res.text("", 204, cors);
 
+  const endpoint = process.env.APPWRITE_ENDPOINT;
+  const projectId = process.env.APPWRITE_PROJECT_ID;
+  const databaseId = process.env.APPWRITE_DATABASE_ID;
+  const apiKey = process.env.APPWRITE_API_KEY;
+  if (!endpoint || !projectId || !databaseId || !apiKey) {
+    return res.json({ ok: false, message: "Function environment variables are incomplete." }, 500, cors);
+  }
+
+  const base = endpoint.replace(/\/$/, "");
+  const headers = { "X-Appwrite-Project": projectId, "X-Appwrite-Key": apiKey, "Content-Type": "application/json" };
+  const appwrite = async (path, options = {}) => {
+    const response = await fetch(base + path, { ...options, headers: { ...headers, ...(options.headers || {}) } });
+    const raw = await response.text();
+    let payload = {};
+    try { payload = raw ? JSON.parse(raw) : {}; } catch (_) { payload = { message: raw }; }
+    if (!response.ok) {
+      const e = new Error(payload.message || ("Appwrite request failed (" + response.status + ")"));
+      e.status = response.status;
+      throw e;
+    }
+    return payload;
+  };
+  const tablePath = (id) => "/tablesdb/" + encodeURIComponent(databaseId) + "/tables/" + encodeURIComponent(id);
+  const getColumns = async (id) => {
+    const result = await appwrite(tablePath(id) + "/columns?limit=100");
+    return result.columns || [];
+  };
+  const listRows = async (id, queries = []) => appwrite(tablePath(id) + "/rows/query", {
+    method: "POST", body: json({ queries, limit: 100, total: false })
+  });
+
   try {
-    const endpoint = process.env.APPWRITE_ENDPOINT;
-    const projectId = process.env.APPWRITE_PROJECT_ID;
-    const databaseId = process.env.APPWRITE_DATABASE_ID;
-    const apiKey = process.env.APPWRITE_API_KEY;
-    const userJwtHeader = Object.entries(req.headers || {}).find(([name]) => name.toLowerCase() === "x-appwrite-user-jwt");
-    const authorizationHeader = Object.entries(req.headers || {}).find(([name]) => name.toLowerCase() === "authorization");
-    const authorizationValue = authorizationHeader ? String(authorizationHeader[1] || "") : "";
-    const bearerJwt = authorizationValue.match(/^Bearer\s+(.+)$/i);
-    const userJwt = (userJwtHeader && userJwtHeader[1]) || (bearerJwt && bearerJwt[1]) || req.headers["X-Appwrite-User-JWT"] || req.headers["x-appwrite-user-jwt"];
+    const h = Object.entries(req.headers || {});
+    const jwtHeader = h.find(([k]) => k.toLowerCase() === "x-appwrite-user-jwt");
+    const authHeader = h.find(([k]) => k.toLowerCase() === "authorization");
+    const bearer = authHeader && String(authHeader[1] || "").match(/^Bearer\s+(.+)$/i);
+    const jwt = (jwtHeader && jwtHeader[1]) || (bearer && bearer[1]);
+    if (!jwt) return res.json({ ok: false, message: "Please sign in first." }, 401, cors);
 
-    if (!endpoint || !projectId || !databaseId || !apiKey) {
-      return res.json({ ok: false, message: "Function environment variables are incomplete." }, 500, cors);
-    }
-    if (!userJwt) {
-      return res.json({ ok: false, message: "Please sign in first. A valid Appwrite user session is required." }, 401, cors);
-    }
-
-    const base = endpoint.replace(/\/$/, "");
-    const userResponse = await fetch(base + "/account", {
-      headers: {
-        "X-Appwrite-Project": projectId,
-        "X-Appwrite-JWT": userJwt
-      }
+    const authResponse = await fetch(base + "/account", {
+      headers: { "X-Appwrite-Project": projectId, "X-Appwrite-JWT": jwt }
     });
-    if (!userResponse.ok) {
-      return res.json({ ok: false, message: "Your session is invalid or expired. Please sign in again." }, 401, cors);
-    }
-    const user = await userResponse.json();
+    if (!authResponse.ok) return res.json({ ok: false, message: "Session expired. Please sign in again." }, 401, cors);
+    const authUser = await authResponse.json();
+    const email = String(authUser.email || "").trim().toLowerCase();
+    if (!email) return res.json({ ok: false, message: "Authenticated account email is unavailable." }, 403, cors);
 
-    const dbResponse = await fetch(base + "/tablesdb/" + encodeURIComponent(databaseId), {
-      headers: {
-        "X-Appwrite-Project": projectId,
-        "X-Appwrite-Key": apiKey
+    const database = await appwrite("/tablesdb/" + encodeURIComponent(databaseId));
+    const checks = await Promise.all(Object.entries(TABLES).map(async ([key, table]) => {
+      try {
+        const actual = await appwrite(tablePath(table.id));
+        const columns = await getColumns(table.id);
+        return { key, id: actual.$id, name: actual.name || table.name, connected: true, schemaVerified: true,
+          columns: columns.map(c => ({ key: c.key, type: c.type, required: !!c.required, size: c.size || null, array: !!c.array })) };
+      } catch (e) {
+        error("Table check failed for " + table.name + ": " + e.message);
+        return { key, id: table.id, name: table.name, connected: false, schemaVerified: false, columns: [] };
       }
-    });
-    if (!dbResponse.ok) {
-      const detail = await dbResponse.text();
-      error("Appwrite database check failed: " + detail);
-      return res.json({ ok: false, message: "User verified, but backend cannot access the configured database. Check API key scopes and database ID." }, 502, cors);
-    }
-    const database = await dbResponse.json();
-
-    // Read-only verification of the five existing ERP tables.
-    // This does not create, update, or delete any database records or schema.
-    const expectedTables = [
-      { id: "6b1abd0c00111379fe76", name: "Companies" },
-      { id: "6b1ac452000da3cb04fd", name: "Users" },
-      { id: "6b1ac5ae000ded8cd3f7", name: "Material Master" },
-      { id: "6b1ac71400259438b2ff", name: "GRN Inward" },
-      { id: "6b1ac8c1003920dab4ce", name: "Material Issue" }
-    ];
-
-    const tableChecks = await Promise.all(expectedTables.map(async (table) => {
-      const response = await fetch(
-        base + "/tablesdb/" + encodeURIComponent(databaseId) +
-        "/tables/" + encodeURIComponent(table.id),
-        {
-          headers: {
-            "X-Appwrite-Project": projectId,
-            "X-Appwrite-Key": apiKey
-          }
-        }
-      );
-      if (!response.ok) {
-        const detail = await response.text();
-        error("Appwrite table check failed for " + table.name + ": " + detail);
-        return { id: table.id, expectedName: table.name, connected: false };
-      }
-      const actual = await response.json();
-      // Read the real column schema so the frontend never guesses table fields.
-      const columnsResponse = await fetch(
-        base + "/tablesdb/" + encodeURIComponent(databaseId) +
-        "/tables/" + encodeURIComponent(table.id) + "/columns",
-        {
-          headers: {
-            "X-Appwrite-Project": projectId,
-            "X-Appwrite-Key": apiKey
-          }
-        }
-      );
-      let columns = [];
-      let schemaVerified = false;
-      if (columnsResponse.ok) {
-        const columnPayload = await columnsResponse.json();
-        columns = Array.isArray(columnPayload.columns)
-          ? columnPayload.columns.map(({ key, type, required, size, array }) => ({
-              key, type, required: !!required, size: size || null, array: !!array
-            }))
-          : [];
-        schemaVerified = true;
-      } else {
-        error("Appwrite column schema check failed for " + table.name + ": " + await columnsResponse.text());
-      }
-      return {
-        id: actual.$id,
-        name: actual.name || table.name,
-        connected: true,
-        schemaVerified,
-        columns
-      };
     }));
 
-    const allTablesConnected = tableChecks.every((table) => table.connected);
+    let profile = null;
+    let role = "unmapped";
+    let companyId = "";
+    const isMasterAdmin = email === ADMIN_EMAIL;
+    if (isMasterAdmin) {
+      role = "master_admin";
+      companyId = "*";
+    } else {
+      const usersTable = TABLES.users;
+      const userRows = await listRows(usersTable.id, [queryEqual("email", email)]);
+      const matches = userRows.rows || [];
+      if (matches.length !== 1) {
+        return res.json({ ok: false, message: matches.length ? "Duplicate ERP user email mapping. Contact administrator." : "Your Appwrite account is not mapped to an active ERP user. Ask the administrator to add your email in Users." }, 403, cors);
+      }
+      profile = matches[0];
+      if (String(profile.status || "").toLowerCase() !== "active") {
+        return res.json({ ok: false, message: "Your ERP user account is inactive. Contact administrator." }, 403, cors);
+      }
+      companyId = String(profile.company_id || "");
+      role = String(profile.role || "viewer").toLowerCase();
+      if (!companyId) return res.json({ ok: false, message: "Your ERP user has no company mapping." }, 403, cors);
+    }
 
-    // Log only non-sensitive table IDs/names and connection booleans.
-    // Never log API keys, JWTs, passwords, or user records.
-    log("ERP_SCHEMA_CHECK " + JSON.stringify({
-      allTablesConnected,
-      allSchemasVerified: tableChecks.every((table) => table.connected && table.schemaVerified),
-      tables: tableChecks.map(({ id, name, connected, schemaVerified, columns, expectedName }) => ({
-        id,
-        name: name || expectedName,
-        connected,
-        schemaVerified: !!schemaVerified,
-        columnCount: Array.isArray(columns) ? columns.length : 0,
-        columns: Array.isArray(columns) ? columns.map(({ key, type, required, size, array }) => ({
-          key, type, required, size, array
-        })) : []
-      }))
-    }));
-
-    return res.json({
-      ok: true,
-      message: allTablesConnected
-        ? "Secure connection and existing ERP table checks passed."
-        : "Database is accessible, but one or more configured ERP tables could not be read.",
-      user: { id: user.$id, email: user.email },
+    const allTablesConnected = checks.every(t => t.connected);
+    const responseBase = {
+      ok: true, message: "Authenticated ERP session.",
+      user: { id: authUser.$id, email, role, companyId },
       database: { id: database.$id, name: database.name },
-      tables: tableChecks,
-      allSchemasVerified: tableChecks.every((table) => table.connected && table.schemaVerified),
-      allTablesConnected
-    }, 200, cors);
+      tables: checks, allTablesConnected,
+      allSchemasVerified: checks.every(t => t.schemaVerified)
+    };
+
+    const path = String(req.path || "/");
+    if (req.method === "GET" && (path === "/" || path === "")) return res.json(responseBase, 200, cors);
+    if (req.method !== "POST" || path !== "/api") return res.json({ ok: false, message: "Route not found." }, 404, cors);
+
+    const body = req.bodyJson || (() => { try { return JSON.parse(req.bodyRaw || "{}"); } catch (_) { return {}; } })();
+    const action = String(body.action || "");
+    const moduleKey = String(body.module || "");
+    const table = TABLES[moduleKey];
+    if (!table) return res.json({ ok: false, message: "This module is not provisioned yet: " + moduleKey }, 409, cors);
+    if (table.adminOnly && role !== "master_admin") return res.json({ ok: false, message: "Only Master Admin can access this module." }, 403, cors);
+    if (!["master_admin", "company_admin", "sub_user", "viewer"].includes(role)) {
+      return res.json({ ok: false, message: "Your ERP role is not authorized." }, 403, cors);
+    }
+    if (role === "viewer" && action !== "list") return res.json({ ok: false, message: "Viewer role is read-only." }, 403, cors);
+    if (role === "sub_user" && action !== "list") return res.json({ ok: false, message: "Sub-user write access has not been explicitly configured." }, 403, cors);
+
+    const companyQueries = role === "master_admin" || table.adminOnly ? [] : [queryEqual("company_id", companyId)];
+    const columns = await getColumns(table.id);
+    const columnKeys = new Set(columns.map(c => c.key));
+    const companyScoped = !table.adminOnly && columnKeys.has("company_id");
+    const scopedQueries = companyScoped && role !== "master_admin" ? [queryEqual("company_id", companyId)] : companyQueries;
+
+    if (action === "list") {
+      const result = await listRows(table.id, scopedQueries);
+      const rows = (result.rows || []).filter(row => role === "master_admin" || table.adminOnly || !companyScoped || String(row.company_id) === companyId);
+      return res.json({ ok: true, rows, total: rows.length }, 200, cors);
+    }
+
+    if (!["create", "update", "delete"].includes(action)) return res.json({ ok: false, message: "Unknown action." }, 400, cors);
+    const canWrite = role === "master_admin" || role === "company_admin";
+    if (!canWrite) return res.json({ ok: false, message: "Your role does not allow this operation." }, 403, cors);
+
+    const rowId = String(body.rowId || "");
+    if (action !== "create" && !rowId) return res.json({ ok: false, message: "rowId is required." }, 400, cors);
+    if (action !== "create") {
+      const filters = [...scopedQueries, queryEqual("$id", rowId)];
+      const found = await listRows(table.id, filters);
+      if (!(found.rows || []).length) return res.json({ ok: false, message: "Record not found in your company." }, 404, cors);
+    }
+
+    if (action === "delete") {
+      if (role !== "master_admin" && role !== "company_admin") return res.json({ ok: false, message: "Delete is not allowed." }, 403, cors);
+      await appwrite(tablePath(table.id) + "/rows/" + encodeURIComponent(rowId), { method: "DELETE" });
+      return res.json({ ok: true, deleted: rowId }, 200, cors);
+    }
+
+    const input = body.data && typeof body.data === "object" && !Array.isArray(body.data) ? body.data : {};
+    const clean = {};
+    for (const [key, value] of Object.entries(input)) {
+      if (key.startsWith("$") || key === "company_id" || !columnKeys.has(key)) continue;
+      clean[key] = value;
+    }
+    if (companyScoped && role !== "master_admin") clean.company_id = companyId;
+    if (columnKeys.has("created_at") && action === "create" && !clean.created_at) clean.created_at = new Date().toISOString();
+    if (!Object.keys(clean).length) return res.json({ ok: false, message: "No valid fields were supplied." }, 400, cors);
+
+    let saved;
+    if (action === "create") {
+      saved = await appwrite(tablePath(table.id) + "/rows", {
+        method: "POST", body: json({ rowId: crypto.randomUUID().replace(/-/g, ""), data: clean })
+      });
+    } else {
+      saved = await appwrite(tablePath(table.id) + "/rows/" + encodeURIComponent(rowId), {
+        method: "PATCH", body: json({ data: clean })
+      });
+    }
+    return res.json({ ok: true, row: saved }, 200, cors);
   } catch (e) {
-    error(e);
-    return res.json({ ok: false, message: "Unexpected backend error. Check the function execution logs." }, 500, cors);
+    error("ERP request failed: " + e.message);
+    const status = e.status && e.status >= 400 && e.status < 600 ? e.status : 500;
+    return res.json({ ok: false, message: status === 500 ? "Backend request failed. Check Function execution logs and API key scopes." : e.message }, status, cors);
   }
 };
