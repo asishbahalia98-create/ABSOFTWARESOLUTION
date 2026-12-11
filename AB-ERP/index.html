@@ -75,6 +75,7 @@
  const status=document.getElementById('authStatus');
  const login=document.getElementById('login'), app=document.getElementById('app');
  let account=null;
+  let verifiedBackendData=null;
  try {
   if(!window.Appwrite) throw new Error('Appwrite SDK did not load. Check your internet connection.');
   const client=new Appwrite.Client().setEndpoint(ENDPOINT).setProject(PROJECT_ID);
@@ -121,6 +122,7 @@
     stage='Verifying backend connection';
     status.textContent='Verifying your secure ERP session…';
     const verified=await verifyBackendSession();
+    verifiedBackendData=verified;
     renderBackendDiagnostics(verified);
     login.classList.add('hidden');
     app.classList.remove('hidden');
@@ -176,9 +178,16 @@
    const view=masterViews[key]||masterViews.material;
    document.getElementById('masterTitle').textContent=view.title;
    document.getElementById('masterDescription').textContent=view.description;
+   const tableName={material:'Material Master',company:'Companies',users:'Users'}[key];
+   const verifiedTable=(verifiedBackendData?.tables||[]).find(t=>t.name===tableName||t.expectedName===tableName);
+   const fields=(verifiedTable?.schemaVerified ? verifiedTable.columns.map(c=>c.key) : []);
    const head=document.getElementById('masterHead');head.replaceChildren();
-   view.fields.forEach(field=>{const th=document.createElement('th');th.textContent=field;head.appendChild(th);});
-   document.getElementById('masterEmpty').colSpan=view.fields.length;
+   const shownFields=fields.length?fields:[(verifiedTable?.schemaVerified?'No columns found':'Actual database columns not verified yet')];
+   shownFields.forEach(field=>{const th=document.createElement('th');th.textContent=field;head.appendChild(th);});
+   document.getElementById('masterEmpty').colSpan=shownFields.length;
+   document.getElementById('masterEmpty').textContent=fields.length
+    ? 'Schema verified. Records and editing will be enabled only after secure company-level authorization is completed.'
+    : (key==='partner'?'Customer/Supplier ke liye verified table abhi available nahi hai.':'Database se actual column schema verify hone ke baad fields yahan dikhenge.');
    document.querySelectorAll('.master-tab').forEach(b=>b.classList.toggle('active',b.dataset.master===key));
   }
   document.querySelectorAll('.master-tab').forEach(b=>b.addEventListener('click',()=>showMaster(b.dataset.master)));
