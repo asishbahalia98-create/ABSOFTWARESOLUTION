@@ -63,7 +63,7 @@ module.exports = async ({ req, res, log, error }) => {
       method: "POST", body: json({ queries, limit, offset, total: options.total === true })
     });
   };
-  const writeAuditLog = async ({ action, module, recordId, referenceNo, before, after, auditCompanyId }) => {
+  let authenticatedUserId = "";\n  let authenticatedCompanyId = "";\n  const writeAuditLog = async ({ action, module, recordId, referenceNo, before, after, auditCompanyId }) => {
     const auditTable = TABLES.audit_logs;
     const auditColumns = await getColumns(auditTable.id);
     const auditKeys = new Set(auditColumns.map(column => column.key));
@@ -71,7 +71,7 @@ module.exports = async ({ req, res, log, error }) => {
       action, module, record_id: recordId, reference_no: referenceNo,
       before_json: before == null ? null : before,
       after_json: after == null ? null : after
-    }, { companyId: auditCompanyId || companyId, userId: authUser.$id }, auditKeys);
+    }, { companyId: auditCompanyId || authenticatedCompanyId, userId: authenticatedUserId }, auditKeys);
     await appwrite(tablePath(auditTable.id) + "/rows", {
       method: "POST",
       body: json({ rowId: crypto.randomUUID().replace(/-/g, ""), data })
@@ -90,7 +90,7 @@ module.exports = async ({ req, res, log, error }) => {
       headers: { "X-Appwrite-Project": projectId, "X-Appwrite-JWT": jwt }
     });
     if (!authResponse.ok) return res.json({ ok: false, message: "Session expired. Please sign in again." }, 401, cors);
-    const authUser = await authResponse.json();
+    const authUser = await authResponse.json();\n    authenticatedUserId = String(authUser.$id || "");
     const email = String(authUser.email || "").trim().toLowerCase();
     if (!email) return res.json({ ok: false, message: "Authenticated account email is unavailable." }, 403, cors);
 
@@ -131,7 +131,7 @@ module.exports = async ({ req, res, log, error }) => {
     }
 
     const allTablesConnected = checks.every(t => t.connected);
-    const responseBase = {
+    authenticatedCompanyId = companyId;\n    const responseBase = {
       ok: true, message: "Authenticated ERP session.",
       user: { id: authUser.$id, email, role, companyId },
       database: { id: database.$id, name: database.name },
