@@ -57,11 +57,51 @@ module.exports = async ({ req, res, log, error }) => {
     }
     const database = await dbResponse.json();
 
+    // Read-only verification of the five existing ERP tables.
+    // This does not create, update, or delete any database records or schema.
+    const expectedTables = [
+      { id: "6b1abd0c00111379fe76", name: "Companies" },
+      { id: "6b1ac452000da3cb04fd", name: "Users" },
+      { id: "6b1ac5ae000ded8cd3f7", name: "Material Master" },
+      { id: "6b1ac71400259438b2ff", name: "GRN Inward" },
+      { id: "6b1ac8c1003920dab4ce", name: "Material Issue" }
+    ];
+
+    const tableChecks = await Promise.all(expectedTables.map(async (table) => {
+      const response = await fetch(
+        base + "/databases/" + encodeURIComponent(databaseId) +
+        "/tables/" + encodeURIComponent(table.id),
+        {
+          headers: {
+            "X-Appwrite-Project": projectId,
+            "X-Appwrite-Key": apiKey
+          }
+        }
+      );
+      if (!response.ok) {
+        const detail = await response.text();
+        error("Appwrite table check failed for " + table.name + ": " + detail);
+        return { id: table.id, expectedName: table.name, connected: false };
+      }
+      const actual = await response.json();
+      return {
+        id: actual.$id,
+        name: actual.name || table.name,
+        connected: true
+      };
+    }));
+
+    const allTablesConnected = tableChecks.every((table) => table.connected);
+
     return res.json({
       ok: true,
-      message: "Secure connection test passed.",
+      message: allTablesConnected
+        ? "Secure connection and existing ERP table checks passed."
+        : "Database is accessible, but one or more configured ERP tables could not be read.",
       user: { id: user.$id, email: user.email },
-      database: { id: database.$id, name: database.name }
+      database: { id: database.$id, name: database.name },
+      tables: tableChecks,
+      allTablesConnected
     }, 200, cors);
   } catch (e) {
     error(e);
