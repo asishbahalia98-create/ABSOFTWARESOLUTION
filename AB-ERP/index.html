@@ -514,3 +514,23 @@ table{border-color:rgba(123,158,202,.16)}
 </script>
 
 </body></html>
+
+/* Ambient 3D inventory warehouse backdrop — decorative only. */
+body{position:relative;isolation:isolate;overflow-x:hidden}
+body:before{content:"";position:fixed;z-index:-1;pointer-events:none;right:2.5%;bottom:4%;width:min(430px,42vw);height:390px;opacity:.24;border:1px solid rgba(105,190,220,.22);border-radius:22px;background:
+ linear-gradient(90deg,transparent 0 7%,rgba(80,157,194,.42) 7.4% 8.2%,transparent 8.6% 48%,rgba(80,157,194,.34) 48.4% 49.2%,transparent 49.6% 90%,rgba(80,157,194,.38) 90.4% 91.2%,transparent 91.6%),
+ repeating-linear-gradient(0deg,transparent 0 82px,rgba(105,190,220,.48) 83px 87px,transparent 88px 92px),
+ repeating-linear-gradient(90deg,rgba(55,111,155,.12) 0 1px,transparent 1px 106px),
+ linear-gradient(145deg,rgba(34,82,119,.10),rgba(17,34,56,.02));
+ box-shadow:inset 0 0 35px rgba(82,173,205,.10),0 24px 65px rgba(0,0,0,.10);
+ transform:perspective(850px) rotateY(-17deg) rotateX(5deg) skewY(-2deg);
+ mask-image:linear-gradient(135deg,transparent 0%,#000 22%,#000 78%,transparent 100%)}
+body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bottom:12%;width:min(330px,32vw);height:300px;opacity:.20;background:
+ linear-gradient(145deg,transparent 0 18%,rgba(94,234,212,.75) 18.5% 19%,transparent 19.5% 100%),
+ linear-gradient(35deg,transparent 0 28%,rgba(110,168,254,.65) 28.5% 29%,transparent 29.5% 100%),
+ repeating-linear-gradient(0deg,transparent 0 49px,rgba(110,168,254,.34) 50px 52px,transparent 53px 62px),
+ repeating-linear-gradient(90deg,transparent 0 68px,rgba(94,234,212,.28) 69px 71px,transparent 72px 82px);
+ filter:drop-shadow(0 0 25px rgba(94,234,212,.16));
+ transform:perspective(700px) rotateY(-22deg) rotateX(8deg)}
+@media(max-width:850px){body:before{right:-125px;bottom:10%;opacity:.13}body:after{right:-80px;bottom:16%;opacity:.12}}
+@media(prefers-reduced-motion:reduce){body:before,body:after{transform:none}}
