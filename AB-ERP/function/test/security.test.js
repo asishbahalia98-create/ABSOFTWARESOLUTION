@@ -98,3 +98,67 @@ test("report pagination restores the previously selected module", () => {
   assert.match(frontend, /const previousModule=activeModule/);
   assert.match(frontend, /finally\{activeModule=previousModule;\}/);
 });
+
+
+test("stock ledger idempotency keys map to stable Appwrite row IDs", () => {
+  const { stockLedgerRowId } = require("../src/transaction-helpers");
+  const first = stockLedgerRowId("GRN:company-a:GRN-100:line-1");
+  const second = stockLedgerRowId("GRN:company-a:GRN-100:line-1");
+  assert.equal(first, second);
+  assert.equal(first.length, 32);
+  assert.notEqual(first, stockLedgerRowId("GRN:company-a:GRN-100:line-2"));
+});
+
+test("stock ledger payload uses trusted company/user and actual transaction_date column", () => {
+  const { buildStockLedgerData } = require("../src/transaction-helpers");
+  const columns = new Set([
+    "transaction_key", "transaction_type", "reference_no", "material_code",
+    "material_name", "quantity_in", "quantity_out", "unit", "company_id",
+    "created_by", "created_at", "transaction_date", "lot_number", "grn_number"
+  ]);
+  const data = buildStockLedgerData({
+    transaction_key: "GRN:100:line-1", transaction_type: "GRN",
+    reference_no: "GRN-100", material_code: "RM-1", material_name: "Raw material",
+    quantity_in: 12, quantity_out: 0, unit: "KG", lot_number: "LOT-1",
+    transaction_at: "2026-12-11T10:00:00.000Z", company_id: "attacker-company"
+  }, { companyId: "trusted-company", userId: "trusted-user" }, columns);
+  assert.equal(data.company_id, "trusted-company");
+  assert.equal(data.created_by, "trusted-user");
+  assert.equal(data.transaction_date, "2026-12-11T10:00:00.000Z");
+  assert.equal(data.transaction_key, "GRN:100:line-1");
+  assert.equal("transaction_at" in data, false);
+});
+
+test("stock ledger payload rejects invalid or ambiguous quantities", () => {
+  const { buildStockLedgerData } = require("../src/transaction-helpers");
+  const columns = new Set([
+    "transaction_key", "transaction_type", "reference_no", "material_code",
+    "material_name", "quantity_in", "quantity_out", "unit", "company_id",
+    "created_by", "created_at", "transaction_date"
+  ]);
+  const base = {
+    transaction_key: "ISSUE:1", transaction_type: "ISSUE", reference_no: "ISS-1",
+    material_code: "RM-1", material_name: "Raw material", unit: "KG"
+  };
+  assert.throws(() => buildStockLedgerData({ ...base, quantity_in: 0, quantity_out: 0 },
+    { companyId: "c1", userId: "u1" }, columns), /Exactly one/);
+  assert.throws(() => buildStockLedgerData({ ...base, quantity_in: 1, quantity_out: 1 },
+    { companyId: "c1", userId: "u1" }, columns), /Exactly one/);
+});
+
+test("audit payload maps actor to existing user_id and stores before/after JSON", () => {
+  const { buildAuditLogData } = require("../src/transaction-helpers");
+  const columns = new Set([
+    "company_id", "user_id", "action", "module", "record_id",
+    "reference_no", "before_json", "after_json", "details", "created_at", "status"
+  ]);
+  const data = buildAuditLogData({
+    action: "update", module: "materials", record_id: "row-1",
+    reference_no: "MAT-1", before_json: { status: "old" }, after_json: { status: "new" }
+  }, { companyId: "trusted-company", userId: "trusted-user" }, columns);
+  assert.equal(data.company_id, "trusted-company");
+  assert.equal(data.user_id, "trusted-user");
+  assert.equal(data.reference_no, "MAT-1");
+  assert.deepEqual(JSON.parse(data.before_json), { status: "old" });
+  assert.deepEqual(JSON.parse(data.after_json), { status: "new" });
+});
