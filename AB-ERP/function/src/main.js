@@ -121,12 +121,18 @@ module.exports = async ({ req, res, log, error }) => {
 
     // Log only non-sensitive table IDs/names and connection booleans.
     // Never log API keys, JWTs, passwords, or user records.
-    log("ERP_TABLE_CHECK " + JSON.stringify({
+    log("ERP_SCHEMA_CHECK " + JSON.stringify({
       allTablesConnected,
-      tables: tableChecks.map(({ id, name, connected, expectedName }) => ({
+      allSchemasVerified: tableChecks.every((table) => table.connected && table.schemaVerified),
+      tables: tableChecks.map(({ id, name, connected, schemaVerified, columns, expectedName }) => ({
         id,
         name: name || expectedName,
-        connected
+        connected,
+        schemaVerified: !!schemaVerified,
+        columnCount: Array.isArray(columns) ? columns.length : 0,
+        columns: Array.isArray(columns) ? columns.map(({ key, type, required, size, array }) => ({
+          key, type, required, size, array
+        })) : []
       }))
     }));
 
