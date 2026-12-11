@@ -4,7 +4,11 @@ const TABLES = {
   users: { id: "6b1ac452000da3cb04fd", name: "Users", adminOnly: true },
   materials: { id: "6b1ac5ae000ded8cd3f7", name: "Material Master" },
   grn: { id: "6b1ac71400259438b2ff", name: "GRN Inward" },
-  issues: { id: "6b1ac8c1003920dab4ce", name: "Material Issue" }
+  issues: { id: "6b1ac8c1003920dab4ce", name: "Material Issue" },
+  production_orders: { id: "6b1bc52b00014ef01a9f", name: "Production Orders", readOnly: true },
+  production_consumption: { id: "6b1bcb2d00118220a944", name: "Production Consumption", readOnly: true },
+  production_returns: { id: "6b1bcd3f00366b77bbbc", name: "Production Returns", readOnly: true },
+  dispatch: { id: "6b1bceea0008b559ddfc", name: "Dispatch", readOnly: true }
 };
 const ADMIN_EMAIL = (process.env.MASTER_ADMIN_EMAIL || "asishbahalia98@gmail.com").trim().toLowerCase();
 const json = (value) => JSON.stringify(value);
@@ -127,6 +131,7 @@ module.exports = async ({ req, res, log, error }) => {
     const moduleKey = String(body.module || "");
     const table = TABLES[moduleKey];
     if (!table) return res.json({ ok: false, message: "This module is not provisioned yet: " + moduleKey }, 409, cors);
+    if (table.readOnly && action !== "list") return res.json({ ok: false, message: "This module is read-only until secure transaction posting and stock validation are completed." }, 403, cors);
     if (table.adminOnly && role !== "master_admin") return res.json({ ok: false, message: "Only Master Admin can access this module." }, 403, cors);
     if (!["master_admin", "company_admin", "sub_user", "viewer"].includes(role)) {
       return res.json({ ok: false, message: "Your ERP role is not authorized." }, 403, cors);
