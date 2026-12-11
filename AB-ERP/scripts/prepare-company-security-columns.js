@@ -8,12 +8,12 @@
  *   APPWRITE_API_KEY=... (server-side key with TablesDB read/write scopes)
  *   APPLY_SCHEMA=true node scripts/prepare-company-security-columns.js
  *
- * This script only adds missing optional string columns. It never edits or
+ * This script only adds missing optional varchar columns. It never edits or
  * deletes rows, existing columns, permissions, indexes, or RLS settings.
  * Keep the accidentally-created Companies.auth_user_id column untouched.
  */
 
-const endpoint = (process.env.APPWRITE_ENDPOINT || "").replace(/\\/$/, "");
+const endpoint = (process.env.APPWRITE_ENDPOINT || "").replace(/\/$/, "");
 const projectId = process.env.APPWRITE_PROJECT_ID || "";
 const databaseId = process.env.APPWRITE_DATABASE_ID || "";
 const apiKey = process.env.APPWRITE_API_KEY || "";
@@ -83,11 +83,11 @@ async function main() {
         array: false
       };
       if (!apply) {
-        console.log(`DRY RUN: would add optional Text column ${table.name}.${column.key} (size ${column.size})`);
+        console.log(`DRY RUN: would add optional Varchar column ${table.name}.${column.key} (size ${column.size})`);
         continue;
       }
 
-      await request(`${columnsUrl}/string`, {
+      await request(`${columnsUrl}/varchar`, {
         method: "POST",
         body: JSON.stringify(payload)
       });
