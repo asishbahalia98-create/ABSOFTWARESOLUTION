@@ -108,46 +108,37 @@
    }
   };
 
-  status.textContent='Appwrite connected. Sign in with an account created in Appwrite Authentication.';
-  show();
+  // Require fresh email/password authentication whenever this ERP page is opened.
+  // Remove any previously persisted browser session before showing the sign-in form.
+  login.classList.remove('hidden');
+  app.classList.add('hidden');
+  status.textContent='Preparing secure sign-in…';
+  account.deleteSession('current').catch(()=>{}).finally(()=>{
+   status.textContent='Please enter your email and password to sign in.';
+  });
 
   document.getElementById('signin').onclick=async()=>{
-   status.textContent='Checking your existing session…';
+   status.textContent='Signing in…';
    document.getElementById('signin').disabled=true;
    try{
-    // Reuse an active session instead of trying to create a second one.
-    try{
-     await account.get();
-    }catch(sessionError){
-     if(sessionError.code!==401){
-      throw sessionError;
-     }
-     status.textContent='Signing in…';
-     await account.createEmailPasswordSession(
-      document.getElementById('email').value.trim(),
-      document.getElementById('password').value
-     );
-    }
+    await account.createEmailPasswordSession(
+     document.getElementById('email').value.trim(),
+     document.getElementById('password').value
+    );
     await show();
    }catch(e){
-    // Appwrite may report an already-active session even if the first session
-    // check raced with page initialization. Re-read that session and continue.
-    const message=String(e.message||'');
-    if(message.toLowerCase().includes('session is prohibited') || message.toLowerCase().includes('session is active')){
-     try{
-      status.textContent='Existing session found. Opening your ERP…';
-      await show();
-     }catch(recheckError){
-      status.textContent=recheckError.message||message;
-     }
-    }else{
-     status.textContent=message||'Sign-in failed. Check email/password and Appwrite Authentication settings.';
-    }
-   }finally{document.getElementById('signin').disabled=false;}
+    status.textContent=e.message||'Sign-in failed. Check your email and password.';
+   }finally{
+    document.getElementById('signin').disabled=false;
+   }
   };
 
   document.getElementById('logout').onclick=async()=>{
-   try{await account.deleteSession('current');}finally{await show();}
+   try{await account.deleteSession('current');}catch(e){}
+   document.getElementById('password').value='';
+   login.classList.remove('hidden');
+   app.classList.add('hidden');
+   status.textContent='You are signed out. Please enter your password to continue.';
   };
 
   document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>{
