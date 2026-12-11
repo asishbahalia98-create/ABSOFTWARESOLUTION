@@ -53,3 +53,19 @@ test("read-only report keeps different units separate", () => {
   assert.match(frontend, /item\.unit/);
   assert.match(frontend, /adhiktam 100 records/);
 });
+
+
+test("list API enforces bounded pagination and reports total rows", () => {
+  assert.match(backend, /Math\.min\(100, Number\(options\.limit\) \|\| 100\)/);
+  assert.match(backend, /Math\.min\(1000000, Number\(options\.offset\) \|\| 0\)/);
+  assert.match(backend, /total: options\.total === true/);
+  assert.match(backend, /hasMore: offset \+ rows\.length < total/);
+});
+
+test("frontend provides page navigation and fetches every report page", () => {
+  assert.match(frontend, /id="pagePrev"/);
+  assert.match(frontend, /id="pageNext"/);
+  assert.match(frontend, /async function fetchAllRows\(moduleKey\)/);
+  assert.match(frontend, /while\(offset<total\)/);
+  assert.match(frontend, /call\('list',\{offset:currentOffset,limit:pageSize\}\)/);
+});
