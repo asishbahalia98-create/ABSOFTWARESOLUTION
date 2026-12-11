@@ -44,3 +44,12 @@ test("Reports page is read-only and clearly labels its inward/issue difference",
   assert.match(frontend, /Difference stock balance nahi hai/);
   assert.match(frontend, /if\(page==='Reports'\)\{loadBasicReport\(\);return;\}/);
 });
+
+
+test("read-only report keeps different units separate", () => {
+  assert.match(frontend, /const unit=String\(row\.unit\|\|'—'\)/);
+  assert.match(frontend, /code\+'::'\+name\+'::'\+unit/);
+  assert.match(frontend, /'Unit'/);
+  assert.match(frontend, /item\.unit/);
+  assert.match(frontend, /adhiktam 100 records/);
+});
