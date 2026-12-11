@@ -89,10 +89,11 @@
   if(!window.Appwrite) throw new Error('Appwrite SDK did not load. Check your internet connection.');
   const client=new Appwrite.Client().setEndpoint(ENDPOINT).setProject(PROJECT_ID);
   account=new Appwrite.Account(client);
+  window.erpAccount=account;
 
   async function verifyBackendSession(){
    let token;
-   try{token=await account.createJWT();}
+   try{token=await window.erpAccount.createJWT();}
    catch(e){throw new Error('Appwrite JWT request failed: '+(e.message||'Unknown error'));}
    let response;
    try{response=await fetch(FUNCTION_URL,{method:'GET',headers:{'Authorization':'Bearer '+token.jwt,'X-Appwrite-User-JWT':token.jwt}});}
@@ -133,6 +134,7 @@
     status.textContent='Verifying your secure ERP session…';
     const verified=await verifyBackendSession();
     verifiedBackendData=verified;
+    window.erpVerifiedBackendData=verified;
     renderBackendDiagnostics(verified);
     login.classList.add('hidden');
     app.classList.remove('hidden');
@@ -189,7 +191,8 @@
    document.getElementById('masterTitle').textContent=view.title;
    document.getElementById('masterDescription').textContent=view.description;
    const tableName={material:'Material Master',company:'Companies',users:'Users'}[key];
-   const verifiedTable=(verifiedBackendData?.tables||[]).find(t=>t.name===tableName||t.expectedName===tableName);
+   const tableKey={material:'materials',company:'companies',users:'users'}[key];
+   const verifiedTable=(window.erpVerifiedBackendData?.tables||[]).find(t=>(tableKey&&t.key===tableKey)||t.name===tableName||t.expectedName===tableName);
    const fields=(verifiedTable?.schemaVerified ? verifiedTable.columns.map(c=>c.key) : []);
    const head=document.getElementById('masterHead');head.replaceChildren();
    const shownFields=fields.length?fields:[(verifiedTable?.schemaVerified?'No columns found':'Actual database columns not verified yet')];
@@ -220,4 +223,251 @@
  }catch(e){status.textContent=e.message;}
 })();
 </script>
+
+<style>
+#liveWorkspace{margin-top:18px}#liveWorkspace .toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+#liveWorkspace .fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#liveWorkspace label{display:block;color:#aebed3;font-size:12px}
+#liveWorkspace input,#liveWorkspace select{display:block;width:100%;margin-top:5px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#0b1526;color:white}
+#liveWorkspace table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}
+#liveWorkspace th,#liveWorkspace td{padding:10px;border-bottom:1px solid var(--line);text-align:left}
+#liveWorkspace th{color:#9fb2cc}#liveWorkspace .actions{display:flex;gap:6px}
+#liveWorkspace .smallbtn{padding:6px 9px;border:1px solid var(--line);background:#20314a;color:#eaf2ff;border-radius:7px;cursor:pointer}
+#liveWorkspace .danger{border-color:#78434b;color:#ffb4b4}
+#liveWorkspace .statusline{color:var(--muted);font-size:12px;white-space:pre-wrap;margin:10px 0}
+#liveWorkspace .tabrow{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+#liveWorkspace .tabrow button.active{background:#29466b;border-color:var(--blue)}
+@media(max-width:650px){#liveWorkspace .fields{grid-template-columns:1fr 1fr}}
+</style>
+<section id="liveWorkspace" class="hidden">
+ <div class="card">
+  <div class="toolbar"><div><div class="section" id="liveTitle" style="margin:0">Workspace</div><div class="sub" id="liveDescription">Live Appwrite records</div></div><button class="btn" id="newRecord">+ Add New</button></div>
+  <div class="tabrow" id="liveTabs"></div>
+  <div id="liveFormWrap" class="hidden" style="border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0">
+   <div class="toolbar"><b id="formTitle">New Record</b><button class="smallbtn" id="cancelForm">Cancel</button></div>
+   <form id="recordForm"><div class="fields" id="recordFields"></div><div style="margin-top:14px"><button class="btn" type="submit">Save Record</button></div></form>
+  </div>
+  <div id="liveStatus" class="statusline">Loading records…</div>
+  <div style="overflow:auto"><table><thead id="liveHead"></thead><tbody id="liveRows"></tbody></table></div>
+  <div id="livePager" class="toolbar" style="margin-top:12px">
+   <button class="smallbtn" id="pagePrev" type="button" disabled>Previous</button>
+   <span id="pageLabel" class="sub">Page 1</span>
+   <button class="smallbtn" id="pageNext" type="button" disabled>Next</button>
+  </div>
+ </div>
+</section>
+<script>
+(()=> {
+ const API='https://absoftwaresolution.sgp.appwrite.run/api';
+ const workspace=document.getElementById('liveWorkspace');
+ if(!workspace) return;
+ let activeModule='materials', activeColumns=[], currentRows=[], editingId=null, currentPage='Overview';
+ let currentOffset=0, currentTotal=0, pageSize=50;
+ const config={
+  materials:{title:'Material Master',desc:'Material codes, categories, units and stock limits.',fields:['material_code','material_name','material_category','unit','minimum_stock','maximum_stock','status']},
+  grn:{title:'GRN Inward',desc:'Goods receipt, supplier, lot and inward quantity.',fields:['grn_number','grn_date','supplier_name','material_code','material_name','lot_number','quantity','unit','rate','total_amount']},
+  issues:{title:'Material Issue',desc:'Lot-wise material issue to machine and department.',fields:['issue_number','issue_date','material_code','material_name','lot_number','grn_number','quantity','unit','machine_number','department']},
+  production_orders:{title:'Production Orders',desc:'Production order records (read-only setup preview).',fields:[] ,readOnly:true},
+  production_consumption:{title:'Production Consumption',desc:'Production material consumption records (read-only setup preview).',fields:[],readOnly:true},
+  production_returns:{title:'Production Returns',desc:'Material returned from production (read-only setup preview).',fields:[],readOnly:true},
+  dispatch:{title:'Dispatch',desc:'Dispatch records (read-only setup preview).',fields:[],readOnly:true},
+  stock_ledger:{title:'Stock Ledger',desc:'Company-wise stock movement ledger (read-only setup preview).',fields:[],readOnly:true},
+  audit_logs:{title:'Audit Logs',desc:'Security and transaction activity history (read-only setup preview).',fields:[],readOnly:true},
+  companies:{title:'Companies',desc:'Company records (Master Admin only).',fields:[]},
+  users:{title:'User Master',desc:'Company user profiles and role assignments.',fields:[]}
+ };
+ const moduleForPage={Masters:['materials','companies','users'],Inventory:['grn','issues','stock_ledger'],Production:['production_orders','production_consumption','production_returns'],Dispatch:['dispatch'],Reports:[],Administration:['users','audit_logs']};
+ function setStatus(message){document.getElementById('liveStatus').textContent=message;}
+ async function call(action,data={}){
+  const token=await window.erpAccount.createJWT();
+  const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token.jwt,'X-Appwrite-User-JWT':token.jwt},body:JSON.stringify({action,module:activeModule,...data})});
+  let result={};try{result=await r.json()}catch(_){}
+  if(!r.ok||!result.ok) throw new Error(result.message||'Request failed ('+r.status+')');
+  return result;
+ }
+ function button(text,fn,cls='smallbtn'){const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=text;b.onclick=fn;return b;}
+ async function previewStock(rowId){
+  try{
+   const result=await call('preview_post',{rowId});
+   if(result.alreadyPosted){setStatus('Stock preview: yeh document pehle se ledger mein posted hai.');return;}
+   setStatus('Stock preview only — '+result.transactionType+' '+result.referenceNo+' | '+result.materialCode+' / Lot '+result.lotNumber+' | In: '+result.quantityIn+' '+result.unit+' | Out: '+result.quantityOut+' '+result.unit+' | Balance: '+result.balanceBefore+' → '+result.balanceAfter+'. Abhi koi record save nahi hua.');
+  }catch(e){setStatus('Stock preview blocked: '+e.message);}
+ }
+ function renderTabs(page){
+  const tabs=document.getElementById('liveTabs');tabs.replaceChildren();
+  (moduleForPage[page]||[]).forEach(key=>tabs.appendChild(button(config[key].title,()=>selectModule(key),key===activeModule?'smallbtn active':'smallbtn')));
+ }
+ async function selectModule(key){
+  activeModule=key;currentOffset=0;editingId=null;document.getElementById('liveFormWrap').classList.add('hidden');
+  const c=config[key];document.getElementById('liveTitle').textContent=c.title;document.getElementById('liveDescription').textContent=c.desc;
+  const role=window.erpVerifiedBackendData?.user?.role||'viewer';
+  const canWrite=(role==='master_admin'||role==='company_admin')&&!c.readOnly;
+  document.getElementById('newRecord').classList.toggle('hidden',!canWrite||(key==='companies'&&role!=='master_admin')||(key==='users'&&role!=='master_admin'));
+  renderTabs(currentPage);
+  await loadRows();
+ }
+ function buildFields(row={}){
+  const wrap=document.getElementById('recordFields');wrap.replaceChildren();
+  const allowed=activeColumns.filter(c=>!['$id','$createdAt','$updatedAt','company_id','created_at'].includes(c.key));
+  allowed.forEach(col=>{
+   const label=document.createElement('label');label.textContent=col.key.replaceAll('_',' ').replace(/\b\w/g,x=>x.toUpperCase());
+   let input=document.createElement('input');input.name=col.key;
+   const t=String(col.type||'').toLowerCase();
+   input.type=t.includes('double')||t.includes('integer')||t.includes('float')||t.includes('numeric')?'number':t.includes('datetime')?'datetime-local':'text';
+   if(input.type==='number') input.step='any';
+   if(input.type==='datetime-local'&&row[col.key]) input.value=String(row[col.key]).slice(0,16);
+   else if(row[col.key]!==undefined&&row[col.key]!==null) input.value=row[col.key];
+   if(col.required) input.required=true;
+   label.appendChild(input);wrap.appendChild(label);
+  });
+ }
+ async function loadRows(offset=currentOffset){
+  currentOffset=Math.max(0,offset);
+  setStatus('Appwrite se records load ho rahe hain…');
+  try{
+   const result=await call('list',{offset:currentOffset,limit:pageSize});currentRows=result.rows||[];
+   currentTotal=Number(result.total)||0;
+   const schema=(window.erpVerifiedBackendData?.tables||[]).find(t=>t.key===activeModule);
+   activeColumns=schema?.columns||[];
+   const fields=activeColumns.filter(c=>!['$id','$createdAt','$updatedAt'].includes(c.key)).map(c=>c.key);
+   const head=document.getElementById('liveHead');head.replaceChildren();
+   const hr=document.createElement('tr');[...fields,'Actions'].forEach(k=>{const th=document.createElement('th');th.textContent=k;hr.appendChild(th)});head.appendChild(hr);
+   const body=document.getElementById('liveRows');body.replaceChildren();
+   const role=window.erpVerifiedBackendData?.user?.role||'viewer';
+   const canWrite=(role==='master_admin'||role==='company_admin')&&!config[activeModule]?.readOnly;
+   currentRows.forEach(row=>{
+    const tr=document.createElement('tr');
+    fields.forEach(k=>{const td=document.createElement('td');td.textContent=row[k]===undefined?'':String(row[k]);tr.appendChild(td)});
+    const td=document.createElement('td');td.className='actions';
+    if((activeModule==='grn'||activeModule==='issues')&&(role==='master_admin'||role==='company_admin')) td.appendChild(button('Preview Stock',()=>previewStock(row.$id)));
+    if(canWrite) td.appendChild(button('Edit',()=>openEdit(row)));
+    if((role==='master_admin'||role==='company_admin')&&!config[activeModule]?.readOnly)
+     td.appendChild(button('Delete',()=>removeRow(row.$id),'smallbtn danger'));
+    tr.appendChild(td);body.appendChild(tr);
+   });
+   const pageNumber=Math.floor(currentOffset/pageSize)+1;
+   const pageCount=Math.max(1,Math.ceil(currentTotal/pageSize));
+   document.getElementById('pageLabel').textContent='Page '+pageNumber+' of '+pageCount+' · '+currentTotal+' total records';
+   document.getElementById('pagePrev').disabled=currentOffset===0;
+   document.getElementById('pageNext').disabled=currentOffset+currentRows.length>=currentTotal;
+   document.getElementById('livePager').classList.remove('hidden');
+   setStatus(currentRows.length+' record(s) loaded on this page.');
+  }catch(e){setStatus('Load error: '+e.message);}
+ }
+ function openEdit(row){
+  editingId=row.$id;document.getElementById('formTitle').textContent='Edit Record';
+  buildFields(row);document.getElementById('liveFormWrap').classList.remove('hidden');
+ }
+ async function removeRow(id){
+  if(!confirm('Kya aap is record ko delete karna chahte hain?')) return;
+  try{await call('delete',{rowId:id});await loadRows()}catch(e){setStatus('Delete error: '+e.message)}
+ }
+ document.getElementById('pagePrev').onclick=()=>loadRows(Math.max(0,currentOffset-pageSize));
+ document.getElementById('pageNext').onclick=()=>loadRows(currentOffset+pageSize);
+ document.getElementById('newRecord').onclick=()=>{
+  editingId=null;document.getElementById('formTitle').textContent='New Record';buildFields({});
+  document.getElementById('liveFormWrap').classList.remove('hidden');
+ };
+ document.getElementById('cancelForm').onclick=()=>document.getElementById('liveFormWrap').classList.add('hidden');
+ document.getElementById('recordForm').onsubmit=async event=>{
+  event.preventDefault();const data={};
+  new FormData(event.currentTarget).forEach((v,k)=>{
+   const col=activeColumns.find(c=>c.key===k);const numeric=['double','integer','float','numeric','bigint'].includes(String(col?.type||'').toLowerCase());
+   data[k]=numeric?(v===''?null:Number(v)):(String(col?.type||'').toLowerCase().includes('datetime')&&v?new Date(v).toISOString():v);
+  });
+  try{
+   await call(editingId?'update':'create',{rowId:editingId||undefined,data});
+   document.getElementById('liveFormWrap').classList.add('hidden');event.currentTarget.reset();await loadRows();
+  }catch(e){setStatus('Save error: '+e.message)}
+ };
+ async function fetchAllRows(moduleKey){
+  const previousModule=activeModule;
+  const rows=[];let offset=0;let total=0;
+  try{
+   do{
+    activeModule=moduleKey;
+    const result=await call('list',{offset,limit:100});
+    const batch=result.rows||[];
+    rows.push(...batch);
+    total=Number(result.total)||0;
+    if(!batch.length)break;
+    offset+=batch.length;
+   }while(offset<total);
+   return rows;
+  }finally{activeModule=previousModule;}
+ }
+ async function loadBasicReport(){
+  document.getElementById('livePager').classList.add('hidden');
+  document.getElementById('newRecord').classList.add('hidden');
+  document.getElementById('liveFormWrap').classList.add('hidden');
+  document.getElementById('liveTabs').replaceChildren();
+  document.getElementById('liveDescription').textContent='GRN Inward aur Material Issue ka read-only summary. Yeh final stock balance nahi hai.';
+  setStatus('GRN aur Issue records report ke liye load ho rahe hain…');
+  document.getElementById('liveHead').replaceChildren();
+  document.getElementById('liveRows').replaceChildren();
+  try{
+   const inward=await fetchAllRows('grn');
+   const issued=await fetchAllRows('issues');
+   const totals=new Map();
+   const add=(row,kind)=>{
+    const code=String(row.material_code||'').trim();
+    const name=String(row.material_name||'').trim();
+    const unit=String(row.unit||'—').trim()||'—';
+    const key=code+'::'+name+'::'+unit;
+    if(!code&&!name)return;
+    if(!totals.has(key))totals.set(key,{code,name,unit,inward:0,issued:0});
+    const value=Number(row.quantity||0);
+    if(Number.isFinite(value))totals.get(key)[kind]+=value;
+   };
+   inward.forEach(row=>add(row,'inward'));
+   issued.forEach(row=>add(row,'issued'));
+   const head=document.getElementById('liveHead');
+   const tr=document.createElement('tr');
+   ['Material Code','Material Name','Unit','GRN Inward Qty','Material Issue Qty','Difference (Inward - Issue)'].forEach(label=>{
+    const th=document.createElement('th');th.textContent=label;tr.appendChild(th);
+   });
+   head.appendChild(tr);
+   const body=document.getElementById('liveRows');
+   [...totals.values()].sort((a,b)=>a.code.localeCompare(b.code)||a.unit.localeCompare(b.unit)).forEach(item=>{
+    const row=document.createElement('tr');
+    [item.code,item.name,item.unit,String(item.inward),String(item.issued),String(item.inward-item.issued)].forEach(value=>{
+     const td=document.createElement('td');td.textContent=value;row.appendChild(td);
+    });
+    body.appendChild(row);
+   });
+   const sumIn=inward.reduce((sum,row)=>sum+(Number(row.quantity)||0),0);
+   const sumOut=issued.reduce((sum,row)=>sum+(Number(row.quantity)||0),0);
+   setStatus('Read-only report: '+inward.length+' GRN row(s), '+issued.length+' Issue row(s). Total inward: '+sumIn+' | Total issue: '+sumOut+'. Report har table ke sabhi available pages ke records par based hai. Difference stock balance nahi hai; production, returns, adjustments aur opening stock isme include nahi hain.');
+  }catch(e){setStatus('Report load error: '+e.message);}
+ }
+ function openPage(page){
+  currentPage=page;
+  const dynamic=['Masters','Inventory','Production','Dispatch','Reports','Administration'].includes(page);
+  workspace.classList.toggle('hidden',!dynamic);
+  if(!dynamic)return;
+  document.getElementById('overviewContent').classList.add('hidden');
+  document.getElementById('mastersContent').classList.add('hidden');
+  document.getElementById('mastersContent').classList.add('hidden');
+  document.getElementById('modulePendingContent').classList.add('hidden');
+  renderTabs(page);
+  const options=moduleForPage[page]||[];
+  if(options.length){selectModule(options[0]);return;}
+  document.getElementById('liveTitle').textContent=page;
+  if(page==='Reports'){loadBasicReport();return;}
+  document.getElementById('liveDescription').textContent='Select a module to continue.';
+  document.getElementById('newRecord').classList.add('hidden');
+  document.getElementById('liveHead').replaceChildren();document.getElementById('liveRows').replaceChildren();
+  setStatus('Select a module to continue.');
+ }
+ const oldNav=document.querySelectorAll('.nav button');
+ oldNav.forEach(b=>b.addEventListener('click',()=>setTimeout(()=>openPage(b.dataset.page),0)));
+ document.querySelectorAll('.module').forEach(card=>card.addEventListener('click',()=>{
+  const title=card.querySelector('h3')?.textContent||'';
+  const page=title==='Masters'?'Masters':title==='GRN Inward'||title==='Material Issue'?'Inventory':title==='Production'?'Production':title==='Dispatch Planning'?'Dispatch':title==='Administration'?'Administration':'Reports';
+  const nav=document.querySelector('.nav button[data-page="'+page+'"]');if(nav)nav.click();
+ }));
+ const oldShow=window.showERPWorkspace;
+})();
+</script>
+
 </body></html>
