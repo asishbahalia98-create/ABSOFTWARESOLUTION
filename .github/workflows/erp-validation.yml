@@ -1,0 +1,38 @@
+name: ERP code validation
+
+on:
+  push:
+    branches:
+      - erp-functional-modules
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Check backend JavaScript syntax
+        run: node --check AB-ERP/function/src/main.js
+      - name: Check inline frontend JavaScript syntax
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const html = fs.readFileSync('AB-ERP/index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+            .map(match => match[1].trim())
+            .filter(Boolean);
+          if (!scripts.length) throw new Error('No inline scripts found');
+          scripts.forEach((script, index) => {
+            const file = `/tmp/erp-inline-${index}.js`;
+            fs.writeFileSync(file, script);
+            require('child_process').execFileSync(process.execPath, ['--check', file], { stdio: 'inherit' });
+          });
+          console.log(`Validated ${scripts.length} inline script(s).`);
+          NODE
