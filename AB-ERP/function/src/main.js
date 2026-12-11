@@ -1,3 +1,4 @@
+const { buildAuditLogData, stockLedgerRowId } = require("./transaction-helpers");
 const ALLOWED_ORIGIN = "https://asishbahalia98-create.github.io";
 const TABLES = {
   companies: { id: "6b1abd0c00111379fe76", name: "Companies", adminOnly: true },
@@ -60,6 +61,20 @@ module.exports = async ({ req, res, log, error }) => {
     const offset = Math.max(0, Math.min(1000000, Number(options.offset) || 0));
     return appwrite(tablePath(id) + "/rows/query", {
       method: "POST", body: json({ queries, limit, offset, total: options.total === true })
+    });
+  };
+  const writeAuditLog = async ({ action, module, recordId, referenceNo, before, after, auditCompanyId }) => {
+    const auditTable = TABLES.audit_logs;
+    const auditColumns = await getColumns(auditTable.id);
+    const auditKeys = new Set(auditColumns.map(column => column.key));
+    const data = buildAuditLogData({
+      action, module, record_id: recordId, reference_no: referenceNo,
+      before_json: before == null ? null : before,
+      after_json: after == null ? null : after
+    }, { companyId: auditCompanyId || companyId, userId: authUser.$id }, auditKeys);
+    await appwrite(tablePath(auditTable.id) + "/rows", {
+      method: "POST",
+      body: json({ rowId: crypto.randomUUID().replace(/-/g, ""), data })
     });
   };
 
@@ -162,16 +177,31 @@ module.exports = async ({ req, res, log, error }) => {
 
     const rowId = String(body.rowId || "");
     if (action !== "create" && !rowId) return res.json({ ok: false, message: "rowId is required." }, 400, cors);
+    let beforeRecord = null;
     if (action !== "create") {
       const filters = [...scopedQueries, queryEqual("$id", rowId)];
       const found = await listRows(table.id, filters);
-      if (!(found.rows || []).length) return res.json({ ok: false, message: "Record not found in your company." }, 404, cors);
+      beforeRecord = (found.rows || [])[0] || null;
+      if (!beforeRecord) return res.json({ ok: false, message: "Record not found in your company." }, 404, cors);
     }
 
     if (action === "delete") {
       if (role !== "master_admin" && role !== "company_admin") return res.json({ ok: false, message: "Delete is not allowed." }, 403, cors);
       await appwrite(tablePath(table.id) + "/rows/" + encodeURIComponent(rowId), { method: "DELETE" });
-      return res.json({ ok: true, deleted: rowId }, 200, cors);
+      let auditLogged = true;
+      try {
+        await writeAuditLog({
+          action: "delete", module: moduleKey, recordId: rowId,
+          referenceNo: beforeRecord.reference_no || beforeRecord.grn_number || beforeRecord.issue_number || beforeRecord.production_no || beforeRecord.dispatch_no,
+          before: beforeRecord, after: null,
+          auditCompanyId: beforeRecord.company_id || (role === "master_admin" ? "*" : companyId)
+        });
+      } catch (auditError) {
+        auditLogged = false;
+        error("Audit log write failed after delete " + moduleKey + "/" + rowId + ": " + auditError.message);
+      }
+      return res.json({ ok: true, deleted: rowId, auditLogged,
+        warning: auditLogged ? undefined : "Record deleted, but its audit log could not be saved. Contact administrator." }, 200, cors);
     }
 
     const input = body.data && typeof body.data === "object" && !Array.isArray(body.data) ? body.data : {};
@@ -194,7 +224,22 @@ module.exports = async ({ req, res, log, error }) => {
         method: "PATCH", body: json({ data: clean })
       });
     }
-    return res.json({ ok: true, row: saved }, 200, cors);
+    let auditLogged = true;
+    try {
+      await writeAuditLog({
+        action, module: moduleKey, recordId: saved.$id || rowId,
+        referenceNo: clean.reference_no || clean.grn_number || clean.issue_number || clean.production_no || clean.dispatch_no ||
+          (beforeRecord && (beforeRecord.reference_no || beforeRecord.grn_number || beforeRecord.issue_number || beforeRecord.production_no || beforeRecord.dispatch_no)),
+        before: action === "update" ? beforeRecord : null,
+        after: saved,
+        auditCompanyId: saved.company_id || clean.company_id || (beforeRecord && beforeRecord.company_id) || (role === "master_admin" ? "*" : companyId)
+      });
+    } catch (auditError) {
+      auditLogged = false;
+      error("Audit log write failed after " + action + " " + moduleKey + "/" + (saved.$id || rowId) + ": " + auditError.message);
+    }
+    return res.json({ ok: true, row: saved, auditLogged,
+      warning: auditLogged ? undefined : "Record saved, but its audit log could not be saved. Contact administrator." }, 200, cors);
   } catch (e) {
     error("ERP request failed: " + e.message);
     const status = e.status && e.status >= 400 && e.status < 600 ? e.status : 500;
