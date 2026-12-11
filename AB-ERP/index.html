@@ -53,8 +53,12 @@
   account=new Appwrite.Account(client);
 
   async function verifyBackendSession(){
-   const token=await account.createJWT();
-   const response=await fetch(FUNCTION_URL,{method:'GET',headers:{'X-Appwrite-User-JWT':token.jwt}});
+   let token;
+   try{token=await account.createJWT();}
+   catch(e){throw new Error('Appwrite JWT request failed: '+(e.message||'Unknown error'));}
+   let response;
+   try{response=await fetch(FUNCTION_URL,{method:'GET',headers:{'X-Appwrite-User-JWT':token.jwt}});}
+   catch(e){throw new Error('Backend Function request failed (check Function CORS and deployment): '+(e.message||'Network error'));}
    let data={};
    try{data=await response.json();}catch(_){}
    if(!response.ok || !data.ok) throw new Error(data.message||('Backend verification failed ('+response.status+').'));
@@ -62,8 +66,10 @@
   }
 
   const show=async()=>{
+   let stage='Checking Appwrite login session';
    try{
     const u=await account.get();
+    stage='Verifying backend connection';
     status.textContent='Verifying your secure ERP session…';
     const verified=await verifyBackendSession();
     login.classList.add('hidden');
@@ -72,7 +78,7 @@
    }catch(e){
     login.classList.remove('hidden');
     app.classList.add('hidden');
-    status.textContent=e.message||'Please sign in with your company account.';
+    status.textContent=(e.message||stage+': request failed')+' [Stage: '+stage+']';
    }
   };
 
