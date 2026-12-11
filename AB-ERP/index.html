@@ -22,6 +22,24 @@
  <nav class="nav"><button class="active" data-page="Overview">◈ Overview</button><button data-page="Masters">▦ Masters</button><button data-page="Inventory">▤ Inventory</button><button data-page="Production">⚙ Production</button><button data-page="Dispatch">⇧ Dispatch</button><button data-page="Reports">▥ Reports</button><button data-page="Administration">♙ Administration</button></nav>
  <div class="sidefoot">© 2026 AB Software Solution. All rights reserved.</div></aside>
  <main class="main"><div class="top"><div><div class="eyebrow">ENTERPRISE RESOURCE PLANNING</div><div class="h1" id="pageTitle">Overview</div><div class="sub">Inventory, production and dispatch workspace</div></div><div><span class="pill" id="userLabel">Signed in</span> <button class="mutedbtn" id="logout">Log out</button></div></div>
+<section id="liveWorkspace" class="hidden">
+ <div class="card">
+  <div class="toolbar"><div><div class="section" id="liveTitle" style="margin:0">Workspace</div><div class="sub" id="liveDescription">Live Appwrite records</div></div><button class="btn" id="newRecord">+ Add New</button></div>
+  <div class="tabrow" id="liveTabs"></div>
+  <div id="liveFormWrap" class="hidden" style="border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0">
+   <div class="toolbar"><b id="formTitle">New Record</b><button class="smallbtn" id="cancelForm">Cancel</button></div>
+   <form id="recordForm"><div class="fields" id="recordFields"></div><div style="margin-top:14px"><button class="btn" type="submit">Save Record</button></div></form>
+  </div>
+  <div id="liveStatus" class="statusline">Loading records…</div>
+  <div style="overflow:auto"><table><thead id="liveHead"></thead><tbody id="liveRows"></tbody></table></div>
+  <div id="livePager" class="toolbar" style="margin-top:12px">
+   <button class="smallbtn" id="pagePrev" type="button" disabled>Previous</button>
+   <span id="pageLabel" class="sub">Page 1</span>
+   <button class="smallbtn" id="pageNext" type="button" disabled>Next</button>
+  </div>
+ </div>
+</section>
+
  <div id="overviewContent">
  <div class="grid"><div class="card"><div class="metric-label">Raw Material</div><div class="metric">—</div><div class="metric-label">Live stock pending database mapping</div></div><div class="card"><div class="metric-label">Bought-out Parts</div><div class="metric">—</div><div class="metric-label">Live stock pending database mapping</div></div><div class="card"><div class="metric-label">Finished Goods</div><div class="metric">—</div><div class="metric-label">Live stock pending database mapping</div></div><div class="card"><div class="metric-label">Today's Dispatch</div><div class="metric">—</div><div class="metric-label">Live data pending database mapping</div></div></div>
  <div class="section">ERP Modules</div><div class="modules">
@@ -72,23 +90,7 @@
   </div>
  </section>
 
-<section id="liveWorkspace" class="hidden">
- <div class="card">
-  <div class="toolbar"><div><div class="section" id="liveTitle" style="margin:0">Workspace</div><div class="sub" id="liveDescription">Live Appwrite records</div></div><button class="btn" id="newRecord">+ Add New</button></div>
-  <div class="tabrow" id="liveTabs"></div>
-  <div id="liveFormWrap" class="hidden" style="border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0">
-   <div class="toolbar"><b id="formTitle">New Record</b><button class="smallbtn" id="cancelForm">Cancel</button></div>
-   <form id="recordForm"><div class="fields" id="recordFields"></div><div style="margin-top:14px"><button class="btn" type="submit">Save Record</button></div></form>
-  </div>
-  <div id="liveStatus" class="statusline">Loading records…</div>
-  <div style="overflow:auto"><table><thead id="liveHead"></thead><tbody id="liveRows"></tbody></table></div>
-  <div id="livePager" class="toolbar" style="margin-top:12px">
-   <button class="smallbtn" id="pagePrev" type="button" disabled>Previous</button>
-   <span id="pageLabel" class="sub">Page 1</span>
-   <button class="smallbtn" id="pageNext" type="button" disabled>Next</button>
-  </div>
- </div>
-</section>
+
 
  <div class="footer">© 2026 AB Software Solution. All rights reserved.</div>
  </main>
