@@ -314,3 +314,13 @@ test("Material Master exposes user-defined minimum, maximum and reorder stock fi
   assert.match(frontend, /!fields\.includes\('reorder_level'\)/);
   assert.match(frontend, /existing data unchanged rahega/);
 });
+
+
+test("first-login password timestamp check is protected from same-second account creation", () => {
+  assert.match(backend, /const onboardingCreatedAt = Date\.parse\(onboardingDetails\.\$createdAt \|\| created\.\$createdAt \|\| ""\)/);
+  assert.match(backend, /const passwordReleaseAt = onboardingCreatedAt \+ 3000/);
+  assert.match(backend, /if \(releaseDelay > 0\) await new Promise\(resolve => setTimeout\(resolve, releaseDelay\)\)/);
+  assert.ok(backend.indexOf("const passwordReleaseAt") < backend.indexOf("const savedProfile"),
+    "Temporary password release guard must run before the ERP profile is written.");
+  assert.match(backend, /passwordUpdatedAt <= createdAt/);
+});
