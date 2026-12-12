@@ -586,10 +586,11 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   const status=document.getElementById('dashStatus');
   status.textContent='Appwrite se live dashboard records load ho rahe hain…';
   try{
-   const [balances,materials,consumptions,dispatches]=await Promise.all([
-    fetchAllRows('stock_balances'),fetchAllRows('materials'),
-    fetchAllRows('production_consumption'),fetchAllRows('dispatch')
-   ]);
+   // fetchAllRows temporarily selects one module; keep these reads sequential.
+   const balances=await fetchAllRows('stock_balances');
+   const materials=await fetchAllRows('materials');
+   const consumptions=await fetchAllRows('production_consumption');
+   const dispatches=await fetchAllRows('dispatch');
    const materialMap=new Map(materials.map(m=>[String(m.material_code||''),m]));
    const qty=r=>{const n=Number(r.available_qty??r.closing_qty??r.quantity??0);return Number.isFinite(n)?n:0;};
    const total=balances.reduce((a,r)=>a+qty(r),0);
