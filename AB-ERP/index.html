@@ -535,7 +535,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   try{
    setStatus(email+' ka password securely reset ho raha hai…');
    const result=await call('reset_user_password',{rowId:row.$id});
-   const message='Password reset ho gaya. Temporary password employee ko securely dein. Yeh sirf ek baar dikhaya jayega.\n\nEmail: '+email+'\nTemporary Password: '+result.temporaryPassword;
+   const message='Naya login password generate ho gaya.\\n\\nUser Name: '+String(row.user_name||'')+'\\nEmail / Login ID: '+email+'\\nNew Password: '+result.generatedPassword+'\\n\\nEmployee ab is password se login kar sakta hai. Password normal password ki tarah rahega.';
    alert(message);
    setStatus('Password reset complete for '+email+'. '+(result.sessionsRevoked?'Purane sessions revoke ho gaye.':(result.warning||'Session revocation status unavailable.')));
    await loadRows();
@@ -574,7 +574,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
     const company=Number.isInteger(selectedIndex)&&selectedIndex>=0?companyOptions[selectedIndex]:null;
     if(!company||!company.$id){setStatus('Company selection invalid hai. Employee create nahi hua.');return;}
     const result=await call('create_user',{data:{user_name,email,role:roleInput,company_id:company.$id}});
-    alert('User create ho gaya. Temporary password sirf ek baar dikhaya ja raha hai.\\n\\nEmail: '+result.user.email+'\\nTemporary Password: '+result.temporaryPassword+'\\n\\nIs password ko employee ko securely dein.');
+    alert('Naya employee login create ho gaya.\\n\\nUser Name: '+result.user.name+'\\nEmail / Login ID: '+result.user.email+'\\nPassword: '+result.generatedPassword+'\\n\\nIs login detail ko employee ke saath securely share karein. Password normal password ki tarah rahega; har login par badalna zaroori nahi hai.');
     await loadRows();
    }catch(e){setStatus('User create error: '+e.message);}
    return;
