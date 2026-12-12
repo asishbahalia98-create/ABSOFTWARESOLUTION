@@ -1,3 +1,4 @@
+const crypto = require("node:crypto");
 const { buildAuditLogData, buildSourceStockMovement, calculateLotBalance, stockBalanceRowId, buildStockBalanceData } = require("./transaction-helpers");
 const ALLOWED_ORIGIN = "https://asishbahalia98-create.github.io";
 const TABLES = {
