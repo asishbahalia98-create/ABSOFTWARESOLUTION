@@ -134,11 +134,19 @@ module.exports = async ({ req, res, log, error }) => {
       if (!companyId) return res.json({ ok: false, message: "Your ERP user has no company mapping." }, 403, cors);
     }
 
+    let mustChangePassword = false;
+    try {
+      const accountDetails = await appwrite("/users/" + encodeURIComponent(authUser.$id));
+      mustChangePassword = Array.isArray(accountDetails.labels) && accountDetails.labels.includes("must-change-password");
+    } catch (detailsError) {
+      error("Unable to verify onboarding status: " + detailsError.message);
+      return res.json({ ok: false, message: "Unable to verify account onboarding status. Contact administrator." }, 503, cors);
+    }
     const allTablesConnected = checks.every(t => t.connected);
     authenticatedCompanyId = companyId;
     const responseBase = {
       ok: true, message: "Authenticated ERP session.",
-      user: { id: authUser.$id, email, role, companyId },
+      user: { id: authUser.$id, email, role, companyId }, mustChangePassword,
       database: { id: database.$id, name: database.name },
       tables: checks, allTablesConnected,
       allSchemasVerified: checks.every(t => t.schemaVerified)
@@ -150,8 +158,74 @@ module.exports = async ({ req, res, log, error }) => {
 
     const body = req.bodyJson || (() => { try { return JSON.parse(req.bodyRaw || "{}"); } catch (_) { return {}; } })();
     const action = String(body.action || "");
+    if (mustChangePassword && action !== "complete_first_login") {
+      return res.json({ ok: false, message: "You must set a new password before using ERP.", mustChangePassword: true }, 403, cors);
+    }
     const moduleKey = String(body.module || "");
-    const table = TABLES[moduleKey];
+    if (action === "create_user") {
+      if (role !== "master_admin") return res.json({ ok: false, message: "Only Master Admin can provision new ERP users." }, 403, cors);
+      const data = body.data && typeof body.data === "object" ? body.data : {};
+      const name = String(data.user_name || "").trim();
+      const userEmail = String(data.email || "").trim().toLowerCase();
+      const targetCompanyId = String(data.company_id || "").trim();
+      const targetRole = String(data.role || "sub_user").trim().toLowerCase().replace(/[ -]+/g, "_");
+      if (!name || !userEmail || !targetCompanyId) return res.json({ ok: false, message: "Name, email and company are required." }, 400, cors);
+      if (!["company_admin", "sub_user", "viewer"].includes(targetRole)) return res.json({ ok: false, message: "Invalid user role." }, 400, cors);
+      const companyMatch = await listRows(TABLES.companies.id, [queryEqual("$id", targetCompanyId)], { limit: 1 });
+      if (!(companyMatch.rows || []).length) return res.json({ ok: false, message: "Selected company was not found." }, 400, cors);
+      const existing = await listRows(TABLES.users.id, [queryEqual("email", userEmail)], { limit: 1 });
+      if ((existing.rows || []).length) return res.json({ ok: false, message: "An ERP user profile already exists for this email." }, 409, cors);
+      const tempPassword = "AB@" + crypto.randomBytes(18).toString("base64url") + "9!";
+      const created = await appwrite("/users", { method: "POST", body: json({
+        userId: crypto.randomUUID().replace(/-/g, ""), email: userEmail, password: tempPassword, name
+      }) });
+      try {
+        await appwrite("/users/" + encodeURIComponent(created.$id) + "/labels", {
+          method: "PUT", body: json({ labels: ["must-change-password"] })
+        });
+        const userColumns = await getColumns(TABLES.users.id);
+        const keys = new Set(userColumns.map(c => c.key));
+        const profileData = {
+          company_id: targetCompanyId, user_name: name, email: userEmail, role: targetRole,
+          status: "Active", permissions: Array.isArray(data.permissions) ? data.permissions : [],
+          created_at: new Date().toISOString(), auth_user_id: created.$id
+        };
+        for (const key of Object.keys(profileData)) if (!keys.has(key)) delete profileData[key];
+        if (!keys.has("auth_user_id") || !keys.has("company_id") || !keys.has("email")) {
+          throw new Error("Users table must contain auth_user_id, company_id and email columns before provisioning.");
+        }
+        const savedProfile = await appwrite(tablePath(TABLES.users.id) + "/rows", {
+          method: "POST", body: json({ rowId: crypto.randomUUID().replace(/-/g, ""), data: profileData })
+        });
+        try {
+          await writeAuditLog({ action: "create", module: "users", recordId: savedProfile.$id,
+            referenceNo: userEmail, before: null, after: { ...profileData, auth_user_id: created.$id },
+            auditCompanyId: targetCompanyId });
+        } catch (auditError) { error("User provisioning audit failed: " + auditError.message); }
+        return res.json({ ok: true, user: { id: created.$id, email: userEmail, name, role: targetRole },
+          temporaryPassword: tempPassword, message: "User created. Share this temporary password securely; it is shown only once." }, 200, cors);
+      } catch (provisionError) {
+        try { await appwrite("/users/" + encodeURIComponent(created.$id), { method: "DELETE" }); } catch (rollbackError) {
+          error("Failed to roll back newly created Appwrite user " + created.$id + ": " + rollbackError.message);
+        }
+        throw provisionError;
+      }
+    }
+    if (action === "complete_first_login") {
+      const details = await appwrite("/users/" + encodeURIComponent(authUser.$id));
+      const labels = Array.isArray(details.labels) ? details.labels : [];
+      if (!labels.includes("must-change-password")) return res.json({ ok: true, message: "Password setup already completed." }, 200, cors);
+      const createdAt = Date.parse(details.$createdAt || "");
+      const passwordUpdatedAt = Date.parse(details.passwordUpdate || "");
+      if (!Number.isFinite(passwordUpdatedAt) || !Number.isFinite(createdAt) || passwordUpdatedAt <= createdAt) {
+        return res.json({ ok: false, message: "New password change could not yet be verified. Please sign in again and retry." }, 409, cors);
+      }
+      await appwrite("/users/" + encodeURIComponent(authUser.$id) + "/labels", {
+        method: "PUT", body: json({ labels: labels.filter(label => label !== "must-change-password") })
+      });
+      return res.json({ ok: true, message: "Password updated. ERP access enabled." }, 200, cors);
+    }
+    const table = TABLES[moduleKey];    const table = TABLES[moduleKey];
     if (!table) return res.json({ ok: false, message: "This module is not provisioned yet: " + moduleKey }, 409, cors);
     if (table.readOnly && action !== "list") return res.json({ ok: false, message: "This module is read-only until secure transaction posting and stock validation are completed." }, 403, cors);
     if (table.adminOnly && role !== "master_admin") return res.json({ ok: false, message: "Only Master Admin can access this module." }, 403, cors);
