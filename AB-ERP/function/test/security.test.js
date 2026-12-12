@@ -347,3 +347,24 @@ test("dashboard demo mode renders requested ERP indicators without writing dummy
   const demo = frontend.slice(frontend.indexOf("function showDashboardDemo"), frontend.indexOf("async function loadDashboard"));
   assert.doesNotMatch(demo, /call\(['"](create|update|delete|post_stock)['"]/);
 });
+
+
+test("production dispatch tag generation and PDF dummy lab stays isolated from Appwrite writes", () => {
+  assert.match(frontend, /id="moduleDummyLab"/);
+  assert.match(frontend, /id="labProductionForm"/);
+  assert.match(frontend, /id="labDispatchForm"/);
+  assert.match(frontend, /id="labProductionRows"/);
+  assert.match(frontend, /id="labDispatchRows"/);
+  assert.match(frontend, /function runFullModuleDummyTest\(\)/);
+  assert.match(frontend, /function renderLabTags\(\)/);
+  assert.match(frontend, /function printLabTags\(\)/);
+  assert.match(frontend, /function generateLabPdf\(\)/);
+  assert.match(frontend, /Print \/ Save as PDF/);
+  assert.match(frontend, /DEMO DATA ONLY/);
+  assert.match(frontend, /id="demoRoundCharts"/);
+  assert.match(frontend, /Stock Qty Mix/);
+  assert.match(frontend, /Today Dispatch Achievement/);
+  assert.match(frontend, /id="runModuleDummy"/);
+  const lab = frontend.slice(frontend.indexOf("const labProduction"), frontend.indexOf("function taskStorageKey"));
+  assert.doesNotMatch(lab, /fetch\(|call\(['"](create|update|delete|post_stock)['"]/);
+});
