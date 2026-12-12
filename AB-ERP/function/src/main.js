@@ -202,6 +202,16 @@ module.exports = async ({ req, res, log, error }) => {
             referenceNo: userEmail, before: null, after: { ...profileData, auth_user_id: created.$id },
             auditCompanyId: targetCompanyId });
         } catch (auditError) { error("User provisioning audit failed: " + auditError.message); }
+
+        // Appwrite passwordUpdate may have second-level precision. Do not disclose
+        // the temporary password until the account's creation second is safely past.
+        const onboardingDetails = await appwrite("/users/" + encodeURIComponent(created.$id));
+        const onboardingCreatedAt = Date.parse(onboardingDetails.$createdAt || created.$createdAt || "");
+        if (!Number.isFinite(onboardingCreatedAt)) throw new Error("Unable to verify new account creation time.");
+        const passwordReleaseAt = onboardingCreatedAt + 3000;
+        const releaseDelay = passwordReleaseAt - Date.now();
+        if (releaseDelay > 0) await new Promise(resolve => setTimeout(resolve, releaseDelay));
+
         return res.json({ ok: true, user: { id: created.$id, email: userEmail, name, role: targetRole },
           temporaryPassword: tempPassword, message: "User created. Share this temporary password securely; it is shown only once." }, 200, cors);
       } catch (provisionError) {
