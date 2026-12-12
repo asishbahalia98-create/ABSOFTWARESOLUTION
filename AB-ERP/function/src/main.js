@@ -178,23 +178,11 @@ module.exports = async ({ req, res, log, error }) => {
       if (!(companyMatch.rows || []).length) return res.json({ ok: false, message: "Selected company was not found." }, 400, cors);
       const existing = await listRows(TABLES.users.id, [queryEqual("email", userEmail)], { limit: 1 });
       if ((existing.rows || []).length) return res.json({ ok: false, message: "An ERP user profile already exists for this email." }, 409, cors);
-      const tempPassword = "AB@" + crypto.randomBytes(18).toString("base64url") + "9!";
+      const generatedPassword = "AB@" + crypto.randomBytes(18).toString("base64url") + "9!";
       const created = await appwrite("/users", { method: "POST", body: json({
-        userId: crypto.randomUUID().replace(/-/g, ""), email: userEmail, password: tempPassword, name
+        userId: crypto.randomUUID().replace(/-/g, ""), email: userEmail, password: generatedPassword, name
       }) });
       try {
-        await appwrite("/users/" + encodeURIComponent(created.$id) + "/labels", {
-          method: "PUT", body: json({ labels: ["mustchangepassword"] })
-        });
-        // Appwrite passwordUpdate may have second-level precision. Do not disclose
-        // the temporary password until the account's creation second is safely past.
-        const onboardingDetails = await appwrite("/users/" + encodeURIComponent(created.$id));
-        const onboardingCreatedAt = Date.parse(onboardingDetails.$createdAt || created.$createdAt || "");
-        if (!Number.isFinite(onboardingCreatedAt)) throw new Error("Unable to verify new account creation time.");
-        const passwordReleaseAt = onboardingCreatedAt + 3000;
-        const releaseDelay = passwordReleaseAt - Date.now();
-        if (releaseDelay > 0) await new Promise(resolve => setTimeout(resolve, releaseDelay));
-
         const userColumns = await getColumns(TABLES.users.id);
         const keys = new Set(userColumns.map(c => c.key));
         const profileData = {
@@ -216,7 +204,7 @@ module.exports = async ({ req, res, log, error }) => {
         } catch (auditError) { error("User provisioning audit failed: " + auditError.message); }
 
         return res.json({ ok: true, user: { id: created.$id, email: userEmail, name, role: targetRole },
-          temporaryPassword: tempPassword, message: "User created. Share this temporary password securely; it is shown only once." }, 200, cors);
+          generatedPassword, message: "User created with a generated login password." }, 200, cors);
       } catch (provisionError) {
         try { await appwrite("/users/" + encodeURIComponent(created.$id), { method: "DELETE" }); } catch (rollbackError) {
           error("Failed to roll back newly created Appwrite user " + created.$id + ": " + rollbackError.message);
@@ -248,33 +236,16 @@ module.exports = async ({ req, res, log, error }) => {
       if (String(target.email || "").trim().toLowerCase() !== targetEmail) {
         return res.json({ ok: false, message: "User Master email does not match the linked Appwrite account. Reset blocked." }, 409, cors);
       }
-      const tempPassword = "AB@" + crypto.randomBytes(18).toString("base64url") + "9!";
+      const generatedPassword = "AB@" + crypto.randomBytes(18).toString("base64url") + "9!";
       const existingLabels = Array.isArray(target.labels) ? target.labels : [];
-      const labels = existingLabels.includes("mustchangepassword")
-        ? existingLabels
-        : [...existingLabels, "mustchangepassword"];
-      let labelAdded = false;
-      try {
-        if (!existingLabels.includes("mustchangepassword")) {
-          await appwrite("/users/" + encodeURIComponent(targetUserId) + "/labels", {
-            method: "PUT", body: json({ labels })
-          });
-          labelAdded = true;
-        }
-        await appwrite("/users/" + encodeURIComponent(targetUserId) + "/password", {
-          method: "PATCH", body: json({ password: tempPassword })
+      await appwrite("/users/" + encodeURIComponent(targetUserId) + "/password", {
+        method: "PATCH", body: json({ password: generatedPassword })
+      });
+      // This is a normal reusable password, not a forced first-login password.
+      if (existingLabels.includes("mustchangepassword")) {
+        await appwrite("/users/" + encodeURIComponent(targetUserId) + "/labels", {
+          method: "PUT", body: json({ labels: existingLabels.filter(label => label !== "mustchangepassword") })
         });
-      } catch (resetError) {
-        if (labelAdded) {
-          try {
-            await appwrite("/users/" + encodeURIComponent(targetUserId) + "/labels", {
-              method: "PUT", body: json({ labels: existingLabels })
-            });
-          } catch (rollbackError) {
-            error("Password reset label rollback failed for user " + targetUserId + ": " + rollbackError.message);
-          }
-        }
-        throw resetError;
       }
       let sessionsRevoked = true;
       let warning;
@@ -289,7 +260,7 @@ module.exports = async ({ req, res, log, error }) => {
         await writeAuditLog({
           action: "reset_password", module: "users", recordId: rowId,
           referenceNo: targetEmail, before: { email: targetEmail, status: profile.status },
-          after: { email: targetEmail, mustChangePassword: true, sessionsRevoked },
+          after: { email: targetEmail, mustChangePassword: false, sessionsRevoked },
           auditCompanyId: profile.company_id || "*"
         });
       } catch (auditError) {
@@ -297,7 +268,7 @@ module.exports = async ({ req, res, log, error }) => {
       }
       return res.json({
         ok: true, user: { id: targetUserId, email: targetEmail },
-        temporaryPassword: tempPassword, sessionsRevoked, warning,
+        generatedPassword, sessionsRevoked, warning,
         message: "Password reset completed. Temporary password is returned once."
       }, 200, cors);
     }
