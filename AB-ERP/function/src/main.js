@@ -178,7 +178,7 @@ module.exports = async ({ req, res, log, error }) => {
       if (!(companyMatch.rows || []).length) return res.json({ ok: false, message: "Selected company was not found." }, 400, cors);
       const existing = await listRows(TABLES.users.id, [queryEqual("email", userEmail)], { limit: 1 });
       if ((existing.rows || []).length) return res.json({ ok: false, message: "An ERP user profile already exists for this email." }, 409, cors);
-      const generatedPassword = "AB@" + crypto.randomBytes(18).toString("base64url") + "9!";
+      const chosenPassword = String(data.password || "");\n      if (chosenPassword.length < 8 || chosenPassword.length > 256) return res.json({ ok: false, message: "Password must be between 8 and 256 characters." }, 400, cors);
       // Reuse an existing Auth account with the exact same email instead of creating a duplicate.
       const authQuery = encodeURIComponent(json({ method: "equal", attribute: "email", values: [userEmail] }));
       const authMatches = await appwrite("/users?queries[]=" + authQuery + "&limit=10");
@@ -193,7 +193,7 @@ module.exports = async ({ req, res, log, error }) => {
       if (reusedAuthAccount) {
         authUser = exactMatches[0];
         await appwrite("/users/" + encodeURIComponent(authUser.$id) + "/password", {
-          method: "PATCH", body: json({ password: generatedPassword })
+          method: "PATCH", body: json({ password: chosenPassword })
         });
         try {
           await appwrite("/users/" + encodeURIComponent(authUser.$id) + "/sessions", { method: "DELETE" });
@@ -203,7 +203,7 @@ module.exports = async ({ req, res, log, error }) => {
         }
       } else {
         authUser = await appwrite("/users", { method: "POST", body: json({
-          userId: crypto.randomUUID().replace(/-/g, ""), email: userEmail, password: generatedPassword, name
+          userId: crypto.randomUUID().replace(/-/g, ""), email: userEmail, password: chosenPassword, name
         }) });
       }
       try {
@@ -228,9 +228,9 @@ module.exports = async ({ req, res, log, error }) => {
         } catch (auditError) { error("User provisioning audit failed: " + auditError.message); }
 
         return res.json({ ok: true, user: { id: authUser.$id, email: userEmail, name, role: targetRole },
-          generatedPassword, reusedAuthAccount, message: reusedAuthAccount
-            ? "Existing Appwrite account linked to the new ERP profile with a newly generated password."
-            : "User created with a generated login password." }, 200, cors);
+          reusedAuthAccount, message: reusedAuthAccount
+            ? "Existing Appwrite account linked to the new ERP profile with the administrator-selected password."
+            : "User created with the administrator-selected password." }, 200, cors);
       } catch (provisionError) {
         if (!reusedAuthAccount) {
           try { await appwrite("/users/" + encodeURIComponent(authUser.$id), { method: "DELETE" }); } catch (rollbackError) {
