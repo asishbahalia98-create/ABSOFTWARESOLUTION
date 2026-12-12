@@ -71,7 +71,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
 #liveDashboard .dash-fill{height:100%;background:linear-gradient(90deg,#438ce7,#5eead4);border-radius:99px}
 #liveDashboard .health-row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
 #liveDashboard .health-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
-@media(max-width:850px){#liveDashboard .dash-columns{grid-template-columns:1fr}}
+@media(max-width:850px){#liveDashboard .dash-columns{grid-template-columns:1fr}}#dashboardTaskForm input:focus{outline:2px solid rgba(110,168,254,.55)}@media(max-width:650px){#dashboardTaskForm{grid-template-columns:1fr!important}#dashboardTaskList>div{flex-wrap:wrap}}
 </style>
 <style>
 .erp-modal{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px}.erp-modal.hidden{display:none!important}.erp-modal-backdrop{position:absolute;inset:0;background:rgba(2,8,18,.78);backdrop-filter:blur(8px)}.erp-modal-panel{position:relative;width:min(720px,100%);max-height:calc(100vh - 40px);overflow:auto;padding:25px;border:1px solid rgba(110,168,254,.32);border-radius:20px;background:linear-gradient(145deg,#1a2b44,#0e192a);box-shadow:0 30px 90px rgba(0,0,0,.55),inset 0 1px rgba(255,255,255,.07)}.erp-modal-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-start;margin-bottom:22px}.erp-modal-head h2{margin:6px 0;font-size:23px}.erp-icon-btn{border:1px solid var(--line);background:#20314a;color:#fff;border-radius:10px;width:38px;height:38px;font-size:24px;cursor:pointer}.erp-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.erp-form-grid label{display:grid;gap:7px;color:#cbd8e9;font-size:13px;font-weight:650}.erp-form-grid input,.erp-form-grid select{width:100%;min-width:0;padding:12px 13px;border:1px solid #344b69;border-radius:10px;background:#0a1526;color:#f2f7ff;outline:none}.erp-form-grid input:focus,.erp-form-grid select:focus{border-color:#6ea8fe;box-shadow:0 0 0 3px rgba(110,168,254,.13)}.erp-modal-note{margin-top:18px;padding:12px 14px;border:1px solid rgba(94,234,212,.2);border-radius:10px;background:rgba(22,91,88,.13);color:#a9e9df;font-size:12px}.erp-modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}@media(max-width:600px){.erp-modal{padding:10px}.erp-modal-panel{padding:18px}.erp-form-grid{grid-template-columns:1fr}.erp-modal-head h2{font-size:20px}}
@@ -144,9 +144,22 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
     <div class="card"><div class="section" style="margin-top:0">Day-wise Stock Value · Demo</div><div id="demoDailyStockValue"></div></div>
     <div class="card"><div class="section" style="margin-top:0">Month-wise Stock Value · Demo</div><div id="demoMonthlyStockValue"></div></div>
    </div>
-   <div class="card" style="margin-top:14px"><div class="section" style="margin-top:0">Daily Task · Demo Checklist</div><div id="demoDailyTasks" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"></div></div>
+   <div class="dash-columns" style="margin-top:14px">
+    <div class="card"><div class="section" style="margin-top:0">Day-wise Customer Dispatch · Plan vs Actual</div><div class="sub" style="margin-bottom:10px">Customer-wise demo quantities and values for today</div><div id="demoDailyCustomerDispatch"></div></div>
+    <div class="card"><div class="section" style="margin-top:0">Monthly Customer Dispatch · Plan vs Actual</div><div class="sub" style="margin-bottom:10px">Customer-wise demo quantities and values for this month</div><div id="demoMonthlyCustomerDispatch"></div></div>
+   </div>
    <div class="statusline" id="demoTestResult" role="status"></div>
   </section>
+  <div class="card" style="margin:14px 0">
+   <div class="toolbar"><div><div class="section" style="margin:0">My Daily Tasks</div><div class="sub">Apne kisi bhi kaam ko add karein, complete mark karein; tasks isi browser mein save rahenge.</div></div><span class="pill" id="taskProgress">0 / 0 completed</span></div>
+   <form id="dashboardTaskForm" style="display:grid;grid-template-columns:minmax(0,1fr) 180px auto;gap:9px;margin:14px 0">
+    <input id="dashboardTaskInput" required maxlength="160" placeholder="Task likhein — koi bhi kaam..." style="min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:#0b1526;color:white">
+    <input id="dashboardTaskDate" type="date" style="min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:#0b1526;color:white">
+    <button class="btn" type="submit">+ Add Task</button>
+   </form>
+   <div id="dashboardTaskList" style="display:grid;gap:8px"></div>
+   <div class="sub" id="dashboardTaskHint" style="margin-top:9px;font-size:11px">Tasks cloud/Appwrite mein sync nahi hote; isi browser aur isi device par rehte hain.</div>
+  </div>
   <div id="dashStatus" class="statusline">Dashboard data will load after sign-in.</div>
   <div class="notice">Read-only dashboard. Stock figures are not recalculated or posted here. Missing minimum/reorder settings are shown as Not configured; no thresholds are guessed.</div>
  </section>
@@ -725,13 +738,44 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   ['Rank','Customer','Sales Value'].forEach(v=>{const th=document.createElement('th');th.textContent=v;th.style.cssText='text-align:left;padding:8px;border-bottom:1px solid var(--line)';head.appendChild(th);});
   table.appendChild(head);
   customers.forEach((x,i)=>{const tr=document.createElement('tr');[String(i+1),x[0],money(x[1])].forEach(v=>{const td=document.createElement('td');td.textContent=v;td.style.cssText='padding:8px;border-bottom:1px solid var(--line)';tr.appendChild(td);});table.appendChild(tr);});
-  const renderPlan=(id,planQty,actualQty,planValue,actualValue)=>{
+  const dailyCustomerRows=[
+   {name:'ABC Auto Components',pq:180,aq:165,pv:90000,av:82500},
+   {name:'Northstar Engineering',pq:150,aq:142,pv:112500, av:106500},
+   {name:'Prime Industrial',pq:135,aq:110,pv:94500,av:77000},
+   {name:'Shree Motors',pq:120,aq:118,pv:72000,av:70800},
+   {name:'Apex Manufacturing',pq:100,aq:82,pv:75000,av:61500},
+   {name:'Unity Components',pq:95,aq:90,pv:57000,av:54000}
+  ];
+  const monthlyCustomerRows=[
+   {name:'ABC Auto Components',pq:4200,aq:3860,pv:2100000,av:1930000},
+   {name:'Northstar Engineering',pq:3600,aq:3410,pv:2700000,av:2557500},
+   {name:'Prime Industrial',pq:3200,aq:2840,pv:2240000,av:1988000},
+   {name:'Shree Motors',pq:2900,aq:2760,pv:1740000,av:1656000},
+   {name:'Apex Manufacturing',pq:2600,aq:2210,pv:1950000,av:1657500},
+   {name:'Unity Components',pq:2300,aq:2180,pv:1380000,av:1308000}
+  ];
+  const renderCustomerDispatch=(id,rows)=>{
    const root=document.getElementById(id);root.replaceChildren();
-   const rows=[['Planned Qty',qty(planQty)],['Actual Qty',qty(actualQty)],['Qty Achievement',((actualQty/planQty)*100).toFixed(1)+'%'],['Planned Value',money(planValue)],['Actual Value',money(actualValue)],['Value Achievement',((actualValue/planValue)*100).toFixed(1)+'%']];
-   rows.forEach(([label,value])=>{const row=document.createElement('div');row.className='health-row';const a=document.createElement('span');a.textContent=label;const b=document.createElement('b');b.textContent=value;row.append(a,b);root.appendChild(row);});
+   const legend=document.createElement('div');legend.style.cssText='display:flex;gap:14px;flex-wrap:wrap;font-size:11px;margin-bottom:12px;color:#cbd8e9';
+   [['#438ce7','Plan'],['#5eead4','Actual']].forEach(([color,label])=>{const item=document.createElement('span');const dot=document.createElement('i');dot.style.cssText='display:inline-block;width:9px;height:9px;border-radius:3px;background:'+color+';margin-right:6px';item.append(dot,document.createTextNode(label));legend.appendChild(item);});root.appendChild(legend);
+   const maxQty=Math.max(...rows.map(x=>x.pq),1),maxValue=Math.max(...rows.map(x=>x.pv),1);
+   rows.forEach(x=>{
+    const card=document.createElement('div');card.style.cssText='padding:10px 0;border-top:1px solid var(--line)';
+    const name=document.createElement('b');name.textContent=x.name;name.style.cssText='font-size:12px';card.appendChild(name);
+    const addMetric=(label,plan,actual,max,formatter)=>{
+     const title=document.createElement('div');title.style.cssText='display:flex;justify-content:space-between;gap:8px;font-size:10px;color:#aebed3;margin:7px 0 4px';const l=document.createElement('span');l.textContent=label;const v=document.createElement('span');v.textContent='Plan '+formatter(plan)+' · Actual '+formatter(actual);title.append(l,v);card.appendChild(title);
+     [['Plan',plan,'#438ce7'],['Actual',actual,'#5eead4']].forEach(([kind,value,color])=>{const track=document.createElement('div');track.style.cssText='height:7px;background:#0b1526;border-radius:8px;overflow:hidden;margin:3px 0';const bar=document.createElement('div');bar.style.cssText='height:100%;width:'+Math.min(100,value/max*100)+'%;background:'+color+';border-radius:8px';track.appendChild(bar);card.appendChild(track);});
+    };
+    addMetric('Quantity',x.pq,x.aq,maxQty,n=>qty(n));
+    addMetric('Dispatch Value',x.pv,x.av,maxValue,n=>money(n));
+    root.appendChild(card);
+   });
+   const total=rows.reduce((a,x)=>({pq:a.pq+x.pq,aq:a.aq+x.aq,pv:a.pv+x.pv,av:a.av+x.av}),{pq:0,aq:0,pv:0,av:0});
+   const summary=document.createElement('div');summary.style.cssText='margin-top:10px;padding:10px;border-radius:9px;background:#20314a;font-size:11px';
+   summary.textContent='TOTAL · Qty: '+qty(total.aq)+' / '+qty(total.pq)+' actual / plan ('+(total.pq?total.aq/total.pq*100:0).toFixed(1)+'%) · Value: '+money(total.av)+' / '+money(total.pv)+' ('+(total.pv?total.av/total.pv*100:0).toFixed(1)+'%)';root.appendChild(summary);
   };
-  renderPlan('demoDailyDispatch',1850,1620,925000,810000);
-  renderPlan('demoMonthlyDispatch',38500,34750,19250000,17375000);
+  renderCustomerDispatch('demoDailyCustomerDispatch',dailyCustomerRows);
+  renderCustomerDispatch('demoMonthlyCustomerDispatch',monthlyCustomerRows);
   const renderStockTrend=(id,rows)=>{
    const root=document.getElementById(id);root.replaceChildren();
    const max=Math.max(...rows.map(x=>x.value),1);
@@ -752,12 +796,32 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
    {label:'Jul 2026',value:2640000},{label:'Aug 2026',value:2710000},{label:'Sep 2026',value:2795000},
    {label:'Oct 2026',value:2840000},{label:'Nov 2026',value:2920000},{label:'Dec 2026',value:3001000}
   ]);
-  const tasks=['GRN inward verification','FIFO material issue check','Production order review','FG lot tag verification','Dispatch plan confirmation','POD pending follow-up','Low stock review','Daily report approval'];
-  const taskRoot=document.getElementById('demoDailyTasks');taskRoot.replaceChildren();
-  tasks.forEach((task,i)=>{const label=document.createElement('label');label.style.cssText='display:flex;gap:8px;align-items:center;padding:9px;border:1px solid var(--line);border-radius:9px;color:#cbd8e9';const input=document.createElement('input');input.type='checkbox';input.checked=i<4;input.disabled=true;const span=document.createElement('span');span.textContent=task;label.append(input,span);taskRoot.appendChild(label);});
-  document.getElementById('demoTestResult').textContent='PASS · 10 customer rows rendered · RM/BOP/FG valuation calculated · daily/monthly quantity and value achievement calculated · 8 daily tasks rendered · no Appwrite create/update/delete/post request was made. FIFO, permissions, database posting and PDF outputs are not tested by this dashboard-only demo.';
+  document.getElementById('demoTestResult').textContent='PASS · customer-wise daily/monthly dispatch plan vs actual graphs rendered · RM/BOP/FG valuation calculated · stock trends rendered · no Appwrite create/update/delete/post request was made. Graph values are sample demo data, not live dispatch records.';
   document.getElementById('dashStatus').textContent='DEMO MODE ACTIVE — all figures above are invented test values, not company records.';
  }
+ function taskStorageKey(){const email=(document.getElementById('userLabel')?.textContent||'guest').trim().toLowerCase();return 'ab_erp_dashboard_tasks_v1_'+email;}
+ function readDashboardTasks(){try{const data=JSON.parse(localStorage.getItem(taskStorageKey())||'[]');return Array.isArray(data)?data:[];}catch(_){return [];}}
+ function saveDashboardTasks(tasks){try{localStorage.setItem(taskStorageKey(),JSON.stringify(tasks));document.getElementById('dashboardTaskHint').textContent='Tasks is browser/device par save hain.';}catch(_){document.getElementById('dashboardTaskHint').textContent='Browser storage available nahi hai; tasks refresh ke baad reh nahi sakte.';}}
+ function renderDashboardTasks(){
+  const root=document.getElementById('dashboardTaskList');if(!root)return;root.replaceChildren();
+  const tasks=readDashboardTasks();const done=tasks.filter(x=>x.done).length;
+  document.getElementById('taskProgress').textContent=done+' / '+tasks.length+' completed';
+  if(!tasks.length){const empty=document.createElement('div');empty.className='sub';empty.textContent='Abhi koi task nahi hai. Upar task likhkar Add Task dabayein.';root.appendChild(empty);return;}
+  tasks.forEach(task=>{
+   const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(11,21,38,.55)';
+   const check=document.createElement('input');check.type='checkbox';check.checked=!!task.done;check.setAttribute('aria-label','Mark task complete');check.addEventListener('change',()=>{const all=readDashboardTasks();const item=all.find(x=>x.id===task.id);if(item)item.done=check.checked;saveDashboardTasks(all);renderDashboardTasks();});
+   const title=document.createElement('span');title.textContent=task.title;title.style.cssText='flex:1;min-width:0;overflow-wrap:anywhere;'+(task.done?'text-decoration:line-through;color:#91a3bd':'');
+   const date=document.createElement('small');date.textContent=task.date||'';date.style.cssText='color:#91a3bd;white-space:nowrap';
+   const remove=document.createElement('button');remove.type='button';remove.className='mutedbtn';remove.textContent='Delete';remove.style.cssText='padding:6px 9px';remove.addEventListener('click',()=>{saveDashboardTasks(readDashboardTasks().filter(x=>x.id!==task.id));renderDashboardTasks();});
+   row.append(check,title,date,remove);root.appendChild(row);
+  });
+ }
+ document.getElementById('dashboardTaskForm').addEventListener('submit',event=>{
+  event.preventDefault();const input=document.getElementById('dashboardTaskInput');const title=input.value.trim();if(!title)return;
+  const tasks=readDashboardTasks();tasks.unshift({id:String(Date.now())+'_'+Math.random().toString(36).slice(2,7),title,date:document.getElementById('dashboardTaskDate').value,done:false});
+  saveDashboardTasks(tasks);input.value='';renderDashboardTasks();input.focus();
+ });
+ renderDashboardTasks();
  document.getElementById('showDemoDashboard').onclick=showDashboardDemo;
  async function loadDashboard(){
   document.getElementById('dashDemoPanel').classList.add('hidden');
