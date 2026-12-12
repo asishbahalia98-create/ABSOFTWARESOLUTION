@@ -178,7 +178,8 @@ module.exports = async ({ req, res, log, error }) => {
       if (!(companyMatch.rows || []).length) return res.json({ ok: false, message: "Selected company was not found." }, 400, cors);
       const existing = await listRows(TABLES.users.id, [queryEqual("email", userEmail)], { limit: 1 });
       if ((existing.rows || []).length) return res.json({ ok: false, message: "An ERP user profile already exists for this email." }, 409, cors);
-      const chosenPassword = String(data.password || "");\n      if (chosenPassword.length < 8 || chosenPassword.length > 256) return res.json({ ok: false, message: "Password must be between 8 and 256 characters." }, 400, cors);
+      const chosenPassword = String(data.password || "");
+      if (chosenPassword.length < 8 || chosenPassword.length > 256) return res.json({ ok: false, message: "Password must be between 8 and 256 characters." }, 400, cors);
       // Reuse an existing Auth account with the exact same email instead of creating a duplicate.
       const authQuery = encodeURIComponent(json({ method: "equal", attribute: "email", values: [userEmail] }));
       const authMatches = await appwrite("/users?queries[]=" + authQuery + "&limit=10");
