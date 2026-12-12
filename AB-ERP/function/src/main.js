@@ -187,7 +187,7 @@ module.exports = async ({ req, res, log, error }) => {
         const keys = new Set(userColumns.map(c => c.key));
         const profileData = {
           company_id: targetCompanyId, user_name: name, email: userEmail, role: targetRole,
-          status: "Active", permissions: Array.isArray(data.permissions) ? data.permissions : [],
+          status: "Active", permissions: "",
           created_at: new Date().toISOString(), auth_user_id: created.$id
         };
         for (const key of Object.keys(profileData)) if (!keys.has(key)) delete profileData[key];
@@ -225,7 +225,7 @@ module.exports = async ({ req, res, log, error }) => {
       });
       return res.json({ ok: true, message: "Password updated. ERP access enabled." }, 200, cors);
     }
-    const table = TABLES[moduleKey];    const table = TABLES[moduleKey];
+    const table = TABLES[moduleKey];
     if (!table) return res.json({ ok: false, message: "This module is not provisioned yet: " + moduleKey }, 409, cors);
     if (table.readOnly && action !== "list") return res.json({ ok: false, message: "This module is read-only until secure transaction posting and stock validation are completed." }, 403, cors);
     if (table.adminOnly && role !== "master_admin") return res.json({ ok: false, message: "Only Master Admin can access this module." }, 403, cors);
