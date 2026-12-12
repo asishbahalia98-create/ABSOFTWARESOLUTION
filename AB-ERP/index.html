@@ -64,6 +64,15 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
 @media(max-width:850px){body:before{right:-125px;bottom:10%;opacity:.13}body:after{right:-80px;bottom:16%;opacity:.12}}
 @media(prefers-reduced-motion:reduce){body:before,body:after{transform:none}}
 </style>
+<style>
+#liveDashboard .dash-columns{display:grid;grid-template-columns:1.15fr .85fr;gap:14px;margin-top:14px}
+#liveDashboard .dash-bar{display:grid;grid-template-columns:minmax(90px,1fr) 3fr auto;gap:9px;align-items:center;margin:9px 0;font-size:12px}
+#liveDashboard .dash-track{height:10px;background:#0b1526;border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+#liveDashboard .dash-fill{height:100%;background:linear-gradient(90deg,#438ce7,#5eead4);border-radius:99px}
+#liveDashboard .health-row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
+#liveDashboard .health-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
+@media(max-width:850px){#liveDashboard .dash-columns{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
 <div id="login" class="auth card">
@@ -97,6 +106,21 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
 </section>
 
  <div id="overviewContent">
+ <section id="liveDashboard" class="card" style="margin-bottom:18px">
+  <div class="toolbar"><div><div class="section" style="margin:0">Live Operations Dashboard</div><div class="sub">Read-only figures from verified Appwrite records</div></div><button class="mutedbtn" id="refreshDashboard" type="button">Refresh</button></div>
+  <div class="grid" id="dashMetrics">
+   <div class="card"><div class="metric-label">Available Stock Qty</div><div class="metric" id="dashStock">—</div><div class="metric-label">Stock Balances records</div></div>
+   <div class="card"><div class="metric-label">Low / Critical Items</div><div class="metric" id="dashLow">—</div><div class="metric-label">Based on configured minimum</div></div>
+   <div class="card"><div class="metric-label">RM Consumption</div><div class="metric" id="dashConsumption">—</div><div class="metric-label">Production consumption quantity</div></div>
+   <div class="card"><div class="metric-label">Dispatch Records</div><div class="metric" id="dashDispatch">—</div><div class="metric-label">Existing dispatch rows</div></div>
+  </div>
+  <div class="dash-columns">
+   <div class="card"><div class="section" style="margin-top:0">Top 10 Material Consumption</div><div id="dashTop10" class="statusline">Loading verified records…</div></div>
+   <div class="card"><div class="section" style="margin-top:0">Stock Health</div><div id="dashHealth" class="statusline">Thresholds are read from Material Master.</div></div>
+  </div>
+  <div id="dashStatus" class="statusline">Dashboard data will load after sign-in.</div>
+  <div class="notice">Read-only dashboard. Stock figures are not recalculated or posted here. Missing minimum/reorder settings are shown as Not configured; no thresholds are guessed.</div>
+ </section>
  <div class="grid"><div class="card"><div class="metric-label">Raw Material</div><div class="metric">—</div><div class="metric-label">Live stock pending database mapping</div></div><div class="card"><div class="metric-label">Bought-out Parts</div><div class="metric">—</div><div class="metric-label">Live stock pending database mapping</div></div><div class="card"><div class="metric-label">Finished Goods</div><div class="metric">—</div><div class="metric-label">Live stock pending database mapping</div></div><div class="card"><div class="metric-label">Today's Dispatch</div><div class="metric">—</div><div class="metric-label">Live data pending database mapping</div></div></div>
  <div class="section">ERP Modules</div><div class="modules">
  <div class="card module"><div class="ico">▦</div><h3>Masters</h3><p>Company, user, material, part, category and customer masters.</p></div>
@@ -558,11 +582,77 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
    setStatus('Read-only report: '+inward.length+' GRN row(s), '+issued.length+' Issue row(s). Total inward: '+sumIn+' | Total issue: '+sumOut+'. Report har table ke sabhi available pages ke records par based hai. Difference stock balance nahi hai; production, returns, adjustments aur opening stock isme include nahi hain.');
   }catch(e){setStatus('Report load error: '+e.message);}
  }
+ async function loadDashboard(){
+  const status=document.getElementById('dashStatus');
+  status.textContent='Appwrite se live dashboard records load ho rahe hain…';
+  try{
+   // fetchAllRows temporarily selects one module; keep these reads sequential.
+   const balances=await fetchAllRows('stock_balances');
+   const materials=await fetchAllRows('materials');
+   const consumptions=await fetchAllRows('production_consumption');
+   const dispatches=await fetchAllRows('dispatch');
+   const materialMap=new Map(materials.map(m=>[String(m.material_code||''),m]));
+   const qty=r=>{const n=Number(r.available_qty??r.closing_qty??r.quantity??0);return Number.isFinite(n)?n:0;};
+   const total=balances.reduce((a,r)=>a+qty(r),0);
+   const low=[],health=[];
+   const byMaterial=new Map();
+   balances.forEach(r=>{
+    const code=String(r.material_code||'');if(!code)return;
+    byMaterial.set(code,(byMaterial.get(code)||0)+qty(r));
+   });
+   byMaterial.forEach((q,code)=>{
+    const m=materialMap.get(code)||{};
+    const min=Number(m.minimum_stock),reorder=Number(m.reorder_level);
+    if(!Number.isFinite(min)||!Number.isFinite(reorder)){
+     health.push({code,name:m.material_name||code,qty:q,state:'Not configured',color:'#91a3bd'});
+    }else if(q<min){
+     low.push(code);health.push({code,name:m.material_name||code,qty:q,state:'Red · Below minimum',color:'#f87171'});
+    }else if(q<=reorder){
+     health.push({code,name:m.material_name||code,qty:q,state:'Yellow · Reorder',color:'#f6c76b'});
+    }else{
+     health.push({code,name:m.material_name||code,qty:q,state:'Green · Above reorder',color:'#5eead4'});
+    }
+   });
+   const consumptionMap=new Map();
+   consumptions.forEach(r=>{
+    const code=String(r.material_code||'');if(!code)return;
+    consumptionMap.set(code,(consumptionMap.get(code)||0)+(Number(r.quantity||r.consumed_qty||0)||0));
+   });
+   const top=[...consumptionMap.entries()].map(([code,value])=>({code,name:materialMap.get(code)?.material_name||code,value})).sort((a,b)=>b.value-a.value).slice(0,10);
+   document.getElementById('dashStock').textContent=balances.length?total.toLocaleString('en-IN',{maximumFractionDigits:2}):'0';
+   document.getElementById('dashLow').textContent=String(low.length);
+   document.getElementById('dashConsumption').textContent=consumptions.reduce((a,r)=>a+(Number(r.quantity||r.consumed_qty||0)||0),0).toLocaleString('en-IN',{maximumFractionDigits:2});
+   document.getElementById('dashDispatch').textContent=String(dispatches.length);
+   const topNode=document.getElementById('dashTop10');topNode.replaceChildren();
+   if(!top.length)topNode.textContent='No production consumption records available yet.';
+   else{
+    const max=Math.max(...top.map(x=>x.value),1);
+    top.forEach(x=>{
+     const row=document.createElement('div');row.className='dash-bar';
+     const label=document.createElement('span');label.textContent=x.name+' ('+x.code+')';
+     const track=document.createElement('div');track.className='dash-track';
+     const fill=document.createElement('div');fill.className='dash-fill';fill.style.width=(x.value/max*100)+'%';track.appendChild(fill);
+     const value=document.createElement('b');value.textContent=x.value.toLocaleString('en-IN',{maximumFractionDigits:2});
+     row.append(label,track,value);topNode.appendChild(row);
+    });
+   }
+   const healthNode=document.getElementById('dashHealth');healthNode.replaceChildren();
+   if(!health.length)healthNode.textContent='No stock balance records available yet.';
+   else health.slice(0,30).forEach(x=>{
+    const row=document.createElement('div');row.className='health-row';
+    const left=document.createElement('span');const dot=document.createElement('i');dot.className='health-dot';dot.style.background=x.color;left.append(dot,document.createTextNode(x.name+' ('+x.code+')'));
+    const right=document.createElement('b');right.textContent=x.qty.toLocaleString('en-IN',{maximumFractionDigits:2})+' · '+x.state;
+    row.append(left,right);healthNode.appendChild(row);
+   });
+   status.textContent='Live read-only data loaded: '+balances.length+' stock balance row(s), '+materials.length+' material master row(s), '+consumptions.length+' production consumption row(s), '+dispatches.length+' dispatch row(s). Stock total is the sum of available_qty (or available fallback fields) in existing balance rows.';
+  }catch(e){status.textContent='Dashboard load error: '+e.message;}
+ }
+ document.getElementById('refreshDashboard').onclick=loadDashboard;
  function openPage(page){
   currentPage=page;
   const dynamic=['Masters','Inventory','Production','Dispatch','Reports','Administration'].includes(page);
   workspace.classList.toggle('hidden',!dynamic);
-  if(!dynamic)return;
+  if(!dynamic){workspace.classList.add('hidden');document.getElementById('mastersContent').classList.add('hidden');document.getElementById('modulePendingContent').classList.add('hidden');document.getElementById('overviewContent').classList.remove('hidden');if(page==='Overview')loadDashboard();return;}
   document.getElementById('overviewContent').classList.add('hidden');
   document.getElementById('mastersContent').classList.add('hidden');
   document.getElementById('mastersContent').classList.add('hidden');
