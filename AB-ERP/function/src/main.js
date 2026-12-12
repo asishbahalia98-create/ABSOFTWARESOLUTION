@@ -46,8 +46,10 @@ module.exports = async ({ req, res, log, error }) => {
     let payload = {};
     try { payload = raw ? JSON.parse(raw) : {}; } catch (_) { payload = { message: raw }; }
     if (!response.ok) {
-      const e = new Error(payload.message || ("Appwrite request failed (" + response.status + ")"));
+      const detail = String(payload.message || payload.type || "No error message returned").replace(/[\\r\\n]+/g, " ").slice(0, 240);
+      const e = new Error("Appwrite " + response.status + " at " + path + ": " + detail);
       e.status = response.status;
+      e.appwriteType = payload.type || "";
       throw e;
     }
     return payload;
@@ -503,6 +505,8 @@ module.exports = async ({ req, res, log, error }) => {
   } catch (e) {
     error("ERP request failed: " + e.message);
     const status = e.status && e.status >= 400 && e.status < 600 ? e.status : 500;
-    return res.json({ ok: false, message: status === 500 ? "Backend request failed. Check Function execution logs and API key scopes." : e.message }, status, cors);
+    // Return a bounded diagnostic without credentials, JWTs, request bodies or secrets.
+    const diagnostic = String(e.message || "Unknown backend error").replace(/[\\r\\n]+/g, " ").slice(0, 320);
+    return res.json({ ok: false, message: diagnostic, code: e.appwriteType || undefined }, status, cors);
   }
 };
