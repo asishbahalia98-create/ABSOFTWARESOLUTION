@@ -323,3 +323,21 @@ test("first-login password verification rejects same-second or unverified passwo
   assert.ok(backend.indexOf("passwordUpdatedAt <= createdAt") < backend.indexOf("labels: labels.filter(label => label !== \"mustchangepassword\")"),
     "Password timestamp must be verified before the onboarding label is removed.");
 });
+
+
+test("dashboard demo mode renders requested ERP indicators without writing dummy rows", () => {
+  assert.match(frontend, /id="showDemoDashboard"/);
+  assert.match(frontend, /function showDashboardDemo\(\)/);
+  assert.match(frontend, /DEMO MODE · DUMMY DATA ONLY/);
+  assert.match(frontend, /demoRMValue/);
+  assert.match(frontend, /demoBOPValue/);
+  assert.match(frontend, /demoFGValue/);
+  assert.match(frontend, /Top 10 Customer Sales/);
+  assert.match(frontend, /demoDailyDispatch/);
+  assert.match(frontend, /demoMonthlyDispatch/);
+  assert.match(frontend, /demoDailyStockValue/);
+  assert.match(frontend, /demoMonthlyStockValue/);
+  assert.match(frontend, /demoDailyTasks/);
+  const demo = frontend.slice(frontend.indexOf("function showDashboardDemo"), frontend.indexOf("async function loadDashboard"));
+  assert.doesNotMatch(demo, /call\(['"](create|update|delete|post_stock)['"]/);
+});
