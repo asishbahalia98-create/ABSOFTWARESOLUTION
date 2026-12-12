@@ -588,7 +588,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   document.getElementById('liveFormWrap').classList.remove('hidden');
  };
  document.getElementById('newUserForm').addEventListener('submit',async event=>{
-  event.preventDefault();const user_name=document.getElementById('newUserName').value.trim();
+  event.preventDefault();const userForm=event.currentTarget;const user_name=document.getElementById('newUserName').value.trim();
   const email=document.getElementById('newUserEmail').value.trim().toLowerCase();
   const password=document.getElementById('newUserPassword').value,confirmPassword=document.getElementById('newUserConfirm').value;
   const role=document.getElementById('newUserRole').value,company_id=document.getElementById('newUserCompany').value;
@@ -598,7 +598,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   if(!company_id){modalStatus.textContent='Company select kijiye.';return;}
   saveButton.disabled=true;saveButton.textContent='Creating…';modalStatus.textContent='Employee login create ho raha hai…';
   try{await call('create_user',{data:{user_name,email,password,role,company_id}});
-   document.getElementById('newUserModal').classList.add('hidden');event.currentTarget.reset();
+   userForm.reset();document.getElementById('newUserModal').classList.add('hidden');
    setStatus('Employee login successfully create ho gaya: '+email+'. Aapka set kiya hua password hi login ke liye use hoga.');await loadRows();
   }catch(e){modalStatus.textContent='Create error: '+e.message;}
   finally{saveButton.disabled=false;saveButton.textContent='Create Employee';}
