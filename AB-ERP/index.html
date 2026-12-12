@@ -519,7 +519,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   });
   try{
    await call(editingId?'update':'create',{rowId:editingId||undefined,data});
-   form.reset();document.getElementById('liveFormWrap').classList.add('hidden');await loadRows();
+   document.getElementById('recordForm')?.reset?.();document.getElementById('liveFormWrap')?.classList.add('hidden');await loadRows();
   }catch(e){setStatus('Save error: '+e.message)}
  };
  async function fetchAllRows(moduleKey){
