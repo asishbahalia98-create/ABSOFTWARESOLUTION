@@ -140,6 +140,10 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
     <div class="card"><div class="section" style="margin-top:0">Top 10 Customer Sales · Value</div><div style="overflow:auto"><table id="demoCustomerSales" style="width:100%;border-collapse:collapse;font-size:12px"></table></div></div>
     <div class="card"><div class="section" style="margin-top:0">Dispatch Plan vs Actual · Today</div><div id="demoDailyDispatch"></div><div class="section">Dispatch Plan vs Actual · Month</div><div id="demoMonthlyDispatch"></div></div>
    </div>
+   <div class="dash-columns" style="margin-top:14px">
+    <div class="card"><div class="section" style="margin-top:0">Day-wise Stock Value · Demo</div><div id="demoDailyStockValue"></div></div>
+    <div class="card"><div class="section" style="margin-top:0">Month-wise Stock Value · Demo</div><div id="demoMonthlyStockValue"></div></div>
+   </div>
    <div class="card" style="margin-top:14px"><div class="section" style="margin-top:0">Daily Task · Demo Checklist</div><div id="demoDailyTasks" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"></div></div>
    <div class="statusline" id="demoTestResult" role="status"></div>
   </section>
@@ -728,6 +732,26 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   };
   renderPlan('demoDailyDispatch',1850,1620,925000,810000);
   renderPlan('demoMonthlyDispatch',38500,34750,19250000,17375000);
+  const renderStockTrend=(id,rows)=>{
+   const root=document.getElementById(id);root.replaceChildren();
+   const max=Math.max(...rows.map(x=>x.value),1);
+   rows.forEach(x=>{
+    const row=document.createElement('div');row.className='health-row';
+    const label=document.createElement('span');label.textContent=x.label;
+    const value=document.createElement('b');value.textContent=money(x.value);
+    const wrap=document.createElement('div');wrap.style.cssText='height:6px;background:var(--line);border-radius:8px;overflow:hidden;margin:5px 0 10px';
+    const bar=document.createElement('div');bar.style.cssText='height:100%;width:'+(x.value/max*100)+'%;background:#60a5fa;border-radius:8px';wrap.appendChild(bar);
+    root.append(row,wrap);row.append(label,value);
+   });
+  };
+  renderStockTrend('demoDailyStockValue',[
+   {label:'Day - 6',value:2850000},{label:'Day - 5',value:2910000},{label:'Day - 4',value:2885000},
+   {label:'Day - 3',value:2960000},{label:'Day - 2',value:2995000},{label:'Yesterday',value:2975000},{label:'Today',value:3001000}
+  ]);
+  renderStockTrend('demoMonthlyStockValue',[
+   {label:'Jul 2026',value:2640000},{label:'Aug 2026',value:2710000},{label:'Sep 2026',value:2795000},
+   {label:'Oct 2026',value:2840000},{label:'Nov 2026',value:2920000},{label:'Dec 2026',value:3001000}
+  ]);
   const tasks=['GRN inward verification','FIFO material issue check','Production order review','FG lot tag verification','Dispatch plan confirmation','POD pending follow-up','Low stock review','Daily report approval'];
   const taskRoot=document.getElementById('demoDailyTasks');taskRoot.replaceChildren();
   tasks.forEach((task,i)=>{const label=document.createElement('label');label.style.cssText='display:flex;gap:8px;align-items:center;padding:9px;border:1px solid var(--line);border-radius:9px;color:#cbd8e9';const input=document.createElement('input');input.type='checkbox';input.checked=i<4;input.disabled=true;const span=document.createElement('span');span.textContent=task;label.append(input,span);taskRoot.appendChild(label);});
