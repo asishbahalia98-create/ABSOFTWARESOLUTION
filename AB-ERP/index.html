@@ -82,6 +82,14 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
  <button class="btn" id="signin">Sign in</button>
  <div id="authStatus" class="status">Connecting to Appwrite…</div>
 </div>
+<div id="passwordChange" class="auth card hidden">
+ <div class="eyebrow">AB SOFTWARE SOLUTION · ACCOUNT SECURITY</div><h1>Set New Password</h1>
+ <p class="sub">First login ke liye naya password set karna zaroori hai. Iske baad hi ERP khulega.</p>
+ <label>New Password</label><input id="newPassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters">
+ <label>Confirm New Password</label><input id="confirmNewPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Enter password again">
+ <button class="btn" id="saveNewPassword">Change Password & Continue</button>
+ <div id="passwordChangeStatus" class="status"></div>
+</div>
 <div id="app" class="shell hidden">
  <aside class="side"><div class="brand">AB SOFTWARE<small>SOLUTION · ERP SUITE</small></div>
  <nav class="nav"><button class="active" data-page="Overview">◈ Overview</button><button data-page="Masters">▦ Masters</button><button data-page="Inventory">▤ Inventory</button><button data-page="Production">⚙ Production</button><button data-page="Dispatch">⇧ Dispatch</button><button data-page="Reports">▥ Reports</button><button data-page="Administration">♙ Administration</button></nav>
@@ -236,7 +244,13 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
     verifiedBackendData=verified;
     window.erpVerifiedBackendData=verified;
     renderBackendDiagnostics(verified);
-    // Refresh the Masters field map only after authenticated schema data is available.
+    if (verified.mustChangePassword || verified.user?.mustChangePassword) {
+     login.classList.add('hidden'); app.classList.add('hidden');
+     document.getElementById('passwordChange').classList.remove('hidden');
+     document.getElementById('passwordChangeStatus').textContent='Temporary password accepted. Please set your own password to continue.';
+     return;
+    }
+    document.getElementById('passwordChange').classList.add('hidden');
     showMaster('material');
     login.classList.add('hidden');
     app.classList.remove('hidden');
@@ -271,6 +285,28 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
    }finally{
     document.getElementById('signin').disabled=false;
    }
+  };
+
+  document.getElementById('saveNewPassword').onclick=async()=>{
+   const next=document.getElementById('newPassword').value;
+   const confirm=document.getElementById('confirmNewPassword').value;
+   const box=document.getElementById('passwordChangeStatus');
+   const btn=document.getElementById('saveNewPassword');
+   if(next.length<8){box.textContent='Password kam se kam 8 characters ka hona chahiye.';return;}
+   if(next!==confirm){box.textContent='Dono password match nahi kar rahe.';return;}
+   btn.disabled=true;box.textContent='Password update ho raha hai…';
+   try{
+    const oldPassword=document.getElementById('password').value;
+    await account.updatePassword({password:next,oldPassword});
+    const token=await account.createJWT();
+    const response=await fetch(FUNCTION_URL+'/api',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token.jwt,'X-Appwrite-User-JWT':token.jwt},body:JSON.stringify({action:'complete_first_login',module:'users'})});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok)throw new Error(result.message||'Password verification failed.');
+    document.getElementById('passwordChange').classList.add('hidden');
+    document.getElementById('password').value=next;
+    await show();
+   }catch(e){box.textContent=e.message||'Password change failed. Please try again.';}
+   finally{btn.disabled=false;}
   };
 
   document.getElementById('logout').onclick=async()=>{
@@ -503,6 +539,22 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
  document.getElementById('pageNext').onclick=()=>loadRows(currentOffset+pageSize);
  document.getElementById('newRecord').onclick=async()=>{
   const role=currentRole();
+  if(activeModule==='users'){
+   if(role!=='master_admin'){setStatus('Sirf Master Admin naye users bana sakta hai.');return;}
+   try{
+    await ensureCompanyOptions();
+    const user_name=prompt('Employee ka naam:'); if(!user_name)return;
+    const email=prompt('Employee ka email:'); if(!email)return;
+    const roleInput=prompt('Role likhein: company_admin, sub_user, viewer','sub_user'); if(!roleInput)return;
+    const companyList=companyOptions.map((c,i)=>(i+1)+'. '+(c.company_name||c.company_code||c.$id)).join('\\n');
+    const choice=prompt('Company number select karein:\\n'+companyList,'1');
+    const company=companyOptions[Number(choice)-1]; if(!company){setStatus('Valid company select nahi hui.');return;}
+    const result=await call('create_user',{data:{user_name,email,role:roleInput,company_id:company.$id}});
+    alert('User create ho gaya. Temporary password sirf ek baar dikhaya ja raha hai.\\n\\nEmail: '+result.user.email+'\\nTemporary Password: '+result.temporaryPassword+'\\n\\nIs password ko employee ko securely dein.');
+    await loadRows();
+   }catch(e){setStatus('User create error: '+e.message);}
+   return;
+  }
   if(role==='master_admin'&&activeColumns.some(c=>c.key==='company_id')){
    try{await ensureCompanyOptions();}
    catch(e){setStatus('Company list load error: '+e.message);return;}
