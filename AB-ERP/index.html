@@ -510,6 +510,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
     fields.forEach(k=>{const td=document.createElement('td');td.textContent=row[k]===undefined?'':String(row[k]);tr.appendChild(td)});
     const td=document.createElement('td');td.className='actions';
     if((moduleKey==='grn'||moduleKey==='issues')&&(role==='master_admin'||role==='company_admin')) td.appendChild(button('Preview Stock',()=>previewStock(row.$id)));
+    if(moduleKey==='users'&&role==='master_admin') td.appendChild(button('Reset Password',()=>resetUserPassword(row),'smallbtn'));
     if(canWrite) td.appendChild(button('Edit',()=>openEdit(row)));
     if((role==='master_admin'||role==='company_admin')&&!config[moduleKey]?.readOnly)
      td.appendChild(button('Delete',()=>removeRow(row.$id),'smallbtn danger'));
@@ -525,6 +526,20 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   }catch(e){
    if(requestId===loadRequestId&&activeModule===moduleKey)setStatus('Load error: '+e.message);
   }
+ }
+ async function resetUserPassword(row){
+  if(currentRole()!=='master_admin'){setStatus('Sirf Master Admin employee password reset kar sakta hai.');return;}
+  const email=String(row.email||'').trim();
+  if(!row.$id||!row.auth_user_id||!email){setStatus('Reset blocked: User row mein Auth User ID ya email missing hai.');return;}
+  if(!confirm('Kya aap '+email+' ka password reset karna chahte hain? Isse purane login sessions band ho jayenge aur agle login par naya password set karna hoga.'))return;
+  try{
+   setStatus(email+' ka password securely reset ho raha hai…');
+   const result=await call('reset_user_password',{rowId:row.$id});
+   const message='Password reset ho gaya. Temporary password employee ko securely dein. Yeh sirf ek baar dikhaya jayega.\\n\\nEmail: '+email+'\\nTemporary Password: '+result.temporaryPassword;
+   alert(message);
+   setStatus('Password reset complete for '+email+'. '+(result.sessionsRevoked?'Purane sessions revoke ho gaye.':(result.warning||'Session revocation status unavailable.')));
+   await loadRows();
+  }catch(e){setStatus('Password reset error: '+e.message);}
  }
  async function openEdit(row){
   const role=currentRole();
