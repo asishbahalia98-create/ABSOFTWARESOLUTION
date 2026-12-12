@@ -597,20 +597,21 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
    const low=[],health=[];
    const byMaterial=new Map();
    balances.forEach(r=>{
-    const code=String(r.material_code||'');const m=materialMap.get(code)||{};
+    const code=String(r.material_code||'');if(!code)return;
+    byMaterial.set(code,(byMaterial.get(code)||0)+qty(r));
+   });
+   byMaterial.forEach((q,code)=>{
+    const m=materialMap.get(code)||{};
     const min=Number(m.minimum_stock),reorder=Number(m.reorder_level);
-    const q=qty(r);
     if(!Number.isFinite(min)||!Number.isFinite(reorder)){
-     health.push({code,name:m.material_name||r.material_name||code,qty:q,state:'Not configured',color:'#91a3bd'});
+     health.push({code,name:m.material_name||code,qty:q,state:'Not configured',color:'#91a3bd'});
     }else if(q<min){
-     low.push(code);health.push({code,name:m.material_name||r.material_name||code,qty:q,state:'Red · Below minimum',color:'#f87171'});
+     low.push(code);health.push({code,name:m.material_name||code,qty:q,state:'Red · Below minimum',color:'#f87171'});
     }else if(q<=reorder){
-     health.push({code,name:m.material_name||r.material_name||code,qty:q,state:'Yellow · Reorder',color:'#f6c76b'});
+     health.push({code,name:m.material_name||code,qty:q,state:'Yellow · Reorder',color:'#f6c76b'});
     }else{
-     health.push({code,name:m.material_name||r.material_name||code,qty:q,state:'Green · Above reorder',color:'#5eead4'});
+     health.push({code,name:m.material_name||code,qty:q,state:'Green · Above reorder',color:'#5eead4'});
     }
-    const c=String(r.material_code||'');
-    if(c)byMaterial.set(c,(byMaterial.get(c)||0)+q);
    });
    const consumptionMap=new Map();
    consumptions.forEach(r=>{
