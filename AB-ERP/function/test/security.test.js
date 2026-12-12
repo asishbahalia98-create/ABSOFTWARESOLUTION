@@ -337,7 +337,13 @@ test("dashboard demo mode renders requested ERP indicators without writing dummy
   assert.match(frontend, /demoMonthlyDispatch/);
   assert.match(frontend, /demoDailyStockValue/);
   assert.match(frontend, /demoMonthlyStockValue/);
-  assert.match(frontend, /demoDailyTasks/);
+  assert.match(frontend, /demoDailyCustomerDispatch/);
+  assert.match(frontend, /demoMonthlyCustomerDispatch/);
+  assert.match(frontend, /dashboardTaskForm/);
+  assert.match(frontend, /dashboardTaskList/);
+  assert.match(frontend, /function renderDashboardTasks\(\)/);
+  assert.match(frontend, /localStorage\.setItem\(taskStorageKey\(\)/);
+  assert.match(frontend, /Mark task complete/);
   const demo = frontend.slice(frontend.indexOf("function showDashboardDemo"), frontend.indexOf("async function loadDashboard"));
   assert.doesNotMatch(demo, /call\(['"](create|update|delete|post_stock)['"]/);
 });
