@@ -316,11 +316,10 @@ test("Material Master exposes user-defined minimum, maximum and reorder stock fi
 });
 
 
-test("first-login password timestamp check is protected from same-second account creation", () => {
-  assert.match(backend, /const onboardingCreatedAt = Date\.parse\(onboardingDetails\.\$createdAt \|\| created\.\$createdAt \|\| ""\)/);
-  assert.match(backend, /const passwordReleaseAt = onboardingCreatedAt \+ 3000/);
-  assert.match(backend, /if \(releaseDelay > 0\) await new Promise\(resolve => setTimeout\(resolve, releaseDelay\)\)/);
-  assert.ok(backend.indexOf("const passwordReleaseAt") < backend.indexOf("const savedProfile"),
-    "Temporary password release guard must run before the ERP profile is written.");
-  assert.match(backend, /passwordUpdatedAt <= createdAt/);
+test("first-login password verification rejects same-second or unverified password changes", () => {
+  assert.match(backend, /const createdAt = Date\.parse\(details\.\$createdAt \|\| ""\)/);
+  assert.match(backend, /const passwordUpdatedAt = Date\.parse\(details\.passwordUpdate \|\| ""\)/);
+  assert.match(backend, /if \(!Number\.isFinite\(passwordUpdatedAt\) \|\| !Number\.isFinite\(createdAt\) \|\| passwordUpdatedAt <= createdAt\)/);
+  assert.ok(backend.indexOf("passwordUpdatedAt <= createdAt") < backend.indexOf("/labels"),
+    "Password timestamp must be verified before the onboarding label is removed.");
 });
