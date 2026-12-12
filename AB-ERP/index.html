@@ -117,7 +117,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
 
  <div id="overviewContent">
  <section id="liveDashboard" class="card" style="margin-bottom:18px">
-  <div class="toolbar"><div><div class="section" style="margin:0">Live Operations Dashboard</div><div class="sub">Read-only figures from verified Appwrite records</div></div><button class="mutedbtn" id="refreshDashboard" type="button">Refresh</button></div>
+  <div class="toolbar"><div><div class="section" style="margin:0">Live Operations Dashboard</div><div class="sub">Live Appwrite records · demo data is isolated and never saved</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="mutedbtn" id="showDemoDashboard" type="button">Run Dummy Test</button><button class="mutedbtn" id="refreshDashboard" type="button">Live Data / Refresh</button></div></div>
   <div class="grid" id="dashMetrics">
    <div class="card"><div class="metric-label">Available Stock Qty</div><div class="metric" id="dashStock">—</div><div class="metric-label">Stock Balances records</div></div>
    <div class="card"><div class="metric-label">Low / Critical Items</div><div class="metric" id="dashLow">—</div><div class="metric-label">Based on configured minimum</div></div>
@@ -128,6 +128,21 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
    <div class="card"><div class="section" style="margin-top:0">Top 10 Material Consumption</div><div id="dashTop10" class="statusline">Loading verified records…</div></div>
    <div class="card"><div class="section" style="margin-top:0">Stock Health</div><div id="dashHealth" class="statusline">Thresholds are read from Material Master.</div></div>
   </div>
+  <section id="dashDemoPanel" class="hidden" style="margin-top:18px;border:1px dashed #6ea8fe;border-radius:14px;padding:16px;background:rgba(16,35,59,.72)">
+   <div class="toolbar"><div><b style="color:#f6c76b">DEMO MODE · DUMMY DATA ONLY</b><div class="sub">Ye sample entries sirf dashboard calculation/UI test ke liye hain. Appwrite database mein kuch save/update nahi hota.</div></div><span class="pill">NOT LIVE RECORDS</span></div>
+   <div class="grid" id="demoCategoryMetrics">
+    <div class="card"><div class="metric-label">Raw Material · Qty / Value</div><div class="metric" id="demoRM">—</div><div class="metric-label" id="demoRMValue">—</div></div>
+    <div class="card"><div class="metric-label">Bought-out Parts · Qty / Value</div><div class="metric" id="demoBOP">—</div><div class="metric-label" id="demoBOPValue">—</div></div>
+    <div class="card"><div class="metric-label">Finished Goods · Qty / Value</div><div class="metric" id="demoFG">—</div><div class="metric-label" id="demoFGValue">—</div></div>
+    <div class="card"><div class="metric-label">Total Stock Value</div><div class="metric" id="demoStockValue">—</div><div class="metric-label">Illustrative valuation</div></div>
+   </div>
+   <div class="dash-columns">
+    <div class="card"><div class="section" style="margin-top:0">Top 10 Customer Sales · Value</div><div style="overflow:auto"><table id="demoCustomerSales" style="width:100%;border-collapse:collapse;font-size:12px"></table></div></div>
+    <div class="card"><div class="section" style="margin-top:0">Dispatch Plan vs Actual · Today</div><div id="demoDailyDispatch"></div><div class="section">Dispatch Plan vs Actual · Month</div><div id="demoMonthlyDispatch"></div></div>
+   </div>
+   <div class="card" style="margin-top:14px"><div class="section" style="margin-top:0">Daily Task · Demo Checklist</div><div id="demoDailyTasks" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"></div></div>
+   <div class="statusline" id="demoTestResult" role="status"></div>
+  </section>
   <div id="dashStatus" class="statusline">Dashboard data will load after sign-in.</div>
   <div class="notice">Read-only dashboard. Stock figures are not recalculated or posted here. Missing minimum/reorder settings are shown as Not configured; no thresholds are guessed.</div>
  </section>
@@ -681,7 +696,47 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
    setStatus('Read-only report: '+inward.length+' GRN row(s), '+issued.length+' Issue row(s). Total inward: '+sumIn+' | Total issue: '+sumOut+'. Report har table ke sabhi available pages ke records par based hai. Difference stock balance nahi hai; production, returns, adjustments aur opening stock isme include nahi hain.');
   }catch(e){setStatus('Report load error: '+e.message);}
  }
+ function showDashboardDemo(){
+  const panel=document.getElementById('dashDemoPanel');
+  panel.classList.remove('hidden');
+  const money=n=>'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:0});
+  const qty=n=>Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+  const categories=[
+   {id:'RM',qty:12500,value:875000},
+   {id:'BOP',qty:4200,value:630000},
+   {id:'FG',qty:6800,value:1496000}
+  ];
+  categories.forEach(x=>{
+   document.getElementById('demo'+x.id).textContent=qty(x.qty);
+   document.getElementById('demo'+x.id+'Value').textContent=money(x.value);
+  });
+  document.getElementById('demoStockValue').textContent=money(categories.reduce((a,x)=>a+x.value,0));
+  const customers=[
+   ['ABC Auto Components',1280000],['Northstar Engineering',1125000],['Prime Industrial',985000],
+   ['Shree Motors',870000],['Apex Manufacturing',765000],['Unity Components',690000],
+   ['Omni Engineering',625000],['Kaveri Industries',580000],['Reliable Auto',515000],['Metro Fabricators',460000]
+  ];
+  const table=document.getElementById('demoCustomerSales');table.replaceChildren();
+  const head=document.createElement('tr');
+  ['Rank','Customer','Sales Value'].forEach(v=>{const th=document.createElement('th');th.textContent=v;th.style.cssText='text-align:left;padding:8px;border-bottom:1px solid var(--line)';head.appendChild(th);});
+  table.appendChild(head);
+  customers.forEach((x,i)=>{const tr=document.createElement('tr');[String(i+1),x[0],money(x[1])].forEach(v=>{const td=document.createElement('td');td.textContent=v;td.style.cssText='padding:8px;border-bottom:1px solid var(--line)';tr.appendChild(td);});table.appendChild(tr);});
+  const renderPlan=(id,planQty,actualQty,planValue,actualValue)=>{
+   const root=document.getElementById(id);root.replaceChildren();
+   const rows=[['Planned Qty',qty(planQty)],['Actual Qty',qty(actualQty)],['Qty Achievement',((actualQty/planQty)*100).toFixed(1)+'%'],['Planned Value',money(planValue)],['Actual Value',money(actualValue)],['Value Achievement',((actualValue/planValue)*100).toFixed(1)+'%']];
+   rows.forEach(([label,value])=>{const row=document.createElement('div');row.className='health-row';const a=document.createElement('span');a.textContent=label;const b=document.createElement('b');b.textContent=value;row.append(a,b);root.appendChild(row);});
+  };
+  renderPlan('demoDailyDispatch',1850,1620,925000,810000);
+  renderPlan('demoMonthlyDispatch',38500,34750,19250000,17375000);
+  const tasks=['GRN inward verification','FIFO material issue check','Production order review','FG lot tag verification','Dispatch plan confirmation','POD pending follow-up','Low stock review','Daily report approval'];
+  const taskRoot=document.getElementById('demoDailyTasks');taskRoot.replaceChildren();
+  tasks.forEach((task,i)=>{const label=document.createElement('label');label.style.cssText='display:flex;gap:8px;align-items:center;padding:9px;border:1px solid var(--line);border-radius:9px;color:#cbd8e9';const input=document.createElement('input');input.type='checkbox';input.checked=i<4;input.disabled=true;const span=document.createElement('span');span.textContent=task;label.append(input,span);taskRoot.appendChild(label);});
+  document.getElementById('demoTestResult').textContent='PASS · 10 customer rows rendered · RM/BOP/FG valuation calculated · daily/monthly quantity and value achievement calculated · 8 daily tasks rendered · no Appwrite create/update/delete/post request was made. FIFO, permissions, database posting and PDF outputs are not tested by this dashboard-only demo.';
+  document.getElementById('dashStatus').textContent='DEMO MODE ACTIVE — all figures above are invented test values, not company records.';
+ }
+ document.getElementById('showDemoDashboard').onclick=showDashboardDemo;
  async function loadDashboard(){
+  document.getElementById('dashDemoPanel').classList.add('hidden');
   const status=document.getElementById('dashStatus');
   status.textContent='Appwrite se live dashboard records load ho rahe hain…';
   try{
