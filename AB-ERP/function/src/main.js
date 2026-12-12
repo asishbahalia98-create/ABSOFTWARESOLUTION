@@ -224,6 +224,83 @@ module.exports = async ({ req, res, log, error }) => {
         throw provisionError;
       }
     }
+    if (action === "reset_user_password") {
+      if (role !== "master_admin") {
+        return res.json({ ok: false, message: "Only Master Admin can reset employee passwords." }, 403, cors);
+      }
+      const rowId = String(body.rowId || "").trim();
+      if (!rowId) return res.json({ ok: false, message: "User Master rowId is required." }, 400, cors);
+      const profileResult = await listRows(TABLES.users.id, [queryEqual("$id", rowId)], { limit: 1 });
+      const profile = (profileResult.rows || [])[0];
+      if (!profile) return res.json({ ok: false, message: "Employee record was not found in User Master." }, 404, cors);
+      const targetUserId = String(profile.auth_user_id || "").trim();
+      const targetEmail = String(profile.email || "").trim().toLowerCase();
+      if (!targetUserId || !targetEmail) {
+        return res.json({ ok: false, message: "Employee record is missing Auth User ID or email. Password reset blocked." }, 409, cors);
+      }
+      if (targetUserId === authUser.$id || targetUserId === MASTER_ADMIN_USER_ID) {
+        return res.json({ ok: false, message: "This account cannot be reset through the employee reset action." }, 403, cors);
+      }
+      if (String(profile.status || "").trim().toLowerCase() !== "active") {
+        return res.json({ ok: false, message: "Inactive employee accounts cannot be reset. Activate the employee first." }, 409, cors);
+      }
+      const target = await appwrite("/users/" + encodeURIComponent(targetUserId));
+      if (String(target.email || "").trim().toLowerCase() !== targetEmail) {
+        return res.json({ ok: false, message: "User Master email does not match the linked Appwrite account. Reset blocked." }, 409, cors);
+      }
+      const tempPassword = "AB@" + crypto.randomBytes(18).toString("base64url") + "9!";
+      const existingLabels = Array.isArray(target.labels) ? target.labels : [];
+      const labels = existingLabels.includes("mustchangepassword")
+        ? existingLabels
+        : [...existingLabels, "mustchangepassword"];
+      let labelAdded = false;
+      try {
+        if (!existingLabels.includes("mustchangepassword")) {
+          await appwrite("/users/" + encodeURIComponent(targetUserId) + "/labels", {
+            method: "PUT", body: json({ labels })
+          });
+          labelAdded = true;
+        }
+        await appwrite("/users/" + encodeURIComponent(targetUserId) + "/password", {
+          method: "PATCH", body: json({ password: tempPassword })
+        });
+      } catch (resetError) {
+        if (labelAdded) {
+          try {
+            await appwrite("/users/" + encodeURIComponent(targetUserId) + "/labels", {
+              method: "PUT", body: json({ labels: existingLabels })
+            });
+          } catch (rollbackError) {
+            error("Password reset label rollback failed for user " + targetUserId + ": " + rollbackError.message);
+          }
+        }
+        throw resetError;
+      }
+      let sessionsRevoked = true;
+      let warning;
+      try {
+        await appwrite("/users/" + encodeURIComponent(targetUserId) + "/sessions", { method: "DELETE" });
+      } catch (sessionError) {
+        sessionsRevoked = false;
+        warning = "Password was reset and first-login protection is active, but existing sessions could not be revoked. Ask the employee to log out.";
+        error("Employee session revocation failed for user " + targetUserId + ": " + sessionError.message);
+      }
+      try {
+        await writeAuditLog({
+          action: "reset_password", module: "users", recordId: rowId,
+          referenceNo: targetEmail, before: { email: targetEmail, status: profile.status },
+          after: { email: targetEmail, mustChangePassword: true, sessionsRevoked },
+          auditCompanyId: profile.company_id || "*"
+        });
+      } catch (auditError) {
+        error("Password reset audit failed for user " + targetUserId + ": " + auditError.message);
+      }
+      return res.json({
+        ok: true, user: { id: targetUserId, email: targetEmail },
+        temporaryPassword: tempPassword, sessionsRevoked, warning,
+        message: "Password reset completed. Temporary password is returned once."
+      }, 200, cors);
+    }
     if (action === "complete_first_login") {
       const details = await appwrite("/users/" + encodeURIComponent(authUser.$id));
       const labels = Array.isArray(details.labels) ? details.labels : [];
