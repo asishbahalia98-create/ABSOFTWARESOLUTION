@@ -267,6 +267,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
     }
     document.getElementById('passwordChange').classList.add('hidden');
     showMaster('material');
+    if(window.resetERPToDashboard) window.resetERPToDashboard();
     login.classList.add('hidden');
     app.classList.remove('hidden');
     document.getElementById('userLabel').textContent=u.email||u.name||verified.user.email||'Signed in';
@@ -327,6 +328,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   document.getElementById('logout').onclick=async()=>{
    try{await account.deleteSession('current');}catch(e){}
    document.getElementById('password').value='';
+   if(window.resetERPToDashboard) window.resetERPToDashboard();
    login.classList.remove('hidden');
    app.classList.add('hidden');
    status.textContent='You are signed out. Please enter your password to continue.';
@@ -437,9 +439,10 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
  }
  function renderTabs(page){
   const tabs=document.getElementById('liveTabs');tabs.replaceChildren();
-  (moduleForPage[page]||[]).forEach(key=>tabs.appendChild(button(config[key].title,()=>selectModule(key),key===activeModule?'smallbtn active':'smallbtn')));
+  (moduleForPage[page]||[]).filter(key=>key!=='users'||['master_admin','company_admin'].includes(currentRole())).forEach(key=>tabs.appendChild(button(config[key].title,()=>selectModule(key),key===activeModule?'smallbtn active':'smallbtn')));
  }
  async function selectModule(key){
+  if(key==='users'&&!['master_admin','company_admin'].includes(currentRole())){setStatus('User Master sirf Company Admin ke liye available hai.');return;}
   activeModule=key;currentOffset=0;editingId=null;document.getElementById('liveFormWrap').classList.add('hidden');
   const c=config[key];document.getElementById('liveTitle').textContent=c.title;document.getElementById('liveDescription').textContent=c.desc;
   const role=currentRole();
@@ -770,6 +773,20 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   const page=title==='Masters'?'Masters':title==='GRN Inward'||title==='Material Issue'?'Inventory':title==='Production'?'Production':title==='Dispatch Planning'?'Dispatch':title==='Administration'?'Administration':'Reports';
   const nav=document.querySelector('.nav button[data-page="'+page+'"]');if(nav)nav.click();
  }));
+ window.resetERPToDashboard=()=>{
+  currentPage='Overview';activeModule='materials';currentOffset=0;editingId=null;
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page==='Overview'));
+  document.getElementById('pageTitle').textContent='Overview';
+  document.getElementById('liveWorkspace').classList.add('hidden');
+  document.getElementById('overviewContent').classList.remove('hidden');
+  document.getElementById('mastersContent').classList.add('hidden');
+  document.getElementById('modulePendingContent').classList.add('hidden');
+  document.getElementById('liveFormWrap').classList.add('hidden');
+  document.getElementById('newRecord').classList.add('hidden');
+  document.getElementById('liveTabs').replaceChildren();
+  document.getElementById('liveHead').replaceChildren();document.getElementById('liveRows').replaceChildren();
+  openPage('Overview');
+ };
  const oldShow=window.showERPWorkspace;
 })();
 </script>
