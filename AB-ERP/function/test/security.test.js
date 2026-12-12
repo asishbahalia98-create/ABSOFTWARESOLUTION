@@ -320,6 +320,6 @@ test("first-login password verification rejects same-second or unverified passwo
   assert.match(backend, /const createdAt = Date\.parse\(details\.\$createdAt \|\| ""\)/);
   assert.match(backend, /const passwordUpdatedAt = Date\.parse\(details\.passwordUpdate \|\| ""\)/);
   assert.match(backend, /if \(!Number\.isFinite\(passwordUpdatedAt\) \|\| !Number\.isFinite\(createdAt\) \|\| passwordUpdatedAt <= createdAt\)/);
-  assert.ok(backend.indexOf("passwordUpdatedAt <= createdAt") < backend.indexOf("/labels"),
+  assert.ok(backend.indexOf("passwordUpdatedAt <= createdAt") < backend.indexOf("labels: labels.filter(label => label !== \"mustchangepassword\")"),
     "Password timestamp must be verified before the onboarding label is removed.");
 });
