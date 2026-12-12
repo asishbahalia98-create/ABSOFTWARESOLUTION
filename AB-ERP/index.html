@@ -535,7 +535,7 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
   try{
    setStatus(email+' ka password securely reset ho raha hai…');
    const result=await call('reset_user_password',{rowId:row.$id});
-   const message='Password reset ho gaya. Temporary password employee ko securely dein. Yeh sirf ek baar dikhaya jayega.\\n\\nEmail: '+email+'\\nTemporary Password: '+result.temporaryPassword;
+   const message='Password reset ho gaya. Temporary password employee ko securely dein. Yeh sirf ek baar dikhaya jayega.\n\nEmail: '+email+'\nTemporary Password: '+result.temporaryPassword;
    alert(message);
    setStatus('Password reset complete for '+email+'. '+(result.sessionsRevoked?'Purane sessions revoke ho gaye.':(result.warning||'Session revocation status unavailable.')));
    await loadRows();
