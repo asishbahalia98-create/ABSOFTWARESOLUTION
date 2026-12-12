@@ -140,7 +140,7 @@ module.exports = async ({ req, res, log, error }) => {
     let mustChangePassword = false;
     try {
       const accountDetails = await appwrite("/users/" + encodeURIComponent(authUser.$id));
-      mustChangePassword = Array.isArray(accountDetails.labels) && accountDetails.labels.includes("must-change-password");
+      mustChangePassword = Array.isArray(accountDetails.labels) && accountDetails.labels.includes("mustchangepassword");
     } catch (detailsError) {
       error("Unable to verify onboarding status: " + detailsError.message);
       return res.json({ ok: false, message: "Unable to verify account onboarding status. Contact administrator." }, 503, cors);
@@ -184,7 +184,7 @@ module.exports = async ({ req, res, log, error }) => {
       }) });
       try {
         await appwrite("/users/" + encodeURIComponent(created.$id) + "/labels", {
-          method: "PUT", body: json({ labels: ["must-change-password"] })
+          method: "PUT", body: json({ labels: ["mustchangepassword"] })
         });
         // Appwrite passwordUpdate may have second-level precision. Do not disclose
         // the temporary password until the account's creation second is safely past.
@@ -227,14 +227,14 @@ module.exports = async ({ req, res, log, error }) => {
     if (action === "complete_first_login") {
       const details = await appwrite("/users/" + encodeURIComponent(authUser.$id));
       const labels = Array.isArray(details.labels) ? details.labels : [];
-      if (!labels.includes("must-change-password")) return res.json({ ok: true, message: "Password setup already completed." }, 200, cors);
+      if (!labels.includes("mustchangepassword")) return res.json({ ok: true, message: "Password setup already completed." }, 200, cors);
       const createdAt = Date.parse(details.$createdAt || "");
       const passwordUpdatedAt = Date.parse(details.passwordUpdate || "");
       if (!Number.isFinite(passwordUpdatedAt) || !Number.isFinite(createdAt) || passwordUpdatedAt <= createdAt) {
         return res.json({ ok: false, message: "New password change could not yet be verified. Please sign in again and retry." }, 409, cors);
       }
       await appwrite("/users/" + encodeURIComponent(authUser.$id) + "/labels", {
-        method: "PUT", body: json({ labels: labels.filter(label => label !== "must-change-password") })
+        method: "PUT", body: json({ labels: labels.filter(label => label !== "mustchangepassword") })
       });
       return res.json({ ok: true, message: "Password updated. ERP access enabled." }, 200, cors);
     }
