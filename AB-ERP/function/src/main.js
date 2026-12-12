@@ -179,16 +179,40 @@ module.exports = async ({ req, res, log, error }) => {
       const existing = await listRows(TABLES.users.id, [queryEqual("email", userEmail)], { limit: 1 });
       if ((existing.rows || []).length) return res.json({ ok: false, message: "An ERP user profile already exists for this email." }, 409, cors);
       const generatedPassword = "AB@" + crypto.randomBytes(18).toString("base64url") + "9!";
-      const created = await appwrite("/users", { method: "POST", body: json({
-        userId: crypto.randomUUID().replace(/-/g, ""), email: userEmail, password: generatedPassword, name
-      }) });
+      // Reuse an existing Auth account with the exact same email instead of creating a duplicate.
+      const authQuery = encodeURIComponent(json({ method: "equal", attribute: "email", values: [userEmail] }));
+      const authMatches = await appwrite("/users?queries[]=" + authQuery + "&limit=10");
+      const exactMatches = (authMatches.users || []).filter(item =>
+        String(item.email || "").trim().toLowerCase() === userEmail
+      );
+      if (exactMatches.length > 1) {
+        return res.json({ ok: false, message: "Multiple Appwrite Auth accounts use this email. Resolve the duplicate accounts before provisioning." }, 409, cors);
+      }
+      const reusedAuthAccount = exactMatches.length === 1;
+      let authUser;
+      if (reusedAuthAccount) {
+        authUser = exactMatches[0];
+        await appwrite("/users/" + encodeURIComponent(authUser.$id) + "/password", {
+          method: "PATCH", body: json({ password: generatedPassword })
+        });
+        try {
+          await appwrite("/users/" + encodeURIComponent(authUser.$id) + "/sessions", { method: "DELETE" });
+        } catch (sessionError) {
+          error("Existing employee sessions could not be revoked for " + authUser.$id + ": " + sessionError.message);
+          return res.json({ ok: false, message: "Existing Auth account was found, but its sessions could not be safely revoked. Contact administrator before retrying." }, 503, cors);
+        }
+      } else {
+        authUser = await appwrite("/users", { method: "POST", body: json({
+          userId: crypto.randomUUID().replace(/-/g, ""), email: userEmail, password: generatedPassword, name
+        }) });
+      }
       try {
         const userColumns = await getColumns(TABLES.users.id);
         const keys = new Set(userColumns.map(c => c.key));
         const profileData = {
           company_id: targetCompanyId, user_name: name, email: userEmail, role: targetRole,
           status: "Active", permissions: "",
-          created_at: new Date().toISOString(), auth_user_id: created.$id
+          created_at: new Date().toISOString(), auth_user_id: authUser.$id
         };
         for (const key of Object.keys(profileData)) if (!keys.has(key)) delete profileData[key];
         if (!keys.has("auth_user_id") || !keys.has("company_id") || !keys.has("email")) {
@@ -199,15 +223,19 @@ module.exports = async ({ req, res, log, error }) => {
         });
         try {
           await writeAuditLog({ action: "create", module: "users", recordId: savedProfile.$id,
-            referenceNo: userEmail, before: null, after: { ...profileData, auth_user_id: created.$id },
+            referenceNo: userEmail, before: null, after: { ...profileData, auth_user_id: authUser.$id },
             auditCompanyId: targetCompanyId });
         } catch (auditError) { error("User provisioning audit failed: " + auditError.message); }
 
-        return res.json({ ok: true, user: { id: created.$id, email: userEmail, name, role: targetRole },
-          generatedPassword, message: "User created with a generated login password." }, 200, cors);
+        return res.json({ ok: true, user: { id: authUser.$id, email: userEmail, name, role: targetRole },
+          generatedPassword, reusedAuthAccount, message: reusedAuthAccount
+            ? "Existing Appwrite account linked to the new ERP profile with a newly generated password."
+            : "User created with a generated login password." }, 200, cors);
       } catch (provisionError) {
-        try { await appwrite("/users/" + encodeURIComponent(created.$id), { method: "DELETE" }); } catch (rollbackError) {
-          error("Failed to roll back newly created Appwrite user " + created.$id + ": " + rollbackError.message);
+        if (!reusedAuthAccount) {
+          try { await appwrite("/users/" + encodeURIComponent(authUser.$id), { method: "DELETE" }); } catch (rollbackError) {
+            error("Failed to roll back newly created Appwrite user " + authUser.$id + ": " + rollbackError.message);
+          }
         }
         throw provisionError;
       }
