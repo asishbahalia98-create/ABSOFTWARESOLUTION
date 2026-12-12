@@ -361,7 +361,7 @@ test("production dispatch tag generation and PDF dummy lab stays isolated from A
   assert.match(frontend, /function generateLabPdf\(\)/);
   assert.match(frontend, /Print \/ Save as PDF/);
   assert.match(frontend, /DEMO DATA ONLY/);
-  assert.match(frontend, /id="demoRoundCharts"/);
+  assert.match(frontend, /round\.id='demoRoundCharts'/);
   assert.match(frontend, /Stock Qty Mix/);
   assert.match(frontend, /Today Dispatch Achievement/);
   assert.match(frontend, /id="runModuleDummy"/);
