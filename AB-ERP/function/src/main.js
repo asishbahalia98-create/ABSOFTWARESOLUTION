@@ -3,7 +3,7 @@ const { buildAuditLogData, buildSourceStockMovement, calculateLotBalance, stockB
 const ALLOWED_ORIGIN = "https://asishbahalia98-create.github.io";
 const TABLES = {
   companies: { id: "6b1abd0c00111379fe76", name: "Companies", adminOnly: true },
-  users: { id: "6b1ac452000da3cb04fd", name: "Users", adminOnly: true },
+  users: { id: "6b1ac452000da3cb04fd", name: "Users" },
   materials: { id: "6b1ac5ae000ded8cd3f7", name: "Material Master" },
   grn: { id: "6b1ac71400259438b2ff", name: "GRN Inward" },
   issues: { id: "6b1ac8c1003920dab4ce", name: "Material Issue" },
@@ -317,6 +317,7 @@ module.exports = async ({ req, res, log, error }) => {
     }
     const table = TABLES[moduleKey];
     if (!table) return res.json({ ok: false, message: "This module is not provisioned yet: " + moduleKey }, 409, cors);
+    if (moduleKey === "users" && !["master_admin", "company_admin"].includes(role)) return res.json({ ok: false, message: "User Master is available only to Company Admin and Master Admin." }, 403, cors);
     if (table.readOnly && action !== "list") return res.json({ ok: false, message: "This module is read-only until secure transaction posting and stock validation are completed." }, 403, cors);
     if (table.adminOnly && role !== "master_admin") return res.json({ ok: false, message: "Only Master Admin can access this module." }, 403, cors);
     if (!["master_admin", "company_admin", "sub_user", "viewer"].includes(role)) {
@@ -339,6 +340,8 @@ module.exports = async ({ req, res, log, error }) => {
       const total = Number.isFinite(Number(result.total)) ? Number(result.total) : offset + rows.length;
       return res.json({ ok: true, rows, total, offset, limit, hasMore: offset + rows.length < total }, 200, cors);
     }
+
+    if (moduleKey === "users" && action !== "list" && role !== "master_admin") return res.json({ ok: false, message: "Only Master Admin can change User Master records." }, 403, cors);
 
     if (action === "post_stock") {
       if (process.env.STOCK_POSTING_ENABLED !== "true") {
