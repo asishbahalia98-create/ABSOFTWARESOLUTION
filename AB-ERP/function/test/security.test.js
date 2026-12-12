@@ -84,7 +84,7 @@ test("frontend provides page navigation and fetches every report page", () => {
   assert.match(frontend, /id="pageNext"/);
   assert.match(frontend, /async function fetchAllRows\(moduleKey\)/);
   assert.match(frontend, /while\(offset<total\)/);
-  assert.match(frontend, /call\('list',\{offset:currentOffset,limit:pageSize\}\)/);
+  assert.match(frontend, /call\('list',\{module:moduleKey,offset:currentOffset,limit:pageSize\}\)/);
 });
 
 
@@ -92,7 +92,7 @@ test("frontend hides write controls for read-only roles", () => {
   assert.match(frontend, /const canWrite=\(role==='master_admin'\|\|role==='company_admin'\)&&!c\.readOnly/);
   assert.match(frontend, /if\(canWrite\) td\.appendChild\(button\('Edit'/);
   assert.match(frontend, /classList\.toggle\('hidden',!canWrite/);
-  assert.match(frontend, /!config\[activeModule\]\?\.readOnly/);
+  assert.match(frontend, /!config\[moduleKey\]\?\.readOnly/);
 });
 
 test("report pagination restores the previously selected module", () => {
@@ -282,7 +282,7 @@ test("audit logger uses authenticated request context captured before writes", (
 test("GRN and issue rows expose an administrator-only stock preview button", () => {
   assert.match(frontend, /async function previewStock\(rowId\)/);
   assert.match(frontend, /call\('preview_post',\{rowId\}\)/);
-  assert.match(frontend, /activeModule==='grn'\|\|activeModule==='issues'/);
+  assert.match(frontend, /moduleKey==='grn'\|\|moduleKey==='issues'/);
   assert.match(frontend, /button\('Preview Stock',\(\)=>previewStock\(row\.\$id\)\)/);
 });
 
