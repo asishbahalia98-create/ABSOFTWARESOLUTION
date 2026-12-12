@@ -73,7 +73,9 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
 #liveDashboard .health-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
 @media(max-width:850px){#liveDashboard .dash-columns{grid-template-columns:1fr}}
 </style>
-</head>
+<style>
+.erp-modal{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px}.erp-modal.hidden{display:none!important}.erp-modal-backdrop{position:absolute;inset:0;background:rgba(2,8,18,.78);backdrop-filter:blur(8px)}.erp-modal-panel{position:relative;width:min(720px,100%);max-height:calc(100vh - 40px);overflow:auto;padding:25px;border:1px solid rgba(110,168,254,.32);border-radius:20px;background:linear-gradient(145deg,#1a2b44,#0e192a);box-shadow:0 30px 90px rgba(0,0,0,.55),inset 0 1px rgba(255,255,255,.07)}.erp-modal-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-start;margin-bottom:22px}.erp-modal-head h2{margin:6px 0;font-size:23px}.erp-icon-btn{border:1px solid var(--line);background:#20314a;color:#fff;border-radius:10px;width:38px;height:38px;font-size:24px;cursor:pointer}.erp-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.erp-form-grid label{display:grid;gap:7px;color:#cbd8e9;font-size:13px;font-weight:650}.erp-form-grid input,.erp-form-grid select{width:100%;min-width:0;padding:12px 13px;border:1px solid #344b69;border-radius:10px;background:#0a1526;color:#f2f7ff;outline:none}.erp-form-grid input:focus,.erp-form-grid select:focus{border-color:#6ea8fe;box-shadow:0 0 0 3px rgba(110,168,254,.13)}.erp-modal-note{margin-top:18px;padding:12px 14px;border:1px solid rgba(94,234,212,.2);border-radius:10px;background:rgba(22,91,88,.13);color:#a9e9df;font-size:12px}.erp-modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}@media(max-width:600px){.erp-modal{padding:10px}.erp-modal-panel{padding:18px}.erp-form-grid{grid-template-columns:1fr}.erp-modal-head h2{font-size:20px}}
+</style>\n</head>
 <body>
 <div id="login" class="auth card">
  <div class="eyebrow">AB SOFTWARE SOLUTION</div><h1>ERP Sign in</h1><p class="sub">Sign in with your company account.</p>
@@ -183,7 +185,20 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
  <div class="footer">© 2026 AB Software Solution. All rights reserved.</div>
  </main>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/appwrite@18.2.0"></script>
+<div id="newUserModal" class="erp-modal hidden" role="dialog" aria-modal="true" aria-labelledby="newUserTitle">
+ <div class="erp-modal-backdrop" data-close-user-modal></div><div class="erp-modal-panel">
+  <div class="erp-modal-head"><div><div class="eyebrow">AB SOFTWARE SOLUTION · USER ADMINISTRATION</div><h2 id="newUserTitle">Create Employee Login</h2><p class="sub">Apni Login ID aur Password khud set karein.</p></div><button type="button" class="erp-icon-btn" id="closeNewUser" aria-label="Close">×</button></div>
+  <form id="newUserForm"><div class="erp-form-grid">
+   <label>Employee Name<input id="newUserName" name="user_name" required maxlength="150" placeholder="Employee ka naam"></label>
+   <label>Login ID / Email<input id="newUserEmail" name="email" type="email" required maxlength="254" autocomplete="off" placeholder="employee@company.com"></label>
+   <label>Password<input id="newUserPassword" name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Apna password (min. 8 characters)"></label>
+   <label>Confirm Password<input id="newUserConfirm" name="confirm_password" type="password" required minlength="8" autocomplete="new-password" placeholder="Password dobara likhein"></label>
+   <label>ERP Role<select id="newUserRole" name="role" required><option value="sub_user">Sub User</option><option value="company_admin">Company Admin</option><option value="viewer">Viewer</option></select></label>
+   <label>Company<select id="newUserCompany" name="company_id" required></select></label>
+  </div><div class="erp-modal-note">Password auto-generate nahi hoga. Aap jo password yahan set karenge, employee usi se login karega.</div>
+  <div class="erp-modal-actions"><button type="button" class="mutedbtn" id="cancelNewUser">Cancel</button><button type="submit" class="btn" id="saveNewUser">Create Employee</button></div>
+  <div id="newUserModalStatus" class="status" aria-live="polite"></div></form>
+ </div></div>\n<script src="https://cdn.jsdelivr.net/npm/appwrite@18.2.0"></script>
 <script>
 (()=> {
  const ENDPOINT='https://sgp.cloud.appwrite.io/v1';
@@ -559,33 +574,38 @@ body:after{content:"";position:fixed;z-index:-1;pointer-events:none;right:8%;bot
    if(role!=='master_admin'){setStatus('Sirf Master Admin naye users bana sakta hai.');return;}
    try{
     await ensureCompanyOptions(true);
-    if(!companyOptions.length){
-     setStatus('Companies table se koi company record load nahi hua. Pehle Companies tab mein company records verify karein; user create nahi hua.');
-     alert('Company list load nahi hui. Koi employee account create nahi hua. Companies tab kholkar company records verify karein.');
-     return;
-    }
-    const user_name=prompt('Employee ka naam:'); if(!user_name)return;
-    const email=prompt('Employee ka email:'); if(!email)return;
-    const roleInput=prompt('Role likhein: company_admin, sub_user, viewer','sub_user'); if(!roleInput)return;
-    const companyList=companyOptions.map((c,i)=>(i+1)+'. '+(c.company_name||c.company_code||c.$id)).join('\\n');
-    const choice=prompt('Company number select karein:\\n'+companyList,'1');
-    if(choice===null)return;
-    const selectedIndex=Number.parseInt(String(choice).trim(),10)-1;
-    const company=Number.isInteger(selectedIndex)&&selectedIndex>=0?companyOptions[selectedIndex]:null;
-    if(!company||!company.$id){setStatus('Company selection invalid hai. Employee create nahi hua.');return;}
-    const result=await call('create_user',{data:{user_name,email,role:roleInput,company_id:company.$id}});
-    alert('Naya employee login create ho gaya.\\n\\nUser Name: '+result.user.name+'\\nEmail / Login ID: '+result.user.email+'\\nPassword: '+result.generatedPassword+'\\n\\nIs login detail ko employee ke saath securely share karein. Password normal password ki tarah rahega; har login par badalna zaroori nahi hai.');
-    await loadRows();
-   }catch(e){setStatus('User create error: '+e.message);}
+    if(!companyOptions.length){setStatus('Company list load nahi hui. Pehle Companies master mein company record add karein.');return;}
+    const select=document.getElementById('newUserCompany');select.replaceChildren();
+    companyOptions.forEach(company=>{const option=document.createElement('option');option.value=company.$id;option.textContent=company.company_name||company.company_code||company.$id;select.appendChild(option);});
+    document.getElementById('newUserForm').reset();select.value=companyOptions[0].$id;
+    document.getElementById('newUserModalStatus').textContent='';
+    document.getElementById('newUserModal').classList.remove('hidden');document.getElementById('newUserName').focus();
+   }catch(e){setStatus('Company list load error: '+e.message);}
    return;
   }
-  if(role==='master_admin'&&activeColumns.some(c=>c.key==='company_id')){
-   try{await ensureCompanyOptions();}
-   catch(e){setStatus('Company list load error: '+e.message);return;}
-  }
+  if(role==='master_admin'&&activeColumns.some(c=>c.key==='company_id')){try{await ensureCompanyOptions();}catch(e){setStatus('Company list load error: '+e.message);return;}}
   editingId=null;document.getElementById('formTitle').textContent='New Record';buildFields({});
   document.getElementById('liveFormWrap').classList.remove('hidden');
  };
+ document.getElementById('newUserForm').addEventListener('submit',async event=>{
+  event.preventDefault();const user_name=document.getElementById('newUserName').value.trim();
+  const email=document.getElementById('newUserEmail').value.trim().toLowerCase();
+  const password=document.getElementById('newUserPassword').value,confirmPassword=document.getElementById('newUserConfirm').value;
+  const role=document.getElementById('newUserRole').value,company_id=document.getElementById('newUserCompany').value;
+  const modalStatus=document.getElementById('newUserModalStatus'),saveButton=document.getElementById('saveNewUser');
+  if(password.length<8){modalStatus.textContent='Password kam se kam 8 characters ka hona chahiye.';return;}
+  if(password!==confirmPassword){modalStatus.textContent='Dono password match nahi kar rahe.';return;}
+  if(!company_id){modalStatus.textContent='Company select kijiye.';return;}
+  saveButton.disabled=true;saveButton.textContent='Creating…';modalStatus.textContent='Employee login create ho raha hai…';
+  try{await call('create_user',{data:{user_name,email,password,role,company_id}});
+   document.getElementById('newUserModal').classList.add('hidden');event.currentTarget.reset();
+   setStatus('Employee login successfully create ho gaya: '+email+'. Aapka set kiya hua password hi login ke liye use hoga.');await loadRows();
+  }catch(e){modalStatus.textContent='Create error: '+e.message;}
+  finally{saveButton.disabled=false;saveButton.textContent='Create Employee';}
+ });
+ function closeNewUserModal(){document.getElementById('newUserModal').classList.add('hidden');}
+ document.getElementById('closeNewUser').onclick=closeNewUserModal;document.getElementById('cancelNewUser').onclick=closeNewUserModal;
+ document.querySelectorAll('[data-close-user-modal]').forEach(el=>el.addEventListener('click',closeNewUserModal));
  document.getElementById('cancelForm').onclick=()=>document.getElementById('liveFormWrap').classList.add('hidden');
  document.getElementById('recordForm').onsubmit=async event=>{
   event.preventDefault();const form=event.currentTarget;const data={};
