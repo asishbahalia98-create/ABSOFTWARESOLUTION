@@ -48,3 +48,7 @@
 
 .report-print-heading{display:none}
 @media print{.report-print-heading{display:block;margin:0 0 18px;padding-bottom:12px;border-bottom:2px solid #26364a}.report-print-heading h2{font-size:22px;margin:6px 0}.report-print-heading p{font-size:11px;color:#5f6b7b;margin:0}.workspace-table{break-inside:auto}.workspace-table tr{break-inside:avoid}.workspace-table table{width:100%;border-collapse:collapse}.workspace-table th,.workspace-table td{font-size:9px;padding:6px 5px;border-bottom:1px solid #d8dee8}.kpi-grid{break-inside:avoid}}
+
+
+.auth-setup-toggle{display:block;width:100%;margin-top:14px;padding:10px;border:0;background:transparent;color:#2563eb;font:inherit;font-weight:600;cursor:pointer}
+.auth-setup-toggle:hover{text-decoration:underline}
