@@ -41,14 +41,23 @@ const stock = [
   { name: "Bought-out", value: 15, color: "#f0b44d" }
 ];
 
-export default function App() {
-  const [active, setActive] = useState("Dashboard");
+const moduleCodeByLabel: Record<string, string> = {
+  "Dashboard":"dashboard","Inventory":"inventory","Purchase":"purchase","Production":"production",
+  "Sales":"sales","Dispatch & POD":"dispatch","Quality Control":"quality","Machines":"machines",
+  "Finance & Accounts":"finance","Reports":"reports","Daily Tasks":"tasks","Masters":"masters",
+  "User Management":"user_management","Company Settings":"company_settings"
+};
+
+export default function App({ allowedModules, onLogout }: { allowedModules: string[]; onLogout: () => void }) {
+  const visibleModules = modules.filter(m => allowedModules.includes(moduleCodeByLabel[m.label]));
+  const initialModule = visibleModules.some(m => m.label === "Dashboard") ? "Dashboard" : (visibleModules[0]?.label ?? "Dashboard");
+  const [active, setActive] = useState(initialModule);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [language, setLanguage] = useState("EN");
   const [showPermissionDemo, setShowPermissionDemo] = useState(false);
   const [allowed, setAllowed] = useState<string[]>(["Dashboard", "Inventory", "Production", "Reports"]);
-  const filtered = useMemo(() => modules.filter(m => m.label.toLowerCase().includes(search.toLowerCase())), [search]);
+  const filtered = useMemo(() => visibleModules.filter(m => m.label.toLowerCase().includes(search.toLowerCase())), [search, allowedModules.join("|")]);
 
   return (
     <div className="app-shell">
@@ -78,11 +87,11 @@ export default function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="top-left"><button className="icon-btn mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Open menu"><Menu/></button><div className="crumb">Workspace <span>/</span> <b>{active}</b></div></div>
-          <div className="top-actions"><div className="search-global"><Search size={16}/><input placeholder="Search anything..."/></div><button className="language" onClick={() => setLanguage(language === "EN" ? "HI" : "EN")}>{language} <ChevronDown size={13}/></button><div className="avatar">AA</div></div>
+          <div className="top-actions"><div className="search-global"><Search size={16}/><input placeholder="Search anything..."/></div><button className="language" onClick={() => setLanguage(language === "EN" ? "HI" : "EN")}>{language} <ChevronDown size={13}/></button><button className="outline-btn" onClick={onLogout}>Log out</button></div>
         </header>
 
         <div className="content">
-          <div className="page-heading"><div><div className="eyebrow">MANUFACTURING INTELLIGENCE</div><h1>{active === "Dashboard" ? "Business overview" : active}</h1><p>Monitor inventory, production and dispatch performance.</p></div><div className="heading-actions"><button className="outline-btn"><FileText size={16}/> Export report</button><button className="primary-btn" onClick={() => setShowPermissionDemo(true)}><Users size={16}/> User permissions</button></div></div>
+          <div className="page-heading"><div><div className="eyebrow">MANUFACTURING INTELLIGENCE</div><h1>{active === "Dashboard" ? "Business overview" : active}</h1><p>Monitor inventory, production and dispatch performance.</p></div><div className="heading-actions"><button className="outline-btn"><FileText size={16}/> Export report</button>{allowedModules.includes("user_management") && <button className="primary-btn" onClick={() => setShowPermissionDemo(true)}><Users size={16}/> User permissions</button>}</div></div>
           <div className="demo-banner"><span className="demo-dot"/> Preview workspace · Sample figures only · Not connected to a live database</div>
 
           {active === "Dashboard" ? <>
