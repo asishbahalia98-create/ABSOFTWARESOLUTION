@@ -98,3 +98,13 @@ jobs:
             } finally { client.release(); }
           } finally { await pool.end(); }
           NODE
+      - name: Build API for integration tests
+        run: npm run build
+      - name: Exercise core ERP workflows against PostgreSQL
+        env:
+          PORT: 4107
+          DATABASE_URL: postgres://postgres:erp_test_password@localhost:5432/ab_erp_test
+          JWT_SECRET: integration-test-jwt-secret-which-is-at-least-32-characters
+          BOOTSTRAP_SECRET: integration-bootstrap-secret
+          WEB_ORIGIN: http://localhost:5173
+        run: node tests/integration.mjs
