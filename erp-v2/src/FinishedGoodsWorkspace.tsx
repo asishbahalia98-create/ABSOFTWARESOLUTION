@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { AlertCircle, Boxes, ClipboardList, Package, Plus, RefreshCw } from "lucide-react";
 
 type Part={id:string;part_number:string;part_name:string;unit:string;customer_id:string|null;customer_name:string|null;available_stock:string;status:string};
@@ -57,4 +57,4 @@ export default function FinishedGoodsWorkspace({token,onNavigate}:{token:string;
   <div className="workspace-footnote">Finished Goods uses a separate part catalogue and customer schedule, while stock remains lot-wise and company-scoped. Inward is posted from QA-approved Production output; Outward is posted through Customer Dispatch with FIFO lot deduction.</div>
  </section>;
 }
-function Field({label,children}:{label:string;children:React.ReactNode}){return <label className="field"><span>{label}</span>{children}</label>}
+function Field({label,children}:{label:string;children:ReactNode}){return <label className="field"><span>{label}</span>{children}</label>}
