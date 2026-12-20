@@ -197,6 +197,111 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
     } catch (error) { return sendError(res, error, "GRN_CREATE_FAILED"); }
   });
 
+  router.get("/issues", auth, requirePermission(pool, "inventory", "view"), async (req, res) => {
+    try {
+      const companyId = identity(req).companyId;
+      const data = await inCompanyTransaction(pool, companyId, async client => {
+        const result = await client.query(
+          `SELECT h.id,h.issue_number,h.issue_date,h.issue_to,h.purpose,h.remarks,h.status,
+                  COALESCE(json_agg(json_build_object('lineId',l.id,'materialCode',m.material_code,
+                    'materialName',m.material_name,'unit',m.unit,'lotNumber',sl.lot_number,
+                    'quantity',l.quantity_issued,'unitCost',l.unit_cost))
+                    FILTER (WHERE l.id IS NOT NULL),'[]'::json) AS lines
+           FROM issue_headers h
+           LEFT JOIN issue_lines l ON l.issue_id=h.id AND l.company_id=h.company_id
+           LEFT JOIN materials m ON m.id=l.material_id AND m.company_id=l.company_id
+           LEFT JOIN stock_lots sl ON sl.id=l.lot_id AND sl.company_id=l.company_id
+           WHERE h.company_id=$1
+           GROUP BY h.id ORDER BY h.issue_date DESC,h.created_at DESC LIMIT 500`,
+          [companyId]
+        );
+        return result.rows;
+      });
+      return res.json({ success: true, data });
+    } catch (error) { return sendError(res, error, "ISSUE_LIST_FAILED"); }
+  });
+
+  router.post("/issues", auth, requirePermission(pool, "inventory", "create"), async (req, res) => {
+    const { issueNumber, issueDate, issueTo, purpose = null, remarks = null, lines } = req.body ?? {};
+    if (!textValue(issueNumber, 60) || !validDate(issueDate) || !textValue(issueTo, 160) ||
+        (purpose !== null && !textValue(purpose, 160)) ||
+        (remarks !== null && typeof remarks !== "string") ||
+        !Array.isArray(lines) || lines.length < 1 || lines.length > 100) {
+      return res.status(400).json({ success: false, error: { code: "INVALID_ISSUE", message: "Enter issue number, valid date, issue-to name and at least one item" } });
+    }
+    for (const line of lines) {
+      if (typeof line?.materialId !== "string" || !uuidPattern.test(line.materialId) || !positiveNumber(line?.quantity)) {
+        return res.status(400).json({ success: false, error: { code: "INVALID_ISSUE_LINE", message: "Each issue line needs a valid material and positive quantity" } });
+      }
+    }
+    try {
+      const companyId = identity(req).companyId;
+      const actorId = identity(req).userId;
+      const data = await inCompanyTransaction(pool, companyId, async client => {
+        const header = await client.query(
+          "INSERT INTO issue_headers(company_id,issue_number,issue_date,issue_to,purpose,remarks,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,issue_number,issue_date,status",
+          [companyId, issueNumber.trim().toUpperCase(), issueDate, issueTo.trim(), purpose, remarks, actorId]
+        );
+        const allocations: Array<{ materialId: string; lotId: string; lotNumber: string; quantity: number; unitCost: number }> = [];
+        let lineNo = 0;
+        for (const requested of lines) {
+          const material = await client.query(
+            "SELECT id,material_code,material_name,unit FROM materials WHERE id=$1 AND company_id=$2 AND status='active' FOR SHARE",
+            [requested.materialId, companyId]
+          );
+          if (!material.rowCount) {
+            const error = new Error("MATERIAL_NOT_FOUND") as Error & { code?: string };
+            error.code = "MATERIAL_NOT_FOUND";
+            throw error;
+          }
+          let remaining = requested.quantity as number;
+          const lots = await client.query(
+            `SELECT id,lot_number,quantity_remaining,unit_cost
+             FROM stock_lots
+             WHERE company_id=$1 AND material_id=$2 AND quantity_remaining>0
+             ORDER BY received_at,id
+             FOR UPDATE`,
+            [companyId, requested.materialId]
+          );
+          const available = lots.rows.reduce((sum, lot) => sum + Number(lot.quantity_remaining), 0);
+          if (available + 0.0005 < remaining) {
+            const error = new Error("INSUFFICIENT_STOCK") as Error & { code?: string; available?: number };
+            error.code = "INSUFFICIENT_STOCK";
+            error.available = available;
+            throw error;
+          }
+          for (const lot of lots.rows) {
+            if (remaining <= 0.0000001) break;
+            const take = Math.min(remaining, Number(lot.quantity_remaining));
+            await client.query(
+              "UPDATE stock_lots SET quantity_remaining=quantity_remaining-$1 WHERE id=$2 AND company_id=$3",
+              [take, lot.id, companyId]
+            );
+            await client.query(
+              "INSERT INTO issue_lines(company_id,issue_id,line_no,material_id,lot_id,quantity_issued,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7)",
+              [companyId, header.rows[0].id, ++lineNo, requested.materialId, lot.id, take, lot.unit_cost]
+            );
+            await client.query(
+              "INSERT INTO stock_ledger(company_id,material_id,lot_id,transaction_type,reference_type,reference_id,quantity_out,unit_cost,created_by) VALUES($1,$2,$3,'material_issue','issue',$4,$5,$6,$7)",
+              [companyId, requested.materialId, lot.id, header.rows[0].id, take, lot.unit_cost, actorId]
+            );
+            allocations.push({ materialId: requested.materialId, lotId: lot.id, lotNumber: lot.lot_number, quantity: take, unitCost: Number(lot.unit_cost) });
+            remaining = Math.max(0, remaining - take);
+          }
+        }
+        return { ...header.rows[0], allocations };
+      });
+      return res.status(201).json({ success: true, data });
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      if (code === "INSUFFICIENT_STOCK") {
+        return res.status(409).json({ success: false, error: { code, message: "Available FIFO stock is less than the requested issue quantity", available: (error as { available?: number }).available ?? 0 } });
+      }
+      if (code === "MATERIAL_NOT_FOUND") return res.status(400).json({ success: false, error: { code, message: "A selected material is inactive or not available in this company" } });
+      return sendError(res, error, "ISSUE_CREATE_FAILED");
+    }
+  });
+
   router.get("/stock/fifo", auth, requirePermission(pool, "inventory", "view"), async (req, res) => {
     try {
       const companyId = identity(req).companyId;
