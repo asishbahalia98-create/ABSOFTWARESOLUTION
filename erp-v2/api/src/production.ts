@@ -77,7 +77,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
 
  r.get("/production/returns",auth,requirePermission(pool,"production","view"),async(req,res)=>{
   try{const companyId=identity(req).companyId;const data=await tx(pool,companyId,async c=>{
-   const q=await c.query(`SELECT h.id,h.return_number,h.return_date,h.remarks,p.production_number,p.machine_name,
+   const q=await c.query(`SELECT h.id,h.return_number,h.return_date,h.remarks,p.production_number,COALESCE(rm.machine_name,p.machine_name) AS machine_name,
     COALESCE(json_agg(json_build_object('materialCode',m.material_code,'materialName',m.material_name,'lotNumber',s.lot_number,'quantity',l.quantity_returned,'unitCost',l.unit_cost)) FILTER(WHERE l.id IS NOT NULL),'[]'::json) lines
     FROM production_return_headers h JOIN production_orders p ON p.id=h.production_id AND p.company_id=h.company_id
     LEFT JOIN production_return_lines l ON l.return_id=h.id AND l.company_id=h.company_id
@@ -87,11 +87,11 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
   catch(e){return fail(res,e,"PRODUCTION_RETURN_LIST_FAILED");}
  });
  r.post("/production/returns",auth,requirePermission(pool,"production","create"),async(req,res)=>{
-  const {returnNumber,returnDate,productionId,remarks=null,lines}=req.body??{};
-  if(!textValue(returnNumber,60)||!validDate(returnDate)||!uuidPattern.test(productionId??"")||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(lines)||lines.length<1||lines.length>100||lines.some((x:any)=>!uuidPattern.test(x?.consumptionId??"")||!positive(x?.quantity))||new Set(lines.map((x:any)=>x.consumptionId)).size!==lines.length)
+  const {returnNumber,returnDate,productionId,machineId,remarks=null,lines}=req.body??{};
+  if(!textValue(returnNumber,60)||!validDate(returnDate)||!uuidPattern.test(productionId??"")||!uuidPattern.test(machineId??"")||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(lines)||lines.length<1||lines.length>100||lines.some((x:any)=>!uuidPattern.test(x?.consumptionId??"")||!positive(x?.quantity))||new Set(lines.map((x:any)=>x.consumptionId)).size!==lines.length)
    return res.status(400).json({success:false,error:{code:"INVALID_PRODUCTION_RETURN",message:"Enter return number/date, production batch and valid return quantities"}});
   try{const companyId=identity(req).companyId,actorId=identity(req).userId;const data=await tx(pool,companyId,async c=>{
-   const header=await c.query("INSERT INTO production_return_headers(company_id,return_number,return_date,production_id,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,'pending_store',$6) RETURNING id,return_number,return_date",[companyId,returnNumber.trim().toUpperCase(),returnDate,productionId,remarks,actorId]);
+   const machine=await c.query("SELECT id FROM machines WHERE id=$1 AND company_id=$2 AND status<>'inactive'",[machineId,companyId]);if(!machine.rowCount){const e:any=new Error("INVALID_RETURN_MACHINE");e.code="INVALID_RETURN_MACHINE";throw e;}const header=await c.query("INSERT INTO production_return_headers(company_id,return_number,return_date,production_id,machine_id,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,'pending_store',$7) RETURNING id,return_number,return_date",[companyId,returnNumber.trim().toUpperCase(),returnDate,productionId,machineId,remarks,actorId]);
    const returned:any[]=[];let lineNo=0;
    for(const line of lines){
     const q=await c.query(`SELECT pc.id,pc.production_id,pc.material_id,pc.lot_id,pc.quantity_consumed,pc.unit_cost,s.lot_number
@@ -107,7 +107,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
    }
    return {...header.rows[0],returned};
   });return res.status(201).json({success:true,data});}
-  catch(e){const code=(e as {code?:string})?.code;if(code==="CONSUMPTION_NOT_FOUND")return res.status(400).json({success:false,error:{code,message:"Selected RM consumption does not belong to this production batch"}});if(code==="RETURN_EXCEEDS_CONSUMED")return res.status(409).json({success:false,error:{code,message:"Return quantity exceeds the unreturned consumed quantity",remaining:(e as any).remaining}});return fail(res,e,"PRODUCTION_RETURN_CREATE_FAILED");}
+  catch(e){const code=(e as {code?:string})?.code;if(code==="INVALID_RETURN_MACHINE")return res.status(400).json({success:false,error:{code,message:"Select an active machine from this company"}});if(code==="CONSUMPTION_NOT_FOUND")return res.status(400).json({success:false,error:{code,message:"Selected RM consumption does not belong to this production batch"}});if(code==="RETURN_EXCEEDS_CONSUMED")return res.status(409).json({success:false,error:{code,message:"Return quantity exceeds the unreturned consumed quantity",remaining:(e as any).remaining}});return fail(res,e,"PRODUCTION_RETURN_CREATE_FAILED");}
  });
  return r;
 }
