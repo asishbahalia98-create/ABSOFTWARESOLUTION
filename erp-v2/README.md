@@ -136,3 +136,11 @@ Authenticated endpoints:
 - `POST /api/v1/production` — post a production batch. RM consumption is allocated oldest-lot-first under row locks; finished goods are created as new stock lots and stock-ledger inward entries. Insufficient RM stock, invalid RM/FG categories or any write failure rolls back the complete batch.
 
 The Production workspace now provides batch details, multiple RM consumption lines, multiple FG output/lot lines and production history. FG unit cost is currently estimated by allocating total consumed material cost over total FG quantity; labour, machine overhead, scrap/yield variance and weighted multi-product costing are not yet included. This is a development implementation, not a production-validated costing method. Migration execution, database integration, concurrent posting, returns, dispatch linkage, and cross-company authorization tests remain pending.
+
+## Production Return (development)
+Migration `007_production_returns.sql` adds return headers and lines. A return is linked to the original production consumption and restores stock to the exact FIFO lot from which the RM was issued. The API locks the original consumption and lot, totals previous posted returns, rejects over-returns and writes a `production_return` stock-ledger inward entry in the same transaction.
+
+Authenticated endpoints:
+- `GET /api/v1/production/returns` — list company production returns (production View).
+- `POST /api/v1/production/returns` — return unused RM against a production batch (production Create). The return quantity cannot exceed the original consumed quantity less previous returns.
+The Production workspace includes the return entry form and return history. Migration 007 is mounted after migration 006 for a newly initialized isolated development database. No live database migration has been run.
