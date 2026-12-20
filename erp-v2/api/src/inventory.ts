@@ -352,6 +352,9 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
         const result = await client.query(
           `SELECT m.id AS material_id,m.material_code,m.material_name,m.unit,
                   m.minimum_stock,m.reorder_level,m.maximum_stock,
+                  COALESCE((SELECT SUM(ledger.quantity_in-ledger.quantity_out) FROM stock_ledger ledger WHERE ledger.company_id=m.company_id AND ledger.material_id=m.id AND ledger.occurred_at < date_trunc('day',now())::timestamptz),0) AS opening_stock,
+                  COALESCE((SELECT SUM(ledger.quantity_in) FROM stock_ledger ledger WHERE ledger.company_id=m.company_id AND ledger.material_id=m.id),0) AS inward,
+                  COALESCE((SELECT SUM(ledger.quantity_out) FROM stock_ledger ledger WHERE ledger.company_id=m.company_id AND ledger.material_id=m.id),0) AS issue,
                   COALESCE(SUM(sl.quantity_remaining),0) AS closing_stock,
                   COALESCE(latest_grn.unit_cost,0) AS average_unit_cost,
                   COALESCE(SUM(sl.quantity_remaining),0)*COALESCE(latest_grn.unit_cost,0) AS closing_stock_value,
