@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { AlertCircle, Factory, RefreshCw } from "lucide-react";
 
 type Material={id:string;material_code:string;material_name:string;category:string;unit:string;available_stock:string};
@@ -40,4 +40,4 @@ export default function ProductionWorkspace({token}:{token:string}){
   <div className="workspace-table"><div className="grn-lines-head"><b>Production history</b><span>{records.length} records</span></div><table><thead><tr><th>Production no.</th><th>Date</th><th>RM consumed</th><th>FG output / lot</th><th>Status</th></tr></thead><tbody>{records.map(p=><tr key={p.id}><td><b>{p.production_number}</b></td><td>{p.production_date}</td><td>{(p.consumptions??[]).map((x:any)=>x.materialCode+" · "+x.quantity+" ("+x.lotNumber+")").join(", ")}</td><td>{(p.outputs??[]).map((x:any)=>x.materialCode+" · "+x.quantity+" ("+x.lotNumber+")").join(", ")}</td><td><span className="status accepted">{p.status}</span></td></tr>)}</tbody></table>{!records.length&&!loading&&<div className="workspace-empty"><Factory/>No production entries yet.</div>}{loading&&<div className="workspace-empty">Loading production records…</div>}</div>
  </section>;
 }
-function Field({label,children}:{label:string;children:React.ReactNode}){return <label className="field"><span>{label}</span>{children}</label>;}
+function Field({label,children}:{label:string;children:ReactNode}){return <label className="field"><span>{label}</span>{children}</label>;}
