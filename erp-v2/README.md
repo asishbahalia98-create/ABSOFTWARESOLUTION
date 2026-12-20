@@ -144,3 +144,30 @@ Authenticated endpoints:
 - `GET /api/v1/production/returns` — list company production returns (production View).
 - `POST /api/v1/production/returns` — return unused RM against a production batch (production Create). The return quantity cannot exceed the original consumed quantity less previous returns.
 The Production workspace includes the return entry form and return history. Migration 007 is mounted after migration 006 for a newly initialized isolated development database. No live database migration has been run.
+
+
+## Commercial, operations, quality, tasks and finance (development)
+Migrations `008_operations.sql` and `009_finance.sql` add company-scoped customer master, dispatch plans and dispatch headers/lines, POD tracking, daily tasks, quality inspections, machine register/maintenance and a basic finance register. The Docker Compose init mounts them after migrations 001–007 for a NEW development database only.
+
+Authenticated API workflows:
+- `GET/POST /api/v1/customers` — customer master (Sales View/Create); `GET /api/v1/sales/summary` — Top 10 customer dispatch invoice values.
+- `GET /api/v1/dispatch/materials`, `GET/POST /api/v1/dispatch/plan`, `GET/POST /api/v1/dispatch` — company dispatch planning and posting. Dispatch posting locks finished-good FIFO lots, deducts stock, records lot allocations and stock-ledger outflow atomically.
+- `PATCH /api/v1/dispatch/:id/pod` — POD pending/received/rejected status, received date and reference.
+- `GET/POST /api/v1/tasks`, `PATCH /api/v1/tasks/:id` — manually create tasks and update pending/in-progress/completed/cancelled status.
+- `GET/POST /api/v1/quality` — incoming, in-process and final quality inspection register.
+- `GET/POST /api/v1/machines`, `POST /api/v1/machines/:id/maintenance` — machine register and service history.
+- `GET/POST /api/v1/finance/entries`, `PATCH /api/v1/finance/entries/:id/settlement` — invoice, receipt, payment, expense and settlement register.
+- `GET /api/v1/dashboard/summary` and `GET /api/v1/reports/dashboard` — company-scoped live stock, production, dispatch, POD, task, dispatch-plan, RM consumption and customer sales figures. `GET /api/v1/reports/dispatch` returns dispatch/invoice/POD detail rows.
+
+The web workspace now includes Dispatch & POD, Daily Tasks, Sales/customer master, Quality Control, Machines, Finance & Accounts, Masters catalogue, Company Settings (administrator only) and a data-backed dashboard. GRN tag sheets, Material Issue slips, production FG lot tags and dispatch tags use the browser print dialog; choose “Save as PDF” to save a PDF. Dashboard and Reports also provide print-to-PDF.
+
+Important implementation boundaries:
+- All migrations are still unapplied. Existing database volumes do not automatically run new init scripts; only initialize a fresh isolated development database after reviewing the schema.
+- No live Appwrite/production database or live site has been changed or deployed.
+- The finance register is a basic document/settlement register, not a full double-entry general ledger, GST return, bank reconciliation or statutory accounting package.
+- Dispatch supports one FG line per submitted form at present; the API accepts multiple lines. POD is status/reference tracking, not a document upload workflow.
+- Quality inspection records do not yet quarantine or release stock automatically.
+- Machine maintenance is a register and service log, not IoT/OEE integration.
+- Customer sales ranking is based on dispatch invoice values; order-book, credit ageing and margin analytics are not implemented.
+- Browser print-to-PDF requires a user print/save action. Automated server-side PDF files and barcode/QR scanning are not implemented.
+- Database integration, migration execution, concurrency/rollback, cross-company penetration, role permission, UI end-to-end and restore/backup tests remain pending. Do not treat this branch as production-ready until those checks and deployment setup are completed.
