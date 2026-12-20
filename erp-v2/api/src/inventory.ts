@@ -25,6 +25,9 @@ const positiveNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value > 0;
 const nonNegativeNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const validDate = (value: unknown): value is string =>
+  typeof value === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value + "T00:00:00Z").toISOString().slice(0,10) === value;
 
 function sendError(res: Response, error: unknown, fallback: string) {
   const code = (error as { code?: string })?.code;
@@ -150,14 +153,14 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
   router.post("/grns", auth, requirePermission(pool, "purchase", "create"), async (req, res) => {
     const { grnNumber, grnDate, supplierId, supplierInvoiceNo = null, supplierInvoiceDate = null, remarks = null, lines } = req.body ?? {};
     if (!textValue(grnNumber, 60) || typeof grnDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(grnDate) ||
-        !textValue(supplierId, 64) || !Array.isArray(lines) || lines.length < 1 || lines.length > 100 ||
+        !uuidPattern.test(supplierId) || !Array.isArray(lines) || lines.length < 1 || lines.length > 100 ||
         (supplierInvoiceNo !== null && !textValue(supplierInvoiceNo, 80)) ||
         (supplierInvoiceDate !== null && (typeof supplierInvoiceDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(supplierInvoiceDate))) ||
         (remarks !== null && typeof remarks !== "string")) {
       return res.status(400).json({ success: false, error: { code: "INVALID_GRN", message: "Enter GRN number, date, supplier and at least one valid item line" } });
     }
     for (const line of lines) {
-      if (!textValue(line?.materialId, 64) || !textValue(line?.lotNumber, 80) ||
+      if (typeof line?.materialId !== "string" || !uuidPattern.test(line.materialId) || !textValue(line?.lotNumber, 80) ||
           !positiveNumber(line?.quantity) || !nonNegativeNumber(line?.unitCost)) {
         return res.status(400).json({ success: false, error: { code: "INVALID_GRN_LINE", message: "Each GRN line needs a material, lot number, positive quantity and non-negative unit cost" } });
       }
@@ -198,6 +201,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
     try {
       const companyId = identity(req).companyId;
       const materialId = typeof req.query.materialId === "string" ? req.query.materialId : null;
+      if (materialId && !uuidPattern.test(materialId)) return res.status(400).json({ success: false, error: { code: "INVALID_MATERIAL_ID", message: "Material ID must be a valid UUID" } });
       const data = await inCompanyTransaction(pool, companyId, async client => {
         const result = await client.query(
           `SELECT m.id AS material_id,m.material_code,m.material_name,m.unit,
