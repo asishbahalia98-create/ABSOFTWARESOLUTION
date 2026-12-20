@@ -170,7 +170,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       const actorId = identity(req).userId;
       const data = await inCompanyTransaction(pool, companyId, async client => {
         const header = await client.query(
-          "INSERT INTO grn_headers(company_id,grn_number,grn_date,supplier_id,supplier_invoice_no,supplier_invoice_date,remarks,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,grn_number,grn_date,status",
+          "INSERT INTO grn_headers(company_id,grn_number,grn_date,supplier_id,supplier_invoice_no,supplier_invoice_date,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,'pending_qa',$8) RETURNING id,grn_number,grn_date,status",
           [companyId, grnNumber.trim().toUpperCase(), grnDate, supplierId, supplierInvoiceNo, supplierInvoiceDate, remarks, actorId]
         );
         const createdLines = [];
