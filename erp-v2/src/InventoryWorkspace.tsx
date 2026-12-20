@@ -20,7 +20,8 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   const [materials,setMaterials] = useState<Material[]>([]);
   const [suppliers,setSuppliers] = useState<Supplier[]>([]);
   const [grns,setGrns] = useState<Grn[]>([]);
-  const [issues,setIssues] = useState<Issue[]>([]);\n  const [machines,setMachines] = useState<any[]>([]);
+  const [issues,setIssues] = useState<Issue[]>([]);
+  const [machines,setMachines] = useState<any[]>([]);
   const [lots,setLots] = useState<StockLot[]>([]);
   const [access,setAccess] = useState<Record<string,ModuleAccess>>({});
   const [loading,setLoading] = useState(false);
@@ -207,7 +208,8 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
       <h3>New material issue · FIFO allocation</h3><div className="form-grid">
         <Field label="Issue number"><input required value={issueForm.issueNumber} onChange={e=>setIssueForm({...issueForm,issueNumber:e.target.value})}/></Field>
         <Field label="Issue date"><input required type="date" value={issueForm.issueDate} onChange={e=>setIssueForm({...issueForm,issueDate:e.target.value})}/></Field>
-        <Field label="Issued to / department"><input required value={issueForm.issueTo} onChange={e=>setIssueForm({...issueForm,issueTo:e.target.value})}/></Field>\n        <Field label="Machine No. / Machine"><select required value={issueForm.machineId} onChange={e=>setIssueForm({...issueForm,machineId:e.target.value})}><option value="">Select machine</option>{machines.map((m:any)=><option key={m.id} value={m.id}>{m.machine_code} · {m.machine_name}</option>)}</select></Field>
+        <Field label="Issued to / department"><input required value={issueForm.issueTo} onChange={e=>setIssueForm({...issueForm,issueTo:e.target.value})}/></Field>
+        <Field label="Machine No. / Machine"><select required value={issueForm.machineId} onChange={e=>setIssueForm({...issueForm,machineId:e.target.value})}><option value="">Select machine</option>{machines.map((m:any)=><option key={m.id} value={m.id}>{m.machine_code} · {m.machine_name}</option>)}</select></Field>
         <Field label="Purpose"><input value={issueForm.purpose} onChange={e=>setIssueForm({...issueForm,purpose:e.target.value})}/></Field>
         <Field label="Remarks"><input value={issueForm.remarks} onChange={e=>setIssueForm({...issueForm,remarks:e.target.value})}/></Field>
       </div>
@@ -257,4 +259,5 @@ function Field({label,children}:{label:string;children:ReactNode}) {
   return <label className="workspace-field"><span>{label}</span>{children}</label>;
 }
 
-function downloadCsv(filename:string,rows:any[]){if(!rows.length)return;const columns=Object.keys(rows[0]);const quote=(v:unknown)=>'"'+String(v??"").replaceAll('"','""')+'"';const csv=[columns.map(quote).join(","),...rows.map(row=>columns.map(k=>quote(row[k])).join(","))].join("\r\n");const blob=new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8;"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url);}
+function downloadCsv(filename:string,rows:any[]){if(!rows.length)return;const columns=Object.keys(rows[0]);const quote=(v:unknown)=>'"'+String(v??"").replaceAll('"','""')+'"';const csv=[columns.map(quote).join(","),...rows.map(row=>columns.map(k=>quote(row[k])).join(","))].join("\r
+");const blob=new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8;"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url);}
