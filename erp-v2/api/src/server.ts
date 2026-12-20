@@ -30,12 +30,9 @@ app.get("/api/v1/health", async (_req, res) => {
   }
 });
 
-// First company + first administrator. Keep BOOTSTRAP_SECRET private and rotate it after setup.
+// Public one-time first-admin setup. A transaction-scoped advisory lock prevents
+// simultaneous first registrations; after the first company exists this endpoint is closed.
 app.post("/api/v1/setup/bootstrap", async (req, res) => {
-  const suppliedSecret = req.header("x-bootstrap-secret");
-  if (!process.env.BOOTSTRAP_SECRET || suppliedSecret !== process.env.BOOTSTRAP_SECRET) {
-    return res.status(403).json({ success: false, error: { code: "BOOTSTRAP_FORBIDDEN", message: "Setup authorization failed" } });
-  }
   const { companyName, companyCode, fullName, email, password } = req.body ?? {};
   if (![companyName, companyCode, fullName].every(v => typeof v === "string" && v.trim()) ||
       typeof email !== "string" || !emailPattern.test(email) || !passwordOk(password)) {
@@ -44,6 +41,7 @@ app.post("/api/v1/setup/bootstrap", async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(726194203)");
     const existing = await client.query("SELECT 1 FROM companies LIMIT 1");
     if (existing.rowCount) {
       await client.query("ROLLBACK");
