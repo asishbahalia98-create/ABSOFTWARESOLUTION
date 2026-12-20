@@ -325,6 +325,36 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
   });
 
 
+  router.get("/stock/closing", auth, requirePermission(pool, "inventory", "view"), async (req, res) => {
+    try {
+      const companyId = identity(req).companyId;
+      const data = await inCompanyTransaction(pool, companyId, async client => {
+        const result = await client.query(
+          `SELECT m.id AS material_id,m.material_code,m.material_name,m.unit,
+                  m.minimum_stock,m.reorder_level,m.maximum_stock,
+                  COALESCE(SUM(sl.quantity_remaining),0) AS closing_stock,
+                  CASE WHEN COALESCE(SUM(sl.quantity_remaining),0)>0
+                       THEN SUM(sl.quantity_remaining*sl.unit_cost)/SUM(sl.quantity_remaining)
+                       ELSE 0 END AS average_unit_cost,
+                  COALESCE(SUM(sl.quantity_remaining*sl.unit_cost),0) AS closing_stock_value
+           FROM materials m
+           LEFT JOIN stock_lots sl ON sl.company_id=m.company_id AND sl.material_id=m.id
+           WHERE m.company_id=$1 AND m.status='active'
+           GROUP BY m.id
+           ORDER BY m.material_code`,
+          [companyId]
+        );
+        return result.rows.map(row => ({
+          ...row,
+          stock_status: Number(row.closing_stock) <= Number(row.minimum_stock) ? "red" :
+            Number(row.closing_stock) <= Number(row.reorder_level) ? "yellow" :
+            row.maximum_stock !== null && Number(row.closing_stock) > Number(row.maximum_stock) ? "yellow" : "green"
+        }));
+      });
+      return res.json({ success: true, data });
+    } catch (error) { return sendError(res, error, "CLOSING_STOCK_FAILED"); }
+  });
+
   router.get("/stock/report", auth, requirePermission(pool, "inventory", "view"), async (req, res) => {
     const fromDate = typeof req.query.from === "string" ? req.query.from : new Date().toISOString().slice(0, 8) + "01";
     const toDate = typeof req.query.to === "string" ? req.query.to : new Date().toISOString().slice(0, 10);
