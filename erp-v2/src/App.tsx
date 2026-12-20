@@ -92,7 +92,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
         </header>
 
         <div className="content">
-          <div className="page-heading"><div><div className="eyebrow">MANUFACTURING INTELLIGENCE</div><h1>{active === "Dashboard" ? "Business overview" : active}</h1><p>Monitor inventory, production and dispatch performance.</p></div><div className="heading-actions"><button className="outline-btn"><FileText size={16}/> Export report</button>{allowedModules.includes("user_management") && <button className="primary-btn" onClick={() => setShowPermissionDemo(true)}><Users size={16}/> User permissions</button>}</div></div>
+          <div className="page-heading"><div><div className="eyebrow">MANUFACTURING INTELLIGENCE</div><h1>{active === "Dashboard" ? "Business overview" : active}</h1><p>Monitor inventory, production and dispatch performance.</p></div><div className="heading-actions"><button className="outline-btn"><FileText size={16}/> Export report</button>{allowedModules.includes("user_management") && <button className="primary-btn" onClick={() => setActive("User Management")}><Users size={16}/> Manage users</button>}</div></div>
           <div className="demo-banner"><span className="demo-dot"/> Preview workspace · Sample figures only · Not connected to a live database</div>
 
           {active === "User Management" ? <UserManagement token={token} /> : active === "Dashboard" ? <>
