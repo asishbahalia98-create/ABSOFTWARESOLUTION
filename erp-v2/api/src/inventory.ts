@@ -93,6 +93,12 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
     } catch (error) { return sendError(res, error, "MATERIAL_CREATE_FAILED"); }
   });
 
+  router.delete("/materials/:id", auth, requirePermission(pool,"inventory","create"), async(req,res)=>{
+    if(!uuidPattern.test(String(req.params.id)))return res.status(400).json({success:false,error:{code:"INVALID_MATERIAL_ID",message:"Invalid material id"}});
+    try{const cid=identity(req).companyId;const d=await inCompanyTransaction(pool,cid,async c=>{const m=(await c.query("SELECT id FROM materials WHERE company_id=$1 AND id=$2 AND category<>'finished_good' FOR UPDATE",[cid,req.params.id])).rows[0];if(!m)throw Object.assign(new Error("MATERIAL_NOT_FOUND"),{code:"MATERIAL_NOT_FOUND"});const refs=await c.query(`SELECT EXISTS(SELECT 1 FROM stock_lots WHERE company_id=$1 AND material_id=$2) a,EXISTS(SELECT 1 FROM stock_ledger WHERE company_id=$1 AND material_id=$2) b,EXISTS(SELECT 1 FROM grn_lines WHERE company_id=$1 AND material_id=$2) c,EXISTS(SELECT 1 FROM issue_lines WHERE company_id=$1 AND material_id=$2) d,EXISTS(SELECT 1 FROM ppc_bom_lines WHERE company_id=$1 AND material_id=$2) e`,[cid,req.params.id]);if(Object.values(refs.rows[0]).some(Boolean))throw Object.assign(new Error("MATERIAL_IN_USE"),{code:"MATERIAL_IN_USE"});await c.query("UPDATE materials SET status='inactive' WHERE company_id=$1 AND id=$2",[cid,req.params.id]);return {id:req.params.id,status:"inactive"};});return res.json({success:true,data:d});}
+    catch(e){const code=(e as any)?.code;if(code==="MATERIAL_NOT_FOUND")return res.status(404).json({success:false,error:{code,message:"Material not found"}});if(code==="MATERIAL_IN_USE")return res.status(409).json({success:false,error:{code,message:"Material has stock, GRN, issue or BOM history and cannot be deleted"}});return sendError(res,e,"MATERIAL_DELETE_FAILED");}
+  });
+
   router.get("/suppliers", auth, requirePermission(pool, "purchase", "view"), async (req, res) => {
     try {
       const companyId = identity(req).companyId;
@@ -126,6 +132,12 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       });
       return res.status(201).json({ success: true, data });
     } catch (error) { return sendError(res, error, "SUPPLIER_CREATE_FAILED"); }
+  });
+
+  router.delete("/suppliers/:id", auth, requirePermission(pool,"purchase","create"), async(req,res)=>{
+    if(!uuidPattern.test(String(req.params.id)))return res.status(400).json({success:false,error:{code:"INVALID_SUPPLIER_ID",message:"Invalid supplier id"}});
+    try{const cid=identity(req).companyId;const d=await inCompanyTransaction(pool,cid,async c=>(await c.query("UPDATE suppliers SET status='inactive' WHERE company_id=$1 AND id=$2 RETURNING id,status",[cid,req.params.id])).rows[0]);if(!d)return res.status(404).json({success:false,error:{code:"SUPPLIER_NOT_FOUND",message:"Supplier not found"}});return res.json({success:true,data:d});}
+    catch(e){return sendError(res,e,"SUPPLIER_DELETE_FAILED");}
   });
 
   router.get("/grns", auth, requirePermission(pool, "purchase", "view"), async (req, res) => {
