@@ -7,7 +7,8 @@ ALTER TABLE app_users
 ALTER TABLE roles
   ADD COLUMN IF NOT EXISTS role_code varchar(60);
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_roles_company_code
+DROP INDEX IF EXISTS idx_roles_company_code;
+CREATE INDEX IF NOT EXISTS idx_roles_company_code
   ON roles(company_id, role_code) WHERE role_code IS NOT NULL;
 
 -- Company-owned business tables must enable RLS and use app.company_id per transaction.
