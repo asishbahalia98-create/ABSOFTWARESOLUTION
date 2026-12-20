@@ -171,3 +171,7 @@ Important implementation boundaries:
 - Customer sales ranking is based on dispatch invoice values; order-book, credit ageing and margin analytics are not implemented.
 - Browser print-to-PDF requires a user print/save action. Automated server-side PDF files and barcode/QR scanning are not implemented.
 - Database integration, migration execution, concurrency/rollback, cross-company penetration, role permission, UI end-to-end and restore/backup tests remain pending. Do not treat this branch as production-ready until those checks and deployment setup are completed.
+
+
+## Restricted database runtime role
+The development Compose stack initializes PostgreSQL as the database administrator, creates a separate `ab_erp_app` login, grants only schema/table/sequence runtime privileges, and runs the API using that non-superuser role. The app role is not a table owner, so PostgreSQL `FORCE ROW LEVEL SECURITY` applies to company-owned tables. Copy `infra/.env.example` to `infra/.env` and set distinct strong values for `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `JWT_SECRET` (at least 32 characters) and `BOOTSTRAP_SECRET`. Never place these values in Vite client variables or commit the real `.env` file. The one-time init scripts and migrations run only when the PostgreSQL data volume is first initialized.
