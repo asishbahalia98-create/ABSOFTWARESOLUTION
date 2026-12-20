@@ -55,7 +55,7 @@ ALTER TABLE quality_inspections
 
 -- Default destinations make warehouse selection available immediately for each company.
 CREATE OR REPLACE FUNCTION create_default_warehouse_locations()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $
 BEGIN
   INSERT INTO warehouse_locations(company_id,location_code,location_name,location_type)
   VALUES
