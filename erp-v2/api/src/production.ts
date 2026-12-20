@@ -47,7 +47,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
     LEFT JOIN stock_lots sl ON sl.id=il.lot_id AND sl.company_id=il.company_id
     LEFT JOIN LATERAL (SELECT SUM(prl.quantity_returned) returned_quantity FROM production_return_lines prl
       JOIN production_return_headers prh ON prh.id=prl.return_id AND prh.company_id=prl.company_id
-      WHERE prl.company_id=il.company_id AND prl.issue_line_id=il.id AND prh.status IN ('posted','pending_store','pending_store','qa_reviewed')) ret ON true
+      WHERE prl.company_id=il.company_id AND prl.issue_line_id=il.id AND prh.status IN ('posted','pending_store')) ret ON true
     WHERE h.company_id=$1 AND h.status='posted' AND mn.status<>'inactive'
     GROUP BY h.id,mn.id HAVING COALESCE(SUM(il.quantity_issued-COALESCE(ret.returned_quantity,0)) FILTER(WHERE il.id IS NOT NULL),0)>0.0005
     ORDER BY h.issue_date DESC,h.created_at DESC LIMIT 500`,[companyId]);return q.rows;});return res.json({success:true,data});}
@@ -142,7 +142,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
       JOIN stock_lots sl ON sl.id=il.lot_id AND sl.company_id=il.company_id
       WHERE il.id=$1 AND ih.id=$2 AND ih.company_id=$3 AND ih.status='posted' FOR UPDATE OF il,sl`,[line.issueLineId,issueId,companyId]);
      if(!q.rowCount){const e:any=new Error("ISSUE_LINE_NOT_FOUND");e.code="ISSUE_LINE_NOT_FOUND";throw e;}
-     const previous=await c.query("SELECT COALESCE(SUM(l.quantity_returned),0) total FROM production_return_lines l JOIN production_return_headers h ON h.id=l.return_id AND h.company_id=l.company_id WHERE l.company_id=$1 AND l.issue_line_id=$2 AND h.status IN ('posted','pending_store','pending_store','qa_reviewed')",[companyId,line.issueLineId]);
+     const previous=await c.query("SELECT COALESCE(SUM(l.quantity_returned),0) total FROM production_return_lines l JOIN production_return_headers h ON h.id=l.return_id AND h.company_id=l.company_id WHERE l.company_id=$1 AND l.issue_line_id=$2 AND h.status IN ('posted','pending_store')",[companyId,line.issueLineId]);
      const remaining=Number(q.rows[0].quantity_issued)-Number(previous.rows[0].total);
      if(line.quantity>remaining+0.0005){const e:any=new Error("RETURN_EXCEEDS_ISSUED");e.code="RETURN_EXCEEDS_ISSUED";e.remaining=Math.max(0,remaining);throw e;}
      materialId=q.rows[0].material_id;lotId=q.rows[0].lot_id;unitCost=Number(q.rows[0].unit_cost);lotNumber=q.rows[0].lot_number;issueLineId=line.issueLineId;
@@ -151,7 +151,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
       FROM production_consumptions pc JOIN stock_lots s ON s.id=pc.lot_id AND s.company_id=pc.company_id
       WHERE pc.id=$1 AND pc.production_id=$2 AND pc.company_id=$3 FOR UPDATE OF pc,s`,[line.consumptionId,productionId,companyId]);
      if(!q.rowCount){const e:any=new Error("CONSUMPTION_NOT_FOUND");e.code="CONSUMPTION_NOT_FOUND";throw e;}
-     const previous=await c.query("SELECT COALESCE(SUM(l.quantity_returned),0) total FROM production_return_lines l JOIN production_return_headers h ON h.id=l.return_id AND h.company_id=l.company_id WHERE l.company_id=$1 AND l.consumption_id=$2 AND h.status IN ('posted','pending_store','pending_store','qa_reviewed')",[companyId,line.consumptionId]);
+     const previous=await c.query("SELECT COALESCE(SUM(l.quantity_returned),0) total FROM production_return_lines l JOIN production_return_headers h ON h.id=l.return_id AND h.company_id=l.company_id WHERE l.company_id=$1 AND l.consumption_id=$2 AND h.status IN ('posted','pending_store')",[companyId,line.consumptionId]);
      const remaining=Number(q.rows[0].quantity_consumed)-Number(previous.rows[0].total);
      if(line.quantity>remaining+0.0005){const e:any=new Error("RETURN_EXCEEDS_CONSUMED");e.code="RETURN_EXCEEDS_CONSUMED";e.remaining=Math.max(0,remaining);throw e;}
      materialId=q.rows[0].material_id;lotId=q.rows[0].lot_id;unitCost=Number(q.rows[0].unit_cost);lotNumber=q.rows[0].lot_number;productionForLine=productionId;consumptionId=line.consumptionId;
