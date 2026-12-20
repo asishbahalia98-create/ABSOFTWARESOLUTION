@@ -1,7 +1,8 @@
 import { useCallback,useEffect,useState,type FormEvent,type ReactNode } from "react";
 import { AlertCircle,ClipboardCheck,Download,Plus,RefreshCw,Truck,FileText } from "lucide-react";
 const API=(import.meta.env.VITE_API_BASE_URL??"").replace(/\/$/,"");
-type Customer={id:string;customer_code:string;customer_name:string};\ntype Supplier={id:string;supplier_code:string;supplier_name:string};
+type Customer={id:string;customer_code:string;customer_name:string};
+type Supplier={id:string;supplier_code:string;supplier_name:string};
 type Material={id:string;material_code:string;material_name:string;category:string;unit:string;available_stock?:string};
 type Dispatch={id:string;dispatch_number:string;dispatch_date:string;customer_name:string;invoice_number:string|null;invoice_amount:string;pod_status:string;lines:any[]};
 type Task={id:string;task_title:string;description:string;due_date:string|null;priority:string;status:string;assigned_user:string|null};
@@ -35,7 +36,8 @@ export default function OperationsWorkspace({token,mode}:{token:string;mode:stri
 
  async function companySubmit(e:FormEvent){e.preventDefault();setSaving(true);setError("");setNotice("");try{const result=await request("/company",{method:"PATCH",body:JSON.stringify(company)});setCompany(result);setNotice("Company settings updated.");}catch(e){setError(e instanceof Error?e.message:"Unable to update company settings");}finally{setSaving(false);}}
  async function financeSubmit(e:FormEvent){e.preventDefault();await submit("/finance/entries",{...financeForm,customerId:financeForm.customerId||null,supplierId:financeForm.supplierId||null,dueDate:financeForm.dueDate||null,amount:Number(financeForm.amount)},"Finance entry saved.");setFinanceForm({...financeForm,entryNumber:"",referenceNumber:"",amount:"",notes:""});}
- async function settleEntry(id:string,paidAmount:number,paymentMode:string){try{await request("/finance/entries/"+id+"/settlement",{method:"PATCH",body:JSON.stringify({paidAmount,paymentMode})});setNotice("Settlement updated.");await load();}catch(e){setError(e instanceof Error?e.message:"Unable to update settlement");}}\n async function customerSubmit(e:FormEvent){e.preventDefault();await submit("/customers",customerForm,"Customer saved.");setCustomerForm({customerCode:"",customerName:"",gstin:"",phone:"",email:"",address:""});}
+ async function settleEntry(id:string,paidAmount:number,paymentMode:string){try{await request("/finance/entries/"+id+"/settlement",{method:"PATCH",body:JSON.stringify({paidAmount,paymentMode})});setNotice("Settlement updated.");await load();}catch(e){setError(e instanceof Error?e.message:"Unable to update settlement");}}
+ async function customerSubmit(e:FormEvent){e.preventDefault();await submit("/customers",customerForm,"Customer saved.");setCustomerForm({customerCode:"",customerName:"",gstin:"",phone:"",email:"",address:""});}
  async function planSubmit(e:FormEvent){e.preventDefault();await submit("/dispatch/plan",{...planForm,plannedQuantity:Number(planForm.plannedQuantity),referenceNote:planForm.referenceNote||null},"Dispatch plan saved.");setPlanForm({...planForm,plannedQuantity:"",referenceNote:""});}
  async function dispatchSubmit(e:FormEvent){e.preventDefault();await submit("/dispatch",{...dispatchForm,invoiceDate:dispatchForm.invoiceDate||null,invoiceAmount:Number(dispatchForm.invoiceAmount),lines:[{...dispatchLine,quantity:Number(dispatchLine.quantity),unitPrice:Number(dispatchLine.unitPrice)}]},"Dispatch posted; finished-goods FIFO stock deducted.");setDispatchForm({...dispatchForm,dispatchNumber:"",invoiceNumber:"",invoiceAmount:"0"});setDispatchLine({materialId:"",quantity:"",unitPrice:"0"});}
  async function taskSubmit(e:FormEvent){e.preventDefault();await submit("/tasks",{...taskForm,dueDate:taskForm.dueDate||null},"Task created.");setTaskForm({taskTitle:"",description:"",dueDate:"",priority:"normal"});}
