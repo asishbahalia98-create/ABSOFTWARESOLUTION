@@ -515,6 +515,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       const data=await inCompanyTransaction(pool,companyId,async client=>{
         const [parts,customers]=await Promise.all([
           client.query(`SELECT m.id,m.material_code AS part_number,m.material_name AS part_name,m.unit,m.customer_id,c.customer_code,c.customer_name,m.status,
+            m.minimum_coverage_days,m.maximum_coverage_days,
             COALESCE((SELECT SUM(l.quantity_remaining) FROM stock_lots l WHERE l.company_id=m.company_id AND l.material_id=m.id AND l.qa_status='approved'),0) AS available_stock
             FROM materials m LEFT JOIN customers c ON c.id=m.customer_id AND c.company_id=m.company_id
             WHERE m.company_id=$1 AND m.category='finished_good' ORDER BY m.material_code`,[companyId]),
@@ -527,17 +528,17 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
   });
 
   router.post("/fg/parts", auth, requirePermission(pool,"inventory","create"), async(req,res)=>{
-    const {partNumber,partName,customerId,unit="PCS",minimumStock=0,maximumStock=null,reorderLevel=0}=req.body??{};
+    const {partNumber,partName,customerId,unit="PCS",minimumDays=7,maximumDays=30}=req.body??{};
     if(!textValue(partNumber,60)||!textValue(partName)||!uuidPattern.test(customerId??"")||!textValue(unit,20)||
-      !nonNegativeNumber(minimumStock)||(maximumStock!==null&&(!nonNegativeNumber(maximumStock)||maximumStock<minimumStock))||!nonNegativeNumber(reorderLevel))
-      return res.status(400).json({success:false,error:{code:"INVALID_FG_PART",message:"Part number, part name, customer, unit and valid stock levels are required"}});
+      !Number.isInteger(minimumDays)||minimumDays<0||!Number.isInteger(maximumDays)||maximumDays<minimumDays||maximumDays>730)
+      return res.status(400).json({success:false,error:{code:"INVALID_FG_PART",message:"Part, customer, unit and valid minimum/maximum coverage days are required"}});
     try{
       const companyId=identity(req).companyId;
       const data=await inCompanyTransaction(pool,companyId,async client=>{
         const customer=await client.query("SELECT id FROM customers WHERE id=$1 AND company_id=$2 AND status='active'",[customerId,companyId]);
         if(!customer.rowCount){const e:any=new Error("FG_CUSTOMER_NOT_FOUND");e.code="FG_CUSTOMER_NOT_FOUND";throw e;}
-        const result=await client.query("INSERT INTO materials(company_id,material_code,material_name,category,unit,minimum_stock,maximum_stock,reorder_level,customer_id) VALUES($1,$2,$3,'finished_good',$4,$5,$6,$7,$8) RETURNING id,material_code AS part_number,material_name AS part_name,unit,customer_id,status",
-          [companyId,partNumber.trim().toUpperCase(),partName.trim(),unit.trim().toUpperCase(),minimumStock,maximumStock,reorderLevel,customerId]);
+        const result=await client.query("INSERT INTO materials(company_id,material_code,material_name,category,unit,minimum_coverage_days,maximum_coverage_days,customer_id) VALUES($1,$2,$3,'finished_good',$4,$5,$6,$7) RETURNING id,material_code AS part_number,material_name AS part_name,unit,customer_id,status,minimum_coverage_days,maximum_coverage_days",
+          [companyId,partNumber.trim().toUpperCase(),partName.trim(),unit.trim().toUpperCase(),minimumDays,maximumDays,customerId]);
         return result.rows[0];
       });
       return res.status(201).json({success:true,data});
@@ -573,13 +574,25 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
   router.get("/fg/stock", auth, requirePermission(pool,"inventory","view"), async(req,res)=>{
     try{const companyId=identity(req).companyId;const data=await inCompanyTransaction(pool,companyId,async client=>(await client.query(
       `SELECT m.id AS material_id,m.material_code AS part_number,m.material_name AS part_name,m.unit,c.customer_name,
+        m.minimum_coverage_days,m.maximum_coverage_days,
         COALESCE(SUM(l.quantity_remaining),0) AS closing_stock,
         COALESCE((SELECT SUM(x.quantity_in) FROM stock_ledger x WHERE x.company_id=m.company_id AND x.material_id=m.id),0) AS inward,
-        COALESCE((SELECT SUM(x.quantity_out) FROM stock_ledger x WHERE x.company_id=m.company_id AND x.material_id=m.id),0) AS outward
+        COALESCE((SELECT SUM(x.quantity_out) FROM stock_ledger x WHERE x.company_id=m.company_id AND x.material_id=m.id),0) AS outward,
+        COALESCE(s.scheduled_quantity,0) AS monthly_schedule,
+        COALESCE(s.scheduled_quantity / EXTRACT(DAY FROM (date_trunc('month',CURRENT_DATE)+interval '1 month - 1 day')),0) AS average_daily_demand,
+        CASE WHEN COALESCE(s.scheduled_quantity,0)>0 THEN
+          COALESCE(s.scheduled_quantity / EXTRACT(DAY FROM (date_trunc('month',CURRENT_DATE)+interval '1 month - 1 day')),0)*m.minimum_coverage_days ELSE 0 END AS below_stock,
+        CASE WHEN COALESCE(s.scheduled_quantity,0)>0 THEN
+          COALESCE(s.scheduled_quantity / EXTRACT(DAY FROM (date_trunc('month',CURRENT_DATE)+interval '1 month - 1 day')),0)*m.maximum_coverage_days ELSE 0 END AS maximum_stock,
+        CASE WHEN COALESCE(s.scheduled_quantity,0)>0 THEN
+          COALESCE(SUM(l.quantity_remaining),0)/(s.scheduled_quantity / EXTRACT(DAY FROM (date_trunc('month',CURRENT_DATE)+interval '1 month - 1 day'))) ELSE NULL END AS days_coverage
        FROM materials m LEFT JOIN customers c ON c.id=m.customer_id AND c.company_id=m.company_id
        LEFT JOIN stock_lots l ON l.company_id=m.company_id AND l.material_id=m.id AND l.qa_status='approved'
+       LEFT JOIN LATERAL (SELECT scheduled_quantity FROM fg_monthly_schedules fs
+         WHERE fs.company_id=m.company_id AND fs.material_id=m.id AND fs.schedule_month=date_trunc('month',CURRENT_DATE)::date
+         LIMIT 1) s ON true
        WHERE m.company_id=$1 AND m.category='finished_good' AND m.status='active'
-       GROUP BY m.id,c.customer_name ORDER BY m.material_code`,[companyId])).rows);
+       GROUP BY m.id,c.customer_name,s.scheduled_quantity ORDER BY m.material_code`,[companyId])).rows);
       return res.json({success:true,data});
     }catch(error){return sendError(res,error,"FG_STOCK_LIST_FAILED");}
   });
