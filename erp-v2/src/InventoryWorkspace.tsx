@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef, type FormEvent, type ReactNode } from "react";
 import { AlertCircle, Boxes, ClipboardList, Download, Plus, RefreshCw, Truck } from "lucide-react";
 import QRCode from "qrcode";
 
@@ -37,6 +37,9 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   const [openingLines,setOpeningLines] = useState([{materialId:"",lotNumber:"OPENING",quantity:"",unitCost:"0"}]);
   const [stockReport,setStockReport] = useState<StockReportRow[]>([]);
   const [closingStock,setClosingStock] = useState<ClosingStockRow[]>([]);
+  const [storeReturns,setStoreReturns] = useState<any[]>([]);
+  const [warehouseLocations,setWarehouseLocations] = useState<any[]>([]);
+  const notifiedStoreItems = useRef<Set<string>>(new Set());
   const [reportFrom,setReportFrom] = useState(new Date().toISOString().slice(0,8)+"01");
   const [reportTo,setReportTo] = useState(new Date().toISOString().slice(0,10));
   const [reportGranularity,setReportGranularity] = useState<"day"|"month">("day");
@@ -51,21 +54,26 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
-      const [m,s,g,l,i,a] = await Promise.all([
+      const [m,s,g,l,i,a,store,locations] = await Promise.all([
         request("/materials"),
         request("/suppliers").catch(e=>{ if(mode==="Purchase") throw e; return []; }),
         request("/grns").catch(e=>{ if(mode==="Purchase") throw e; return []; }),
         request("/stock/fifo").catch(e=>{ if(mode==="Inventory") throw e; return []; }),
         request("/issues").catch(e=>{ if(mode==="Inventory") throw e; return []; }),
-        request("/access/modules")
+        request("/access/modules"),
+        mode==="Inventory"?request("/store/queue").catch(()=>[]):Promise.resolve([]),
+        mode==="Inventory"?request("/warehouse/locations").catch(()=>[]):Promise.resolve([])
       ]);
       setMaterials(m ?? []); setSuppliers(s ?? []); setGrns(g ?? []); setLots(l ?? []); setIssues(i ?? []);
       setAccess(Object.fromEntries((a ?? []).map((item:ModuleAccess)=>[item.module_code,item])));
+      setStoreReturns(store??[]);setWarehouseLocations(locations??[]);
     } catch(e) { setError(e instanceof Error ? e.message : "Data load failed"); }
     finally { setLoading(false); }
   },[request,mode]);
 
   useEffect(()=>{ void load(); },[load]);
+  useEffect(()=>{if(mode!=="Inventory")return;const timer=window.setInterval(()=>void load(),20000);return()=>window.clearInterval(timer);},[mode,load]);
+  useEffect(()=>{for(const item of storeReturns){if(!notifiedStoreItems.current.has(item.id)){notifiedStoreItems.current.add(item.id);window.alert("Store Entry Pending: Return "+item.document_number+" · "+item.material_code+" · Lot "+item.lot_number+" · Qty "+item.quantity+".");}}},[storeReturns]);
 
   const loadClosingStock = useCallback(async()=>{
     try { const rows=await request("/stock/closing"); setClosingStock(rows??[]); }
@@ -143,11 +151,11 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
     } catch(e) { setError(e instanceof Error?e.message:"Unable to post GRN"); }
   }
 
-  const tabs = mode==="Inventory" ? ["Materials","Opening Stock","FIFO Stock","Material Issue","Stock Report","Closing Stock"] : ["GRN Inward","Suppliers"];
+  const tabs = mode==="Inventory" ? ["Materials","Opening Stock","FIFO Stock","Material Issue","Store Returns","Stock Report","Closing Stock"] : ["GRN Inward","Suppliers"];
   return <section className="workspace-panel">
     <div className="workspace-toolbar">
       <div className="workspace-tabs">{tabs.map(x=><button key={x} className={tab===x?"active":""} onClick={()=>{setTab(x);setShowForm(false);setError("");}}>{x}</button>)}</div>
-      <div className="workspace-actions"><button className="outline-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Refresh</button>{tab==="Closing Stock"&&<button className="outline-btn" onClick={()=>downloadCsv("closing-stock.csv",closingStock as any[])}><Download size={15}/> Download CSV</button>}{tab==="Stock Report"&&<button className="outline-btn" onClick={()=>downloadCsv("material-stock-"+reportGranularity+".csv",stockReport as any[])}><Download size={15}/> Download CSV</button>}{canCreate && <button className="primary-btn" onClick={()=>{setShowForm(v=>!v);setError("");}}><Plus size={16}/>{showForm?"Close form":tab==="Materials"?"Add material":tab==="Suppliers"?"Add supplier":tab==="Material Issue"?"New material issue":tab==="Opening Stock"?"Add opening stock":tab==="Stock Report"?"Refresh stock report":tab==="Closing Stock"?"Refresh closing stock":"Create GRN"}</button>}</div>
+      <div className="workspace-actions"><button className="outline-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Refresh</button>{tab==="Store Returns"&&<button className="outline-btn" onClick={()=>void load()}><RefreshCw size={15}/> Refresh queue</button>}{tab==="Closing Stock"&&<button className="outline-btn" onClick={()=>downloadCsv("closing-stock.csv",closingStock as any[])}><Download size={15}/> Download CSV</button>}{tab==="Stock Report"&&<button className="outline-btn" onClick={()=>downloadCsv("material-stock-"+reportGranularity+".csv",stockReport as any[])}><Download size={15}/> Download CSV</button>}{canCreate && <button className="primary-btn" onClick={()=>{setShowForm(v=>!v);setError("");}}><Plus size={16}/>{showForm?"Close form":tab==="Materials"?"Add material":tab==="Suppliers"?"Add supplier":tab==="Material Issue"?"New material issue":tab==="Opening Stock"?"Add opening stock":tab==="Stock Report"?"Refresh stock report":tab==="Closing Stock"?"Refresh closing stock":"Create GRN"}</button>}</div>
     </div>
     {error && <div className="workspace-alert error"><AlertCircle size={16}/>{error}</div>}
     {notice && <div className="workspace-alert success">{notice}</div>}
@@ -219,6 +227,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
     </form>}
     {loading && <div className="workspace-empty">Loading company records…</div>}
     {!loading && tab==="Materials" && <div className="workspace-table"><table><thead><tr><th>Code</th><th>Material</th><th>Category</th><th>Unit</th><th>Min / Reorder</th><th>Available stock</th><th>Status</th></tr></thead><tbody>{materials.map(m=><tr key={m.id}><td><b>{m.material_code}</b></td><td>{m.material_name}</td><td>{m.category.replaceAll("_"," ")}</td><td>{m.unit}</td><td>{m.minimum_stock} / {m.reorder_level}</td><td>{stockByMaterial.get(m.id)?.total_stock ?? "0"}</td><td><span className="status accepted">{m.status}</span></td></tr>)}</tbody></table>{!materials.length&&<div className="workspace-empty"><Boxes/>No material records yet. Add the first material master record.</div>}</div>}
+    {!loading && tab==="Store Returns" && <div className="workspace-table"><div className="grn-lines-head"><b>Production Return · Store Receipt Queue</b><span>{storeReturns.length} pending</span></div><table><thead><tr><th>Return</th><th>Production</th><th>Material / Lot</th><th>Quantity</th><th>Store Location</th><th>Action</th></tr></thead><tbody>{storeReturns.map(item=><tr key={item.id}><td><b>{item.document_number}</b></td><td>{item.production_number}</td><td>{item.material_code} · {item.material_name}<small>Lot: {item.lot_number}</small></td><td>{item.quantity} {item.unit}</td><td><select id={"store-location-"+item.id} defaultValue="RM-WH">{warehouseLocations.map(loc=><option key={loc.id} value={loc.location_code}>{loc.location_name}</option>)}</select></td><td><button className="primary-btn" onClick={async()=>{const select=document.getElementById("store-location-"+item.id) as HTMLSelectElement|null;try{await request("/store/items/"+item.id+"/receive",{method:"PATCH",body:JSON.stringify({locationCode:select?.value??"RM-WH"})});setNotice("Production return received and added to store stock.");await load();}catch(e){setError(e instanceof Error?e.message:"Store receipt failed");}}}>Confirm Store Entry</button></td></tr>)}</tbody></table>{!storeReturns.length&&<div className="workspace-empty">No production returns are waiting for Store receipt.</div>}</div>}
     {!loading && tab==="Closing Stock" && <div className="workspace-table"><div className="form-grid" style={{padding:16,gridTemplateColumns:"repeat(3,minmax(0,1fr))"}}><div><b>Red · Low stock</b><div>{closingStock.filter(x=>x.stock_status==="red").length} materials</div></div><div><b>Yellow · Reorder / excess</b><div>{closingStock.filter(x=>x.stock_status==="yellow").length} materials</div></div><div><b>Green · Healthy</b><div>{closingStock.filter(x=>x.stock_status==="green").length} materials</div></div></div><table><thead><tr><th>Material code</th><th>Material name</th><th>Closing qty</th><th>Avg. unit cost</th><th>Closing stock value</th><th>Min / Reorder</th><th>Status</th></tr></thead><tbody>{closingStock.map(r=><tr key={r.material_id}><td><b>{r.material_code}</b></td><td>{r.material_name}</td><td>{Number(r.closing_stock).toLocaleString()} {r.unit}</td><td>₹{Number(r.average_unit_cost).toLocaleString("en-IN",{maximumFractionDigits:2})}</td><td><b>₹{Number(r.closing_stock_value).toLocaleString("en-IN",{maximumFractionDigits:2})}</b></td><td>{r.minimum_stock} / {r.reorder_level} {r.unit}</td><td><span className={"status "+(r.stock_status==="red"?"stock-red":r.stock_status==="yellow"?"stock-yellow":"stock-green")}>{r.stock_status.toUpperCase()}</span></td></tr>)}</tbody></table>{!closingStock.length&&<div className="workspace-empty">No active materials found.</div>}</div>}
     {!loading && tab==="Stock Report" && <div className="workspace-table"><div className="form-grid" style={{padding:16}}><Field label="From date"><input type="date" value={reportFrom} onChange={e=>setReportFrom(e.target.value)}/></Field><Field label="To date"><input type="date" value={reportTo} onChange={e=>setReportTo(e.target.value)}/></Field><Field label="Report view"><select value={reportGranularity} onChange={e=>setReportGranularity(e.target.value as "day"|"month")}><option value="day">Day-wise</option><option value="month">Month-wise</option></select></Field><div style={{display:"flex",alignItems:"end"}}><button className="primary-btn" type="button" onClick={()=>void loadStockReport()}>Generate report</button></div></div><table><thead><tr><th>Date / Month</th><th>Material</th><th>Opening Stock</th><th>Inward</th><th>Issue</th><th>Closing Stock</th><th>Stock Status</th></tr></thead><tbody>{stockReport.map((r,i)=><tr key={r.material_id+"-"+r.bucket_date+"-"+i}><td>{reportGranularity==="month"?new Date(r.bucket_date).toLocaleDateString(undefined,{month:"short",year:"numeric"}):new Date(r.bucket_date).toLocaleDateString()}</td><td><b>{r.material_code}</b><small>{r.material_name}</small></td><td>{Number(r.opening_stock).toLocaleString()} {r.unit}</td><td>{Number(r.inward).toLocaleString()} {r.unit}</td><td>{Number(r.issue).toLocaleString()} {r.unit}</td><td><b>{Number(r.closing_stock).toLocaleString()} {r.unit}</b></td><td><span className={"status "+(r.stock_status==="Healthy"?"stock-green":r.stock_status==="Reorder"?"stock-yellow":"stock-red")}>{r.stock_status}</span></td></tr>)}</tbody></table>{!stockReport.length&&<div className="workspace-empty">No stock movement for the selected period.</div>}</div>}
     {!loading && tab==="FIFO Stock" && <div className="workspace-table"><table><thead><tr><th>Material</th><th>Lot</th><th>Received</th><th>Available</th><th>Unit cost</th><th>FIFO order</th></tr></thead><tbody>{lots.map((l,i)=><tr key={l.lot_id??l.material_id}><td><b>{l.material_code}</b><small>{l.material_name}</small></td><td>{l.lot_number??"—"}</td><td>{l.received_at?new Date(l.received_at).toLocaleDateString():"—"}</td><td>{l.quantity_remaining??"0"} {l.unit}</td><td>{l.unit_cost??"—"}</td><td><span className="status accepted">{l.lot_id?i+1:"No stock"}</span></td></tr>)}</tbody></table>{!lots.length&&<div className="workspace-empty">No available stock lots yet.</div>}</div>}
