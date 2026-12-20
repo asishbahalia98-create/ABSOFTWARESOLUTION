@@ -168,6 +168,29 @@ app.get("/api/v1/users", auth, requirePermission(pool, "user_management", "view"
   }
 });
 
+// Read one sub-user's permissions, scoped to the signed-in company.
+app.get("/api/v1/users/:companyUserId/permissions", auth, requirePermission(pool, "user_management", "view"), async (req, res) => {
+  try {
+    const target = await pool.query(
+      `SELECT cu.role_id FROM company_users cu
+       JOIN roles r ON r.id=cu.role_id AND r.company_id=cu.company_id
+       WHERE cu.id=$1 AND cu.company_id=$2 AND r.role_code='sub_user'`,
+      [req.params.companyUserId, req.auth!.companyId]
+    );
+    if (!target.rowCount) return res.status(404).json({ success: false, error: { code: "USER_NOT_FOUND", message: "Sub-user was not found in this company" } });
+    const result = await pool.query(
+      `SELECT m.module_code,m.module_name,p.can_view,p.can_create,p.can_edit,p.can_approve,p.can_export
+       FROM modules m LEFT JOIN role_module_permissions p ON p.module_id=m.id AND p.role_id=$1
+       WHERE m.module_code NOT IN ('user_management','company_settings')
+       ORDER BY m.module_name`,
+      [target.rows[0].role_id]
+    );
+    return res.json({ success: true, data: result.rows });
+  } catch {
+    return res.status(500).json({ success: false, error: { code: "PERMISSION_LOAD_FAILED", message: "Unable to load sub-user permissions" } });
+  }
+});
+
 // Replace a sub-user's module permissions. User Management remains Company Admin only.
 app.put("/api/v1/users/:companyUserId/permissions", auth, requirePermission(pool, "user_management", "edit"), async (req, res) => {
   const permissions = req.body?.permissions;
@@ -245,7 +268,7 @@ app.post("/api/v1/users", auth, requirePermission(pool, "user_management", "crea
     if (["create", "edit", "approve", "export"].some(action => item[action] === true) && item.view !== true) {
       return res.status(400).json({ success: false, error: { code: "VIEW_REQUIRED", message: "View permission is required for other actions" } });
     }
-    if (item.moduleCode === "user_management") {
+    if (["user_management", "company_settings"].includes(item.moduleCode)) {
       return res.status(400).json({ success: false, error: { code: "ADMIN_ONLY", message: "Sub-users cannot grant user-management access" } });
     }
   }
