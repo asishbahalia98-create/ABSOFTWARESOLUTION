@@ -20,7 +20,7 @@ if (!secret || secret.length < 32) {
 }
 
 export function authenticate(_pool: Pool) {
-  return (req: Request, res: Response, next: NextFunction) => {
+  return async (req: Request, res: Response, next: NextFunction) => {
     const header = req.header("authorization");
     const token = header?.startsWith("Bearer ") ? header.slice(7) : "";
     if (!token) return res.status(401).json({ success: false, error: { code: "AUTH_REQUIRED", message: "Sign in required" } });
@@ -29,6 +29,15 @@ export function authenticate(_pool: Pool) {
       if (typeof payload.sub !== "string" || typeof payload.companyId !== "string" ||
           typeof payload.companyUserId !== "string" || typeof payload.roleId !== "string" ||
           typeof payload.roleCode !== "string") throw new Error("Invalid token claims");
+      const active = await _pool.query(
+        `SELECT 1 FROM app_users u
+         JOIN company_users cu ON cu.user_id=u.id
+         JOIN companies c ON c.id=cu.company_id
+         WHERE u.id=$1 AND cu.id=$2 AND cu.company_id=$3
+           AND u.status='active' AND cu.status='active' AND c.status='active'`,
+        [payload.sub, payload.companyUserId, payload.companyId]
+      );
+      if (!active.rowCount) return res.status(401).json({ success: false, error: { code: "MEMBERSHIP_INACTIVE", message: "Company access is no longer active" } });
       req.auth = {
         userId: payload.sub, companyId: payload.companyId,
         companyUserId: payload.companyUserId, roleId: payload.roleId,
@@ -52,6 +61,9 @@ export function requirePermission(pool: Pool, moduleCode: string, action: Permis
   const column = ({ view: "can_view", create: "can_create", edit: "can_edit", approve: "can_approve", export: "can_export" } as const)[action];
   return async (req: Request, res: Response, next: NextFunction) => {
     if (!req.auth) return res.status(401).json({ success: false, error: { code: "AUTH_REQUIRED", message: "Sign in required" } });
+    if (moduleCode === "user_management" && req.auth.roleCode !== "company_admin") {
+      return res.status(403).json({ success: false, error: { code: "ADMIN_ONLY", message: "User management is restricted to company administrators" } });
+    }
     if (req.auth.roleCode === "company_admin") return next();
     try {
       const result = await pool.query(
