@@ -196,3 +196,17 @@ RESTORE_DATABASE_URL='postgresql://recovery_user:secret@recovery-host:5432/ab_er
 ```
 
 Run restore drills only against isolated recovery databases. Keep backup credentials and archives out of Git and the web client. The script has been added to the development branch; an actual restore drill still requires a provisioned test PostgreSQL host and a real backup archive.
+
+
+## Deployment readiness gate (2026-12-20)
+
+The Compose stack is a self-hosted development deployment baseline, not a production launch approval.
+
+- Fresh-volume initialization includes the restricted API database role and SQL migrations 001–010 in order. Compose initialization scripts run only when the PostgreSQL data directory is empty; never delete a volume to force migrations.
+- PostgreSQL and API ports are bound to loopback (127.0.0.1). Remote access requires a separately configured TLS reverse proxy/firewall; do not expose port 5432.
+- The API container now has a health check against `/api/v1/health`. A healthy response proves API-to-database connectivity only, not that every module is production-complete.
+- CI currently verifies web/API compilation, all SQL migrations on a fresh PostgreSQL instance, shell syntax for backup/restore, and the automated API workflow suite including sub-user module/action permission denials.
+- Before real use, provision a separate host and database, configure unique secrets outside Git, enable TLS and firewall rules, run a backup and a restore drill into a separate empty database, test company-to-company isolation, exercise every required workflow in a real browser, verify generated tags/PDF/print output, and document monitoring/incident recovery.
+- Production/Dispatch/Finance API coverage, dedicated PDF generation, browser end-to-end coverage, independent security review, and mobile clients must be considered incomplete until separately demonstrated. Do not migrate or connect the legacy Appwrite production database to this V2 schema.
+
+No live service was deployed by this change. Do not treat CI's temporary PostgreSQL container as a persistent database or a recoverable customer-data backup.
