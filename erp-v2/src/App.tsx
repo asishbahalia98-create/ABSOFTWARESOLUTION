@@ -48,7 +48,7 @@ const moduleCodeByLabel: Record<string, string> = {
   "User Management":"user_management","Company Settings":"company_settings"
 };
 
-export default function App({ allowedModules, onLogout }: { allowedModules: string[]; onLogout: () => void }) {
+export default function App({ allowedModules, onLogout, userName, companyName }: { allowedModules: string[]; onLogout: () => void; userName: string; companyName: string }) {
   const visibleModules = modules.filter(m => allowedModules.includes(moduleCodeByLabel[m.label]));
   const initialModule = visibleModules.some(m => m.label === "Dashboard") ? "Dashboard" : (visibleModules[0]?.label ?? "Dashboard");
   const [active, setActive] = useState(initialModule);
@@ -67,7 +67,7 @@ export default function App({ allowedModules, onLogout }: { allowedModules: stri
           <div><strong>AB SOFTWARE</strong><span>ENTERPRISE ERP</span></div>
           <button className="icon-btn mobile-close" onClick={() => setSidebarOpen(false)} aria-label="Close menu"><X size={18}/></button>
         </div>
-        <div className="company-switch"><div className="company-icon">AB</div><div><b>AB Software Solution</b><small>Primary company</small></div><ChevronDown size={15}/></div>
+        <div className="company-switch"><div className="company-icon">AB</div><div><b>{companyName}</b><small>Company workspace</small></div><ChevronDown size={15}/></div>
         <div className="nav-search"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search modules"/></div>
         <nav>
           {["Workspace", "Operations", "Commercial", "Finance", "Insights", "Administration"].map(group => {
@@ -81,7 +81,7 @@ export default function App({ allowedModules, onLogout }: { allowedModules: stri
             })}</section>;
           })}
         </nav>
-        <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><Activity size={17}/></div><b>ERP workspace</b><span>Manufacturing operations in one place.</span></div><div className="profile"><div className="avatar">AA</div><div><b>Admin Account</b><small>Company Admin · Demo UI</small></div><Settings2 size={17}/></div></div>
+        <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><Activity size={17}/></div><b>ERP workspace</b><span>Manufacturing operations in one place.</span></div><div className="profile"><div className="avatar">AA</div><div><b>{userName}</b><small>Signed-in account</small></div><Settings2 size={17}/></div></div>
       </aside>
 
       <main className="main-area">
