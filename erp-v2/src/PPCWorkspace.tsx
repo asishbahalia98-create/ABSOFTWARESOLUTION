@@ -5,7 +5,7 @@ type Part={id:string;material_code:string;material_name:string;unit:string};
 type Rm={id:string;material_code:string;material_name:string;unit:string;available_stock:string};
 type BomLine={materialId:string;quantityPerPiece:string;scrapPercent:string};
 type PlanLine={partId:string;plannedQuantity:string};
-type Bom={id:string;part_id:string;material_code:string;material_name:string;short_weight:string;revision:number;lines:any[]};
+type Bom={id:string;part_id:string;material_code:string;material_name:string;short_weight:string;revision:number;status:string;lines:any[]};
 type Machine={id:string;machine_code:string;machine_name:string};
 type Plan={id:string;plan_number:string;plan_date:string;status:string;lines:any[];requisition?:any};
 export default function PPCWorkspace({token}:{token:string}){
