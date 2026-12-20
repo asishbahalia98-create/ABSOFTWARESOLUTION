@@ -54,3 +54,4 @@
 .auth-setup-toggle:hover{text-decoration:underline}
 
 .auth-setup-toggle{width:100%;min-height:42px;border:1px solid #2f70c4;border-radius:8px;background:#edf4ff;color:#245fa8;font-size:12px;font-weight:800;padding:10px 12px;cursor:pointer}.auth-setup-toggle:hover{background:#e2eeff}.auth-setup-toggle-top{margin:0 0 16px}
+\n.status.stock-red{background:#fee8e7;color:#b42318}.status.stock-yellow{background:#fff3cd;color:#946200}.status.stock-green{background:#e6f6ec;color:#167345}\n
