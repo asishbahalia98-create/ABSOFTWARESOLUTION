@@ -8,6 +8,7 @@ import { createInventoryRouter } from "./inventory.js";
 import { createProductionRouter } from "./production.js";
 import { createOperationsRouter } from "./operations.js";
 import { createPpcRouter } from "./ppc.js";
+import { createBillingRouter } from "./billing.js";
 
 const app = express();
 const port = Number(process.env.PORT ?? 4000);
@@ -323,6 +324,7 @@ app.use("/api/v1", createInventoryRouter(pool, auth));
 app.use("/api/v1", createProductionRouter(pool, auth));
 app.use("/api/v1", createOperationsRouter(pool, auth));
 app.use("/api/v1", createPpcRouter(pool, auth));
+app.use("/api/v1", createBillingRouter(pool, auth));
 
 app.listen(port, "0.0.0.0", () => {
   console.log(`AB ERP API listening on port ${port}`);
