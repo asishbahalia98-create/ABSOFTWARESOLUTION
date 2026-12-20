@@ -1,3 +1,12 @@
+-- The bootstrap-created companies table can be intentionally minimal; add the full profile fields used by settings and tax calculations.
+ALTER TABLE companies
+ ADD COLUMN IF NOT EXISTS gstin varchar(15),
+ ADD COLUMN IF NOT EXISTS state_code char(2),
+ ADD COLUMN IF NOT EXISTS base_currency char(3) NOT NULL DEFAULT 'INR',
+ ADD COLUMN IF NOT EXISTS timezone varchar(60) NOT NULL DEFAULT 'Asia/Kolkata',
+ ADD COLUMN IF NOT EXISTS status varchar(20) NOT NULL DEFAULT 'active',
+ ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now(),
+ ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS state_code char(2);
 -- Dedicated company-scoped sales invoicing, with optional E-Way Bill / e-Invoice flags.
 ALTER TABLE companies
