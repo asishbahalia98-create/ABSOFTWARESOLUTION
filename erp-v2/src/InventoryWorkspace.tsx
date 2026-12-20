@@ -65,7 +65,8 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
         request("/access/modules"),
         mode==="Inventory"?request("/store/queue").catch(()=>[]):Promise.resolve([]),
         mode==="Inventory"?request("/warehouse/locations").catch(()=>[]):Promise.resolve([]),
-        mode==="Inventory"?request("/qa/queue").catch(()=>[]):Promise.resolve([])
+        mode==="Inventory"?request("/qa/queue").catch(()=>[]):Promise.resolve([]),
+        mode==="Inventory"?request("/machines").catch(()=>[]):Promise.resolve([])
       ]);
       setMaterials(m ?? []); setSuppliers(s ?? []); setGrns(g ?? []); setLots(l ?? []); setIssues(i ?? []); setMachines((mc??[]).filter((x:any)=>x.status!=="inactive"));
       setAccess(Object.fromEntries((a ?? []).map((item:ModuleAccess)=>[item.module_code,item])));
