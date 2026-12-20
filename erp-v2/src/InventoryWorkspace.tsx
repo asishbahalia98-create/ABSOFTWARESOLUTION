@@ -38,7 +38,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
     setLoading(true); setError("");
     try {
       const [m,s,g,l,a] = await Promise.all([
-        request("/materials").catch(e=>{ if(mode==="Inventory") throw e; return []; }),
+        request("/materials"),
         request("/suppliers").catch(e=>{ if(mode==="Purchase") throw e; return []; }),
         request("/grns").catch(e=>{ if(mode==="Purchase") throw e; return []; }),
         request("/stock/fifo").catch(e=>{ if(mode==="Inventory") throw e; return []; }),
