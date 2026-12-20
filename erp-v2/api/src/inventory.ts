@@ -222,17 +222,19 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       const companyId = identity(req).companyId;
       const data = await inCompanyTransaction(pool, companyId, async client => {
         const result = await client.query(
-          `SELECT h.id,h.issue_number,h.issue_date,h.issue_to,h.purpose,h.remarks,h.status,
+          `SELECT h.id,h.issue_number,h.issue_date,h.issue_to,h.purpose,h.remarks,h.status,h.machine_id,
+                  mn.machine_code,mn.machine_name,
                   COALESCE(json_agg(json_build_object('lineId',l.id,'materialCode',m.material_code,
                     'materialName',m.material_name,'unit',m.unit,'lotNumber',sl.lot_number,
                     'quantity',l.quantity_issued,'unitCost',l.unit_cost))
                     FILTER (WHERE l.id IS NOT NULL),'[]'::json) AS lines
            FROM issue_headers h
+           LEFT JOIN machines mn ON mn.id=h.machine_id AND mn.company_id=h.company_id
            LEFT JOIN issue_lines l ON l.issue_id=h.id AND l.company_id=h.company_id
            LEFT JOIN materials m ON m.id=l.material_id AND m.company_id=l.company_id
            LEFT JOIN stock_lots sl ON sl.id=l.lot_id AND sl.company_id=l.company_id
            WHERE h.company_id=$1
-           GROUP BY h.id ORDER BY h.issue_date DESC,h.created_at DESC LIMIT 500`,
+           GROUP BY h.id,mn.id ORDER BY h.issue_date DESC,h.created_at DESC LIMIT 500`,
           [companyId]
         );
         return result.rows;
@@ -242,7 +244,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
   });
 
   router.post("/issues", auth, requirePermission(pool, "inventory", "create"), async (req, res) => {
-    const { issueNumber, issueDate, issueTo, purpose = null, remarks = null, lines } = req.body ?? {};
+    const { issueNumber, issueDate, issueTo, machineId, purpose = null, remarks = null, lines } = req.body ?? {};
     if (!textValue(issueNumber, 60) || !validDate(issueDate) || !textValue(issueTo, 160) ||
         (purpose !== null && !textValue(purpose, 160)) ||
         (remarks !== null && typeof remarks !== "string") ||
@@ -258,9 +260,15 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       const companyId = identity(req).companyId;
       const actorId = identity(req).userId;
       const data = await inCompanyTransaction(pool, companyId, async client => {
+        const machine = await client.query("SELECT id FROM machines WHERE id=$1 AND company_id=$2 AND status<>'inactive' FOR SHARE", [machineId, companyId]);
+        if (!machine.rowCount) {
+          const error = new Error("MACHINE_NOT_FOUND") as Error & { code?: string };
+          error.code = "MACHINE_NOT_FOUND";
+          throw error;
+        }
         const header = await client.query(
-          "INSERT INTO issue_headers(company_id,issue_number,issue_date,issue_to,purpose,remarks,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,issue_number,issue_date,status",
-          [companyId, issueNumber.trim().toUpperCase(), issueDate, issueTo.trim(), purpose, remarks, actorId]
+          "INSERT INTO issue_headers(company_id,issue_number,issue_date,issue_to,machine_id,purpose,remarks,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,issue_number,issue_date,status",
+          [companyId, issueNumber.trim().toUpperCase(), issueDate, issueTo.trim(), machineId, purpose, remarks, actorId]
         );
         const allocations: Array<{ materialId: string; lotId: string; lotNumber: string; quantity: number; unitCost: number }> = [];
         let lineNo = 0;
@@ -317,7 +325,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       if (code === "INSUFFICIENT_STOCK") {
         return res.status(409).json({ success: false, error: { code, message: "Available FIFO stock is less than the requested issue quantity", available: (error as { available?: number }).available ?? 0 } });
       }
-      if (code === "MATERIAL_NOT_FOUND") return res.status(400).json({ success: false, error: { code, message: "A selected material is inactive or not available in this company" } });
+      if (code === "MATERIAL_NOT_FOUND") return res.status(400).json({ success: false, error: { code, message: "A selected material is inactive or not available in this company" } });\n      if (code === "MACHINE_NOT_FOUND") return res.status(400).json({ success: false, error: { code, message: "Select an active machine from this company" } });
       return sendError(res, error, "ISSUE_CREATE_FAILED");
     }
   });
