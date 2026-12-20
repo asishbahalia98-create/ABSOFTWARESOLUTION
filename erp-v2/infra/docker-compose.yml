@@ -12,6 +12,7 @@ services:
       - ../database/002_auth_rbac.sql:/docker-entrypoint-initdb.d/002_auth_rbac.sql:ro
       - ../database/003_membership_rls_adjustment.sql:/docker-entrypoint-initdb.d/003_membership_rls_adjustment.sql:ro
       - ../database/004_inventory.sql:/docker-entrypoint-initdb.d/004_inventory.sql:ro
+      - ../database/005_material_issue.sql:/docker-entrypoint-initdb.d/005_material_issue.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ab_erp -d ab_erp"]
       interval: 10s
