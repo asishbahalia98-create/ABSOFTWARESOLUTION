@@ -114,7 +114,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
   const {returnNumber,returnDate,productionId=null,issueId=null,machineId=null,remarks=null,lines}=req.body??{};
   const issueMode=typeof issueId==="string"&&uuidPattern.test(issueId);
   const legacyMode=!issueId&&typeof productionId==="string"&&uuidPattern.test(productionId)&&typeof machineId==="string"&&uuidPattern.test(machineId);
-  if(!textValue(returnNumber,60)||!validDate(returnDate)||(!issueMode&&!legacyMode)||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(lines)||lines.length<1||lines.length>100||
+  if(!textValue(returnNumber,60)||!validDate(returnDate)||(!issueMode&&!legacyMode)||(issueMode&&!uuidPattern.test(machineId??""))||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(lines)||lines.length<1||lines.length>100||
     lines.some((x:any)=>!(issueMode?uuidPattern.test(x?.issueLineId??""):uuidPattern.test(x?.consumptionId??""))||!positive(x?.quantity))||
     new Set(lines.map((x:any)=>issueMode?x.issueLineId:x.consumptionId)).size!==lines.length)
    return res.status(400).json({success:false,error:{code:"INVALID_PRODUCTION_RETURN",message:"Select an Issue Slip or legacy production batch and enter valid return quantities"}});
@@ -123,7 +123,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
    if(issueMode){
     const issue=await c.query("SELECT h.id,h.machine_id,m.machine_code,m.machine_name FROM issue_headers h JOIN machines m ON m.id=h.machine_id AND m.company_id=h.company_id WHERE h.id=$1 AND h.company_id=$2 AND h.status='posted' AND m.status<>'inactive' FOR UPDATE OF h",[issueId,companyId]);
     if(!issue.rowCount||!issue.rows[0].machine_id){const e:any=new Error("ISSUE_NOT_FOUND");e.code="ISSUE_NOT_FOUND";throw e;}
-    actualMachineId=issue.rows[0].machine_id;
+    actualMachineId=issue.rows[0].machine_id;if(machineId!==actualMachineId){const e:any=new Error("INVALID_RETURN_MACHINE");e.code="INVALID_RETURN_MACHINE";throw e;}
    }else{
     const machine=await c.query("SELECT id FROM machines WHERE id=$1 AND company_id=$2 AND status<>'inactive'",[machineId,companyId]);
     if(!machine.rowCount){const e:any=new Error("INVALID_RETURN_MACHINE");e.code="INVALID_RETURN_MACHINE";throw e;}
