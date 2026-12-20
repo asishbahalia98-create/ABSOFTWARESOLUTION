@@ -30,18 +30,24 @@ export function authenticate(_pool: Pool) {
           typeof payload.companyUserId !== "string" || typeof payload.roleId !== "string" ||
           typeof payload.roleCode !== "string") throw new Error("Invalid token claims");
       const active = await _pool.query(
-        `SELECT 1 FROM app_users u
+        `SELECT r.role_code
+         FROM app_users u
          JOIN company_users cu ON cu.user_id=u.id
          JOIN companies c ON c.id=cu.company_id
-         WHERE u.id=$1 AND cu.id=$2 AND cu.company_id=$3
+         JOIN roles r ON r.id=cu.role_id AND r.company_id=cu.company_id
+         WHERE u.id=$1 AND cu.id=$2 AND cu.company_id=$3 AND r.id=$4
            AND u.status='active' AND cu.status='active' AND c.status='active'`,
-        [payload.sub, payload.companyUserId, payload.companyId]
+        [payload.sub, payload.companyUserId, payload.companyId, payload.roleId]
       );
       if (!active.rowCount) return res.status(401).json({ success: false, error: { code: "MEMBERSHIP_INACTIVE", message: "Company access is no longer active" } });
+      const currentRoleCode = active.rows[0].role_code;
+      if (typeof currentRoleCode !== "string" || currentRoleCode !== payload.roleCode) {
+        return res.status(401).json({ success: false, error: { code: "ROLE_CHANGED", message: "Your company role changed. Please sign in again." } });
+      }
       req.auth = {
         userId: payload.sub, companyId: payload.companyId,
         companyUserId: payload.companyUserId, roleId: payload.roleId,
-        roleCode: payload.roleCode
+        roleCode: currentRoleCode
       };
       next();
     } catch {
