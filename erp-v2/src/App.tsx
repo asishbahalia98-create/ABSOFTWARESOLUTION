@@ -95,7 +95,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
 
         <div className="content">
           <div className="page-heading"><div><div className="eyebrow">MANUFACTURING INTELLIGENCE</div><h1>{active === "Dashboard" ? "Business overview" : active}</h1><p>Monitor inventory, production and dispatch performance.</p></div><div className="heading-actions"><button className="outline-btn"><FileText size={16}/> Export report</button>{allowedModules.includes("user_management") && <button className="primary-btn" onClick={() => setActive("User Management")}><Users size={16}/> Manage users</button>}</div></div>
-          <div className="demo-banner"><span className="demo-dot"/> Preview workspace · Sample figures only · Not connected to a live database</div>
+          {active === "Dashboard" && <div className="demo-banner"><span className="demo-dot"/> Preview workspace · Sample figures only · Dashboard live reporting is not connected yet</div>}
 
           {active === "User Management" ? <UserManagement token={token} /> : active === "Inventory" || active === "Purchase" ? <InventoryWorkspace token={token} mode={active} /> : active === "Production" ? <ProductionWorkspace token={token} /> : active === "Dashboard" ? <>
             <div className="kpi-grid">
