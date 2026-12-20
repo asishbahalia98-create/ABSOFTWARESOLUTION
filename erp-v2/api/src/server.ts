@@ -30,8 +30,8 @@ app.get("/api/v1/health", async (_req, res) => {
   }
 });
 
-// Public one-time first-admin setup. A transaction-scoped advisory lock prevents
-// simultaneous first registrations; after the first company exists this endpoint is closed.
+// Public one-time first-admin setup. The frontend does not need a shared bootstrap secret:
+// a transaction-scoped advisory lock makes registration atomic, and the first company closes this endpoint.
 app.post("/api/v1/setup/bootstrap", async (req, res) => {
   const { companyName, companyCode, fullName, email, password } = req.body ?? {};
   if (![companyName, companyCode, fullName].every(v => typeof v === "string" && v.trim()) ||
