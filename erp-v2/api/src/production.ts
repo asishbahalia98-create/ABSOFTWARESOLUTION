@@ -88,7 +88,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
  });
  r.post("/production/returns",auth,requirePermission(pool,"production","create"),async(req,res)=>{
   const {returnNumber,returnDate,productionId,remarks=null,lines}=req.body??{};
-  if(!textValue(returnNumber,60)||!validDate(returnDate)||!uuidPattern.test(productionId??"")||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(lines)||lines.length<1||lines.length>100||lines.some((x:any)=>!uuidPattern.test(x?.consumptionId??"")||!positive(x?.quantity)))
+  if(!textValue(returnNumber,60)||!validDate(returnDate)||!uuidPattern.test(productionId??"")||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(lines)||lines.length<1||lines.length>100||lines.some((x:any)=>!uuidPattern.test(x?.consumptionId??"")||!positive(x?.quantity))||new Set(lines.map((x:any)=>x.consumptionId)).size!==lines.length)
    return res.status(400).json({success:false,error:{code:"INVALID_PRODUCTION_RETURN",message:"Enter return number/date, production batch and valid return quantities"}});
   try{const companyId=identity(req).companyId,actorId=identity(req).userId;const data=await tx(pool,companyId,async c=>{
    const header=await c.query("INSERT INTO production_return_headers(company_id,return_number,return_date,production_id,remarks,created_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,return_number,return_date",[companyId,returnNumber.trim().toUpperCase(),returnDate,productionId,remarks,actorId]);
