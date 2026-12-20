@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { AlertCircle, Boxes, ClipboardList, Plus, RefreshCw, Truck } from "lucide-react";
+import { AlertCircle, Boxes, ClipboardList, Download, Plus, RefreshCw, Truck } from "lucide-react";
+import QRCode from "qrcode";
 
 type Material = { id:string; material_code:string; material_name:string; category:string; unit:string; minimum_stock:string; maximum_stock:string|null; reorder_level:string; status:string };
 type Supplier = { id:string; supplier_code:string; supplier_name:string; gstin:string|null; phone:string|null; email:string|null; address:string|null; status:string };
@@ -79,10 +80,11 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
 
   const canCreate = access[mode==="Inventory"?"inventory":"purchase"]?.can_create === true;
   const esc = (v:unknown) => String(v ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
-  const printSlip = (title:string, ref:string, dateValue:string, party:string, lines:any[]) => {
+  const printSlip = async (title:string, ref:string, dateValue:string, party:string, lines:any[]) => {
     const w=window.open("","_blank","width=760,height=850"); if(!w) return;
+    const qr=await QRCode.toDataURL(JSON.stringify({company:"AB SOFTWARE SOLUTION",documentType:title,reference:ref,date:dateValue,party,lines:lines.map(x=>({materialCode:x.materialCode,lotNumber:x.lotNumber,quantity:x.quantity}))}),{width:180,margin:1});
     const body=lines.map((line:any)=>"<tr><td>"+esc(line.materialCode)+"</td><td>"+esc(line.materialName)+"</td><td>"+esc(line.lotNumber)+"</td><td>"+esc(line.quantity)+"</td><td>"+esc(line.unit??"")+"</td><td>"+esc(line.unitCost??"")+"</td></tr>").join("");
-    w.document.write("<html><head><title>"+esc(title)+"</title><style>body{font:13px Arial;padding:28px;color:#222}h1{font-size:20px}table{width:100%;border-collapse:collapse;margin-top:24px}td,th{border:1px solid #bbb;padding:9px;text-align:left}th{background:#eee}.meta{line-height:1.8}</style></head><body><h1>AB SOFTWARE SOLUTION</h1><h2>"+esc(title)+"</h2><div class='meta'><b>Reference:</b> "+esc(ref)+"<br><b>Date:</b> "+esc(dateValue)+"<br><b>Party:</b> "+esc(party)+"</div><table><thead><tr><th>Code</th><th>Material</th><th>Lot</th><th>Qty</th><th>Unit</th><th>Unit cost</th></tr></thead><tbody>"+body+"</tbody></table></body></html>");
+    w.document.write("<html><head><title>"+esc(title)+"</title><style>body{font:13px Arial;padding:28px;color:#222}h1{font-size:20px}table{width:100%;border-collapse:collapse;margin-top:24px}td,th{border:1px solid #bbb;padding:9px;text-align:left}th{background:#eee}.meta{line-height:1.8}.qr{float:right;width:150px;text-align:center}.qr img{width:130px;height:130px}</style></head><body><div class='qr'><img src='"+qr+"'><small>Scan for document & lot details</small></div><h1>AB SOFTWARE SOLUTION</h1><h2>"+esc(title)+"</h2><div class='meta'><b>Reference:</b> "+esc(ref)+"<br><b>Date:</b> "+esc(dateValue)+"<br><b>Party:</b> "+esc(party)+"</div><table><thead><tr><th>Code</th><th>Material</th><th>Lot</th><th>Qty</th><th>Unit</th><th>Unit cost</th></tr></thead><tbody>"+body+"</tbody></table></body></html>");
     w.document.close();w.focus();w.print();
   };
 
@@ -143,7 +145,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   return <section className="workspace-panel">
     <div className="workspace-toolbar">
       <div className="workspace-tabs">{tabs.map(x=><button key={x} className={tab===x?"active":""} onClick={()=>{setTab(x);setShowForm(false);setError("");}}>{x}</button>)}</div>
-      <div className="workspace-actions"><button className="outline-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Refresh</button>{canCreate && <button className="primary-btn" onClick={()=>{setShowForm(v=>!v);setError("");}}><Plus size={16}/>{showForm?"Close form":tab==="Materials"?"Add material":tab==="Suppliers"?"Add supplier":tab==="Material Issue"?"New material issue":tab==="Opening Stock"?"Add opening stock":tab==="Stock Report"?"Refresh stock report":tab==="Closing Stock"?"Refresh closing stock":"Create GRN"}</button>}</div>
+      <div className="workspace-actions"><button className="outline-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Refresh</button>{tab==="Closing Stock"&&<button className="outline-btn" onClick={()=>downloadCsv("closing-stock.csv",closingStock as any[])}><Download size={15}/> Download CSV</button>}{tab==="Stock Report"&&<button className="outline-btn" onClick={()=>downloadCsv("material-stock-"+reportGranularity+".csv",stockReport as any[])}><Download size={15}/> Download CSV</button>}{canCreate && <button className="primary-btn" onClick={()=>{setShowForm(v=>!v);setError("");}}><Plus size={16}/>{showForm?"Close form":tab==="Materials"?"Add material":tab==="Suppliers"?"Add supplier":tab==="Material Issue"?"New material issue":tab==="Opening Stock"?"Add opening stock":tab==="Stock Report"?"Refresh stock report":tab==="Closing Stock"?"Refresh closing stock":"Create GRN"}</button>}</div>
     </div>
     {error && <div className="workspace-alert error"><AlertCircle size={16}/>{error}</div>}
     {notice && <div className="workspace-alert success">{notice}</div>}
@@ -228,3 +230,5 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
 function Field({label,children}:{label:string;children:ReactNode}) {
   return <label className="workspace-field"><span>{label}</span>{children}</label>;
 }
+
+function downloadCsv(filename:string,rows:any[]){if(!rows.length)return;const columns=Object.keys(rows[0]);const quote=(v:unknown)=>'"'+String(v??"").replaceAll('"','""')+'"';const csv=[columns.map(quote).join(","),...rows.map(row=>columns.map(k=>quote(row[k])).join(","))].join("\r\n");const blob=new Blob(["\\uFEFF",csv],{type:"text/csv;charset=utf-8;"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url);}
