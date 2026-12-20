@@ -71,7 +71,20 @@ try{
  assert.ok(masters.materials.length>=2&&masters.customers.length>=1);
  const company=await call("/company","GET",undefined,token);
  assert.equal(company.company_code,"CITEST");
- console.log("ERP integration passed: auth/bootstrap, material, supplier, GRN, FIFO issue, production, RM return, customer, dispatch plan, FIFO dispatch, POD, tasks, quality, machines, maintenance, finance, dashboard, reports, masters and company settings.");
+ const subuser=await call("/users","POST",{fullName:"CI Inventory Operator",email:"ci-operator@example.test",password:"SubUserPass123!",permissions:[{moduleCode:"inventory",view:true}]},token);
+ const subLogin=await call("/auth/login","POST",{companyCode:"CITEST",email:"ci-operator@example.test",password:"SubUserPass123!"});
+ const subToken=subLogin.token;assert.ok(subuser.companyUserId&&subToken);
+ const subMaterials=await call("/materials","GET",undefined,subToken);assert.ok(subMaterials.some(x=>x.material_code==="RM-CI-01"));
+ const subModules=await call("/access/modules","GET",undefined,subToken);
+ assert.equal(subModules.find(x=>x.module_code==="inventory")?.can_view,true);
+ assert.equal(subModules.find(x=>x.module_code==="purchase")?.can_view,false);
+ const deniedUsers=await fetch(base+"/api/v1/users",{headers:{Authorization:"Bearer "+subToken}});
+ assert.equal(deniedUsers.status,403,"sub-user must not access User Master");
+ const deniedProduction=await fetch(base+"/api/v1/production",{headers:{Authorization:"Bearer "+subToken}});
+ assert.equal(deniedProduction.status,403,"inventory-only sub-user must not access Production");
+ const deniedCreate=await fetch(base+"/api/v1/materials",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+subToken},body:JSON.stringify({materialCode:"RM-NOPE",materialName:"Should Be Denied",category:"raw_material",unit:"KG"})});
+ assert.equal(deniedCreate.status,403,"view-only sub-user must not create materials");
+ console.log("ERP integration passed: auth/bootstrap, role/module/action permission enforcement, material, supplier, GRN, FIFO issue, production, RM return, customer, dispatch plan, FIFO dispatch, POD, tasks, quality, machines, maintenance, finance, dashboard, reports, masters and company settings.");
 }finally{
  server.kill("SIGTERM");
  await sleep(300);
