@@ -136,7 +136,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
           `SELECT g.id,g.grn_number,g.grn_date,g.supplier_invoice_no,g.supplier_invoice_date,g.status,g.remarks,
                   s.supplier_code,s.supplier_name,
                   COALESCE(json_agg(json_build_object('lineId',l.id,'materialCode',m.material_code,'materialName',m.material_name,
-                    'lotNumber',l.lot_number,'quantity',l.quantity_received,'unitCost',l.unit_cost,'qaStatus',COALESCE(qw.status,'pending'),'warehouseCode',sl.location_code))
+                    'lotNumber',l.lot_number,'quantity',l.quantity_received,'unitCost',l.unit_cost,'unit',m.unit,'qaStatus',COALESCE(qw.status,'pending'),'warehouseCode',sl.location_code))
                     FILTER (WHERE l.id IS NOT NULL),'[]'::json) AS lines
            FROM grn_headers g JOIN suppliers s ON s.id=g.supplier_id AND s.company_id=g.company_id
            LEFT JOIN grn_lines l ON l.grn_id=g.id AND l.company_id=g.company_id
