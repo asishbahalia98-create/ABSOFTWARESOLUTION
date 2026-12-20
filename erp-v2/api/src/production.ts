@@ -31,7 +31,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
   try{const companyId=identity(req).companyId;const data=await tx(pool,companyId,async c=>{
    const q=await c.query(`SELECT p.id,p.production_number,p.production_date,p.shift,p.machine_name,p.supervisor_name,p.remarks,p.status,
     COALESCE((SELECT json_agg(json_build_object('materialCode',m.material_code,'materialName',m.material_name,'lotNumber',s.lot_number,'quantity',o.quantity_produced,'unitCost',o.unit_cost)) FROM production_outputs o JOIN materials m ON m.id=o.material_id AND m.company_id=o.company_id JOIN stock_lots s ON s.production_output_line_id=o.id AND s.company_id=o.company_id WHERE o.production_id=p.id AND o.company_id=p.company_id),'[]'::json) outputs,
-    COALESCE((SELECT json_agg(json_build_object('materialCode',m.material_code,'materialName',m.material_name,'lotNumber',s.lot_number,'quantity',pc.quantity_consumed,'unitCost',pc.unit_cost)) FROM production_consumptions pc JOIN materials m ON m.id=pc.material_id AND m.company_id=pc.company_id JOIN stock_lots s ON s.id=pc.lot_id AND s.company_id=pc.company_id WHERE pc.production_id=p.id AND pc.company_id=p.company_id),'[]'::json) consumptions
+    COALESCE((SELECT json_agg(json_build_object('consumptionId',pc.id,'materialCode',m.material_code,'materialName',m.material_name,'lotNumber',s.lot_number,'quantity',pc.quantity_consumed,'unitCost',pc.unit_cost)) FROM production_consumptions pc JOIN materials m ON m.id=pc.material_id AND m.company_id=pc.company_id JOIN stock_lots s ON s.id=pc.lot_id AND s.company_id=pc.company_id WHERE pc.production_id=p.id AND pc.company_id=p.company_id),'[]'::json) consumptions
     FROM production_orders p WHERE p.company_id=$1 ORDER BY p.production_date DESC,p.created_at DESC LIMIT 500`,[companyId]);return q.rows;});return res.json({success:true,data});}catch(e){return fail(res,e,"PRODUCTION_LIST_FAILED");}
  });
  r.post("/production",auth,requirePermission(pool,"production","create"),async(req,res)=>{
@@ -73,6 +73,42 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
    });
    return res.status(201).json({success:true,data});
   }catch(e){const code=(e as {code?:string})?.code;if(code==="INSUFFICIENT_STOCK")return res.status(409).json({success:false,error:{code,message:"Insufficient FIFO stock; production entry was not posted",available:(e as any).available,materialId:(e as any).materialId}});if(code==="INVALID_RM")return res.status(400).json({success:false,error:{code,message:"RM consumption must select active raw/bought-out/packing/consumable material"}});if(code==="INVALID_FG")return res.status(400).json({success:false,error:{code,message:"Production output must select an active Finished Good material"}});return fail(res,e,"PRODUCTION_CREATE_FAILED");}
+ });
+
+ r.get("/production/returns",auth,requirePermission(pool,"production","view"),async(req,res)=>{
+  try{const companyId=identity(req).companyId;const data=await tx(pool,companyId,async c=>{
+   const q=await c.query(`SELECT h.id,h.return_number,h.return_date,h.remarks,p.production_number,
+    COALESCE(json_agg(json_build_object('materialCode',m.material_code,'materialName',m.material_name,'lotNumber',s.lot_number,'quantity',l.quantity_returned,'unitCost',l.unit_cost)) FILTER(WHERE l.id IS NOT NULL),'[]'::json) lines
+    FROM production_return_headers h JOIN production_orders p ON p.id=h.production_id AND p.company_id=h.company_id
+    LEFT JOIN production_return_lines l ON l.return_id=h.id AND l.company_id=h.company_id
+    LEFT JOIN materials m ON m.id=l.material_id AND m.company_id=l.company_id
+    LEFT JOIN stock_lots s ON s.id=l.lot_id AND s.company_id=l.company_id
+    WHERE h.company_id=$1 GROUP BY h.id,p.id ORDER BY h.return_date DESC,h.created_at DESC LIMIT 500`,[companyId]);return q.rows;});return res.json({success:true,data});}
+  catch(e){return fail(res,e,"PRODUCTION_RETURN_LIST_FAILED");}
+ });
+ r.post("/production/returns",auth,requirePermission(pool,"production","create"),async(req,res)=>{
+  const {returnNumber,returnDate,productionId,remarks=null,lines}=req.body??{};
+  if(!textValue(returnNumber,60)||!validDate(returnDate)||!uuidPattern.test(productionId??"")||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(lines)||lines.length<1||lines.length>100||lines.some((x:any)=>!uuidPattern.test(x?.consumptionId??"")||!positive(x?.quantity)))
+   return res.status(400).json({success:false,error:{code:"INVALID_PRODUCTION_RETURN",message:"Enter return number/date, production batch and valid return quantities"}});
+  try{const companyId=identity(req).companyId,actorId=identity(req).userId;const data=await tx(pool,companyId,async c=>{
+   const header=await c.query("INSERT INTO production_return_headers(company_id,return_number,return_date,production_id,remarks,created_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,return_number,return_date",[companyId,returnNumber.trim().toUpperCase(),returnDate,productionId,remarks,actorId]);
+   const returned:any[]=[];let lineNo=0;
+   for(const line of lines){
+    const q=await c.query(`SELECT pc.id,pc.production_id,pc.material_id,pc.lot_id,pc.quantity_consumed,pc.unit_cost,s.lot_number
+     FROM production_consumptions pc JOIN stock_lots s ON s.id=pc.lot_id AND s.company_id=pc.company_id
+     WHERE pc.id=$1 AND pc.production_id=$2 AND pc.company_id=$3 FOR UPDATE OF pc,s`,[line.consumptionId,productionId,companyId]);
+    if(!q.rowCount){const e:any=new Error("CONSUMPTION_NOT_FOUND");e.code="CONSUMPTION_NOT_FOUND";throw e;}
+    const previous=await c.query("SELECT COALESCE(SUM(l.quantity_returned),0) total FROM production_return_lines l JOIN production_return_headers h ON h.id=l.return_id AND h.company_id=l.company_id WHERE l.company_id=$1 AND l.consumption_id=$2 AND h.status='posted'",[companyId,line.consumptionId]);
+    const remaining=Number(q.rows[0].quantity_consumed)-Number(previous.rows[0].total);
+    if(line.quantity>remaining+0.0005){const e:any=new Error("RETURN_EXCEEDS_CONSUMED");e.code="RETURN_EXCEEDS_CONSUMED";e.remaining=Math.max(0,remaining);throw e;}
+    await c.query("UPDATE stock_lots SET quantity_remaining=quantity_remaining+$1 WHERE id=$2 AND company_id=$3",[line.quantity,q.rows[0].lot_id,companyId]);
+    await c.query("INSERT INTO production_return_lines(company_id,return_id,production_id,consumption_id,material_id,lot_id,quantity_returned,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[companyId,header.rows[0].id,productionId,line.consumptionId,q.rows[0].material_id,q.rows[0].lot_id,line.quantity,q.rows[0].unit_cost]);
+    await c.query("INSERT INTO stock_ledger(company_id,material_id,lot_id,transaction_type,reference_type,reference_id,quantity_in,unit_cost,created_by) VALUES($1,$2,$3,'production_return','production_return',$4,$5,$6,$7)",[companyId,q.rows[0].material_id,q.rows[0].lot_id,header.rows[0].id,line.quantity,q.rows[0].unit_cost,actorId]);
+    returned.push({materialId:q.rows[0].material_id,lotNumber:q.rows[0].lot_number,quantity:line.quantity});
+   }
+   return {...header.rows[0],returned};
+  });return res.status(201).json({success:true,data});}
+  catch(e){const code=(e as {code?:string})?.code;if(code==="CONSUMPTION_NOT_FOUND")return res.status(400).json({success:false,error:{code,message:"Selected RM consumption does not belong to this production batch"}});if(code==="RETURN_EXCEEDS_CONSUMED")return res.status(409).json({success:false,error:{code,message:"Return quantity exceeds the unreturned consumed quantity",remaining:(e as any).remaining}});return fail(res,e,"PRODUCTION_RETURN_CREATE_FAILED");}
  });
  return r;
 }
