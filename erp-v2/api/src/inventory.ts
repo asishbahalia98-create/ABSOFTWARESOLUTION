@@ -136,11 +136,13 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
           `SELECT g.id,g.grn_number,g.grn_date,g.supplier_invoice_no,g.supplier_invoice_date,g.status,g.remarks,
                   s.supplier_code,s.supplier_name,
                   COALESCE(json_agg(json_build_object('lineId',l.id,'materialCode',m.material_code,'materialName',m.material_name,
-                    'lotNumber',l.lot_number,'quantity',l.quantity_received,'unitCost',l.unit_cost))
+                    'lotNumber',l.lot_number,'quantity',l.quantity_received,'unitCost',l.unit_cost,'qaStatus',COALESCE(qw.status,'pending'),'warehouseCode',sl.location_code))
                     FILTER (WHERE l.id IS NOT NULL),'[]'::json) AS lines
            FROM grn_headers g JOIN suppliers s ON s.id=g.supplier_id AND s.company_id=g.company_id
            LEFT JOIN grn_lines l ON l.grn_id=g.id AND l.company_id=g.company_id
            LEFT JOIN materials m ON m.id=l.material_id AND m.company_id=l.company_id
+            LEFT JOIN qa_work_items qw ON qw.company_id=l.company_id AND qw.source_type='grn_incoming' AND qw.source_line_id=l.id
+            LEFT JOIN stock_lots sl ON sl.company_id=l.company_id AND sl.grn_line_id=l.id
            WHERE g.company_id=$1 GROUP BY g.id,s.id ORDER BY g.grn_date DESC,g.created_at DESC LIMIT 500`,
           [companyId]
         );
