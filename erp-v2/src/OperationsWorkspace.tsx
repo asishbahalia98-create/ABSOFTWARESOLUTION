@@ -32,7 +32,7 @@ export default function OperationsWorkspace({token,mode}:{token:string;mode:stri
   else if(mode==="Masters"){setCatalog(await request("/masters/catalog")??{materials:[],suppliers:[],customers:[]});}
   else if(mode==="Company Settings"){setCompany(await request("/company"));}
   else if(mode==="Daily Tasks"){setTasks(await request("/tasks")??[]);}
-  else if(mode==="Quality Control"){const [q,m,qa,store,loc]=await Promise.all([request("/quality"),request("/quality/materials"),request("/qa/queue"),request("/store/queue"),request("/warehouse/locations")]);setRows(q??[]);setMaterials(m??[]);setQaQueue(qa??[]);setStoreQueue(store??[]);setWarehouseLocations(loc??[]);}
+  else if(mode==="Quality Control"){const [q,m,qa,store,loc]=await Promise.all([request("/quality"),request("/quality/materials"),request("/qa/queue"),request("/store/queue").catch(()=>[]),request("/warehouse/locations").catch(()=>[])]);setRows(q??[]);setMaterials(m??[]);setQaQueue(qa??[]);setStoreQueue(store??[]);setWarehouseLocations(loc??[]);}
   else if(mode==="Machines"){setRows(await request("/machines")??[]);}
   else if(mode==="Reports"){setDashboard(await request("/reports/dashboard"));setRows(await request("/reports/dispatch"));}
  }catch(e){setError(e instanceof Error?e.message:"Unable to load module data");}finally{setLoading(false);}},[request,mode]);
