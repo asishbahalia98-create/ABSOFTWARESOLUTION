@@ -131,8 +131,8 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
     if(!production.rowCount){const e:any=new Error("PRODUCTION_NOT_FOUND");e.code="PRODUCTION_NOT_FOUND";throw e;}
    }
    const header=issueMode
-    ?await c.query("INSERT INTO production_return_headers(company_id,return_number,return_date,issue_id,machine_id,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,'pending_store',$7) RETURNING id,return_number,return_date",[companyId,returnNumber.trim().toUpperCase(),returnDate,issueId,actualMachineId,remarks,actorId])
-    :await c.query("INSERT INTO production_return_headers(company_id,return_number,return_date,production_id,machine_id,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,'pending_store',$7) RETURNING id,return_number,return_date",[companyId,returnNumber.trim().toUpperCase(),returnDate,productionId,actualMachineId,remarks,actorId]);
+    ?await c.query("INSERT INTO production_return_headers(company_id,return_number,return_date,issue_id,machine_id,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,'pending_qa',$7) RETURNING id,return_number,return_date",[companyId,returnNumber.trim().toUpperCase(),returnDate,issueId,actualMachineId,remarks,actorId])
+    :await c.query("INSERT INTO production_return_headers(company_id,return_number,return_date,production_id,machine_id,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,'pending_qa',$7) RETURNING id,return_number,return_date",[companyId,returnNumber.trim().toUpperCase(),returnDate,productionId,actualMachineId,remarks,actorId]);
    const returned:any[]=[];
    for(const line of lines){
     let materialId:string,lotId:string,unitCost:number,lotNumber:string,productionForLine:string|null=null,consumptionId:string|null=null,issueLineId:string|null=null;
