@@ -8,8 +8,8 @@ type PlanLine={partId:string;plannedQuantity:string};
 type Bom={id:string;part_id:string;material_code:string;material_name:string;short_weight:string;revision:number;status:string;lines:any[]};
 type Machine={id:string;machine_code:string;machine_name:string};
 type Plan={id:string;plan_number:string;plan_date:string;status:string;lines:any[];requisition?:any};
-export default function PPCWorkspace({token}:{token:string}){
- const [tab,setTab]=useState("BOM Master"),[parts,setParts]=useState<Part[]>([]),[materials,setMaterials]=useState<Rm[]>([]),[machines,setMachines]=useState<Machine[]>([]),[boms,setBoms]=useState<Bom[]>([]),[plans,setPlans]=useState<Plan[]>([]);
+export default function PPCWorkspace({token,initialTab="BOM Master"}:{token:string;initialTab?:string}){
+ const [tab,setTab]=useState(initialTab),[parts,setParts]=useState<Part[]>([]),[materials,setMaterials]=useState<Rm[]>([]),[machines,setMachines]=useState<Machine[]>([]),[boms,setBoms]=useState<Bom[]>([]),[plans,setPlans]=useState<Plan[]>([]);
  const [partId,setPartId]=useState(""),[shortWeight,setShortWeight]=useState(""),[bomLines,setBomLines]=useState<BomLine[]>([{materialId:"",quantityPerPiece:"",scrapPercent:"0"}]);
  const [planNumber,setPlanNumber]=useState(""),[planDate,setPlanDate]=useState(new Date().toISOString().slice(0,10)),[planLines,setPlanLines]=useState<PlanLine[]>([{partId:"",plannedQuantity:""}]);
  const [productionPlanId,setProductionPlanId]=useState(""),[productionNumber,setProductionNumber]=useState(""),[productionDate,setProductionDate]=useState(new Date().toISOString().slice(0,10)),[machineName,setMachineName]=useState(""),[supervisor,setSupervisor]=useState(""),[outputLines,setOutputLines]=useState<any[]>([]);
