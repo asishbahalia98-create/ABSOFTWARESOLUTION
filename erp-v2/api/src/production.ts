@@ -77,7 +77,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
 
  r.get("/production/returns",auth,requirePermission(pool,"production","view"),async(req,res)=>{
   try{const companyId=identity(req).companyId;const data=await tx(pool,companyId,async c=>{
-   const q=await c.query(`SELECT h.id,h.return_number,h.return_date,h.remarks,p.production_number,
+   const q=await c.query(`SELECT h.id,h.return_number,h.return_date,h.remarks,p.production_number,p.machine_name,
     COALESCE(json_agg(json_build_object('materialCode',m.material_code,'materialName',m.material_name,'lotNumber',s.lot_number,'quantity',l.quantity_returned,'unitCost',l.unit_cost)) FILTER(WHERE l.id IS NOT NULL),'[]'::json) lines
     FROM production_return_headers h JOIN production_orders p ON p.id=h.production_id AND p.company_id=h.company_id
     LEFT JOIN production_return_lines l ON l.return_id=h.id AND l.company_id=h.company_id
