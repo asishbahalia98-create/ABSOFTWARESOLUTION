@@ -2,10 +2,16 @@ import express from "express";
 import helmet from "helmet";
 import cors from "cors";
 import { Pool } from "pg";
+import bcrypt from "bcryptjs";
+import { authenticate, issueToken, requirePermission } from "./auth.js";
 
 const app = express();
 const port = Number(process.env.PORT ?? 4000);
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 15 });
+const auth = authenticate(pool);
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const passwordOk = (value: unknown): value is string =>
+  typeof value === "string" && value.length >= 10 && value.length <= 200;
 
 app.disable("x-powered-by");
 app.use(helmet());
@@ -19,6 +25,183 @@ app.get("/api/v1/health", async (_req, res) => {
   } catch {
     res.status(503).json({ success: false, error: { code: "DATABASE_UNAVAILABLE", message: "Database connection unavailable" } });
   }
+});
+
+// First company + first administrator. Keep BOOTSTRAP_SECRET private and rotate it after setup.
+app.post("/api/v1/setup/bootstrap", async (req, res) => {
+  const suppliedSecret = req.header("x-bootstrap-secret");
+  if (!process.env.BOOTSTRAP_SECRET || suppliedSecret !== process.env.BOOTSTRAP_SECRET) {
+    return res.status(403).json({ success: false, error: { code: "BOOTSTRAP_FORBIDDEN", message: "Setup authorization failed" } });
+  }
+  const { companyName, companyCode, fullName, email, password } = req.body ?? {};
+  if (![companyName, companyCode, fullName].every(v => typeof v === "string" && v.trim()) ||
+      typeof email !== "string" || !emailPattern.test(email) || !passwordOk(password)) {
+    return res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "Company, administrator details, valid email and a password of at least 10 characters are required" } });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const existing = await client.query("SELECT 1 FROM companies LIMIT 1");
+    if (existing.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ success: false, error: { code: "ALREADY_INITIALIZED", message: "ERP setup has already been initialized" } });
+    }
+    const company = await client.query(
+      "INSERT INTO companies(company_code,company_name) VALUES($1,$2) RETURNING id",
+      [companyCode.trim().toUpperCase(), companyName.trim()]
+    );
+    const user = await client.query(
+      "INSERT INTO app_users(full_name,email,password_hash) VALUES($1,lower($2),$3) RETURNING id",
+      [fullName.trim(), email.trim(), await bcrypt.hash(password, 12)]
+    );
+    const role = await client.query(
+      "INSERT INTO roles(company_id,role_name,role_code,is_system_role) VALUES($1,'Company Admin','company_admin',true) RETURNING id",
+      [company.rows[0].id]
+    );
+    const membership = await client.query(
+      "INSERT INTO company_users(company_id,user_id,role_id) VALUES($1,$2,$3) RETURNING id",
+      [company.rows[0].id, user.rows[0].id, role.rows[0].id]
+    );
+    await client.query(
+      "INSERT INTO role_module_permissions(role_id,module_id,can_view,can_create,can_edit,can_approve,can_export) SELECT $1,id,true,true,true,true,true FROM modules ON CONFLICT DO NOTHING",
+      [role.rows[0].id]
+    );
+    await client.query("COMMIT");
+    const token = issueToken({ userId: user.rows[0].id, companyId: company.rows[0].id, companyUserId: membership.rows[0].id, roleId: role.rows[0].id, roleCode: "company_admin" });
+    return res.status(201).json({ success: true, data: { token, user: { id: user.rows[0].id, fullName: fullName.trim(), email: email.trim().toLowerCase() }, company: { id: company.rows[0].id, code: companyCode.trim().toUpperCase(), name: companyName.trim() } } });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    const pgError = error as { code?: string };
+    if (pgError.code === "23505") return res.status(409).json({ success: false, error: { code: "DUPLICATE_VALUE", message: "Company code or email already exists" } });
+    return res.status(500).json({ success: false, error: { code: "SETUP_FAILED", message: "Unable to initialize ERP" } });
+  } finally { client.release(); }
+});
+
+app.post("/api/v1/auth/login", async (req, res) => {
+  const { companyCode, email, password } = req.body ?? {};
+  if (typeof companyCode !== "string" || typeof email !== "string" || typeof password !== "string") {
+    return res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "Company code, email and password are required" } });
+  }
+  try {
+    const result = await pool.query(
+      `SELECT u.id AS user_id,u.full_name,u.email,u.password_hash,
+              c.id AS company_id,c.company_code,c.company_name,
+              cu.id AS company_user_id,cu.status AS membership_status,
+              r.id AS role_id,r.role_code
+       FROM app_users u
+       JOIN company_users cu ON cu.user_id=u.id
+       JOIN companies c ON c.id=cu.company_id
+       JOIN roles r ON r.id=cu.role_id
+       WHERE lower(u.email)=lower($1) AND upper(c.company_code)=upper($2)
+         AND u.status='active' AND cu.status='active' AND c.status='active'
+       LIMIT 1`,
+      [email.trim(), companyCode.trim()]
+    );
+    const row = result.rows[0];
+    if (!row?.password_hash || !(await bcrypt.compare(password, row.password_hash))) {
+      return res.status(401).json({ success: false, error: { code: "LOGIN_FAILED", message: "Company code, email or password is incorrect" } });
+    }
+    await pool.query("UPDATE app_users SET last_login_at=now() WHERE id=$1", [row.user_id]);
+    const token = issueToken({ userId: row.user_id, companyId: row.company_id, companyUserId: row.company_user_id, roleId: row.role_id, roleCode: row.role_code });
+    return res.json({ success: true, data: { token, user: { id: row.user_id, fullName: row.full_name, email: row.email, role: row.role_code }, company: { id: row.company_id, code: row.company_code, name: row.company_name } } });
+  } catch {
+    return res.status(500).json({ success: false, error: { code: "LOGIN_UNAVAILABLE", message: "Unable to sign in right now" } });
+  }
+});
+
+app.get("/api/v1/auth/me", auth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT u.id,u.full_name,u.email,c.id AS company_id,c.company_code,c.company_name,
+              r.role_code
+       FROM app_users u JOIN company_users cu ON cu.user_id=u.id
+       JOIN companies c ON c.id=cu.company_id JOIN roles r ON r.id=cu.role_id
+       WHERE u.id=$1 AND cu.id=$2 AND cu.company_id=$3 AND cu.status='active'`,
+      [req.auth!.userId, req.auth!.companyUserId, req.auth!.companyId]
+    );
+    if (!result.rowCount) return res.status(401).json({ success: false, error: { code: "MEMBERSHIP_INACTIVE", message: "Company access is no longer active" } });
+    return res.json({ success: true, data: result.rows[0] });
+  } catch {
+    return res.status(500).json({ success: false, error: { code: "PROFILE_FAILED", message: "Unable to load profile" } });
+  }
+});
+
+app.get("/api/v1/access/modules", auth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT m.module_code,m.module_name,
+              COALESCE(p.can_view,false) AS can_view,
+              COALESCE(p.can_create,false) AS can_create,
+              COALESCE(p.can_edit,false) AS can_edit,
+              COALESCE(p.can_approve,false) AS can_approve,
+              COALESCE(p.can_export,false) AS can_export
+       FROM modules m LEFT JOIN role_module_permissions p
+         ON p.module_id=m.id AND p.role_id=$1
+       ORDER BY m.module_name`,
+      [req.auth!.roleId]
+    );
+    const modules = req.auth!.roleCode === "company_admin"
+      ? result.rows.map(row => ({ ...row, can_view: true, can_create: true, can_edit: true, can_approve: true, can_export: true }))
+      : result.rows;
+    return res.json({ success: true, data: modules });
+  } catch {
+    return res.status(500).json({ success: false, error: { code: "ACCESS_LOAD_FAILED", message: "Unable to load module permissions" } });
+  }
+});
+
+// Company administrators can create sub-users and choose each module's actions.
+app.post("/api/v1/users", auth, requirePermission(pool, "user_management", "create"), async (req, res) => {
+  const { fullName, email, password, permissions } = req.body ?? {};
+  if (typeof fullName !== "string" || !fullName.trim() || typeof email !== "string" ||
+      !emailPattern.test(email) || !passwordOk(password) || !Array.isArray(permissions)) {
+    return res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "Name, valid email, password (minimum 10 characters) and permissions are required" } });
+  }
+  const allowedActions = ["view", "create", "edit", "approve", "export"];
+  const seen = new Set<string>();
+  for (const item of permissions) {
+    if (!item || typeof item.moduleCode !== "string" || seen.has(item.moduleCode) ||
+        allowedActions.some(action => item[action] !== undefined && typeof item[action] !== "boolean")) {
+      return res.status(400).json({ success: false, error: { code: "INVALID_PERMISSION", message: "Permission list contains an invalid or duplicate module" } });
+    }
+    seen.add(item.moduleCode);
+    if (["create", "edit", "approve", "export"].some(action => item[action] === true) && item.view !== true) {
+      return res.status(400).json({ success: false, error: { code: "VIEW_REQUIRED", message: "View permission is required for other actions" } });
+    }
+    if (item.moduleCode === "user_management" && item.create === true) {
+      return res.status(400).json({ success: false, error: { code: "ADMIN_ONLY", message: "Sub-users cannot grant user-management access" } });
+    }
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.company_id',$1,true)", [req.auth!.companyId]);
+    const user = await client.query(
+      "INSERT INTO app_users(full_name,email,password_hash) VALUES($1,lower($2),$3) RETURNING id",
+      [fullName.trim(), email.trim(), await bcrypt.hash(password, 12)]
+    );
+    const role = await client.query(
+      "INSERT INTO roles(company_id,role_name,role_code,is_system_role) VALUES($1,$2,'sub_user',false) RETURNING id",
+      [req.auth!.companyId, `Sub User ${Date.now()}`]
+    );
+    const membership = await client.query(
+      "INSERT INTO company_users(company_id,user_id,role_id) VALUES($1,$2,$3) RETURNING id",
+      [req.auth!.companyId, user.rows[0].id, role.rows[0].id]
+    );
+    for (const item of permissions) {
+      await client.query(
+        `INSERT INTO role_module_permissions(role_id,module_id,can_view,can_create,can_edit,can_approve,can_export)
+         SELECT $1,id,$3,$4,$5,$6,$7 FROM modules WHERE module_code=$2`,
+        [role.rows[0].id, item.moduleCode, item.view === true, item.create === true, item.edit === true, item.approve === true, item.export === true]
+      );
+    }
+    await client.query("COMMIT");
+    return res.status(201).json({ success: true, data: { userId: user.rows[0].id, companyUserId: membership.rows[0].id, role: "sub_user" } });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    const pgError = error as { code?: string };
+    if (pgError.code === "23505") return res.status(409).json({ success: false, error: { code: "DUPLICATE_EMAIL", message: "This email is already registered" } });
+    return res.status(500).json({ success: false, error: { code: "USER_CREATE_FAILED", message: "Unable to create sub-user" } });
+  } finally { client.release(); }
 });
 
 app.listen(port, "0.0.0.0", () => {
