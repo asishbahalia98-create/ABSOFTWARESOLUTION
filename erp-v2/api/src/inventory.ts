@@ -545,6 +545,23 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
     }catch(error){const code=(error as {code?:string})?.code;if(code==="FG_CUSTOMER_NOT_FOUND")return res.status(400).json({success:false,error:{code,message:"Select an active customer from this company"}});return sendError(res,error,"FG_PART_CREATE_FAILED");}
   });
 
+  router.delete("/fg/parts/:id", auth, requirePermission(pool,"inventory","create"), async(req,res)=>{
+    if(!uuidPattern.test(String(req.params.id)))return res.status(400).json({success:false,error:{code:"INVALID_FG_PART_ID",message:"Invalid FG part id"}});
+    try{const companyId=identity(req).companyId;const result=await inCompanyTransaction(pool,companyId,async client=>{
+      const part=await client.query("SELECT id FROM materials WHERE company_id=$1 AND id=$2 AND category='finished_good' FOR UPDATE",[companyId,req.params.id]);
+      if(!part.rowCount){const e:any=new Error("FG_PART_NOT_FOUND");e.code="FG_PART_NOT_FOUND";throw e;}
+      const refs=await client.query(`SELECT
+        EXISTS(SELECT 1 FROM stock_lots WHERE company_id=$1 AND material_id=$2) AS has_lots,
+        EXISTS(SELECT 1 FROM stock_ledger WHERE company_id=$1 AND material_id=$2) AS has_ledger,
+        EXISTS(SELECT 1 FROM fg_monthly_schedules WHERE company_id=$1 AND material_id=$2) AS has_schedule,
+        EXISTS(SELECT 1 FROM ppc_boms WHERE company_id=$1 AND part_id=$2) AS has_bom`,[companyId,req.params.id]);
+      if(Object.values(refs.rows[0]).some(Boolean)){const e:any=new Error("FG_PART_IN_USE");e.code="FG_PART_IN_USE";throw e;}
+      await client.query("UPDATE materials SET status='inactive' WHERE company_id=$1 AND id=$2",[companyId,req.params.id]);
+      return {id:req.params.id,status:"inactive"};
+    });return res.json({success:true,data:result});}
+    catch(error){const code=(error as any)?.code;if(code==="FG_PART_NOT_FOUND")return res.status(404).json({success:false,error:{code,message:"FG part not found"}});if(code==="FG_PART_IN_USE")return res.status(409).json({success:false,error:{code,message:"Part has stock, ledger, schedule or BOM history; it cannot be deleted"}});return sendError(res,error,"FG_PART_DELETE_FAILED");}
+  });
+
   router.get("/fg/schedules", auth, requirePermission(pool,"inventory","view"), async(req,res)=>{
     try{const companyId=identity(req).companyId;const data=await inCompanyTransaction(pool,companyId,async client=>(await client.query(
       `SELECT s.id,s.material_id,s.schedule_month,s.scheduled_quantity,s.remarks,m.material_code AS part_number,m.material_name AS part_name,m.unit,c.customer_name
@@ -571,6 +588,15 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
     catch(error){const code=(error as {code?:string})?.code;if(code==="FG_PART_NOT_FOUND")return res.status(400).json({success:false,error:{code,message:"Selected finished-good part is not active in this company"}});return sendError(res,error,"FG_SCHEDULE_SAVE_FAILED");}
   });
 
+  router.delete("/fg/schedules/:id", auth, requirePermission(pool,"inventory","create"), async(req,res)=>{
+    if(!uuidPattern.test(String(req.params.id)))return res.status(400).json({success:false,error:{code:"INVALID_SCHEDULE_ID",message:"Invalid schedule id"}});
+    try{const companyId=identity(req).companyId;const result=await inCompanyTransaction(pool,companyId,async client=>{
+      const d=await client.query("DELETE FROM fg_monthly_schedules WHERE company_id=$1 AND id=$2 RETURNING id",[companyId,req.params.id]);
+      if(!d.rowCount){const e:any=new Error("FG_SCHEDULE_NOT_FOUND");e.code="FG_SCHEDULE_NOT_FOUND";throw e;}return d.rows[0];
+    });return res.json({success:true,data:result});}
+    catch(error){if((error as any)?.code==="FG_SCHEDULE_NOT_FOUND")return res.status(404).json({success:false,error:{code:"FG_SCHEDULE_NOT_FOUND",message:"Schedule not found"}});return sendError(res,error,"FG_SCHEDULE_DELETE_FAILED");}
+  });
+
   router.get("/fg/stock", auth, requirePermission(pool,"inventory","view"), async(req,res)=>{
     try{const companyId=identity(req).companyId;const data=await inCompanyTransaction(pool,companyId,async client=>(await client.query(
       `SELECT m.id AS material_id,m.material_code AS part_number,m.material_name AS part_name,m.unit,c.customer_name,
@@ -592,7 +618,10 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
          WHERE fs.company_id=m.company_id AND fs.material_id=m.id AND fs.schedule_month=date_trunc('month',CURRENT_DATE)::date
          LIMIT 1) s ON true
        WHERE m.company_id=$1 AND m.category='finished_good' AND m.status='active'
-       GROUP BY m.id,c.customer_name,s.scheduled_quantity ORDER BY m.material_code`,[companyId])).rows);
+       GROUP BY m.id,c.customer_name,s.scheduled_quantity ORDER BY m.material_code`,[companyId])).rows.map(row=>{
+        const daily=Number(row.average_daily_demand),coverage=daily>0?Number(row.closing_stock)/daily:null;
+        return {...row,stock_status:coverage===null?"no_schedule":coverage<Number(row.minimum_coverage_days)?"red":coverage>Number(row.maximum_coverage_days)?"green":"yellow"};
+      });
       return res.json({success:true,data});
     }catch(error){return sendError(res,error,"FG_STOCK_LIST_FAILED");}
   });
