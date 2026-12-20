@@ -5,6 +5,7 @@ type Material = { id:string; material_code:string; material_name:string; categor
 type Supplier = { id:string; supplier_code:string; supplier_name:string; gstin:string|null; phone:string|null; email:string|null; address:string|null; status:string };
 type GrnLine = { lineId:string; materialCode:string; materialName:string; lotNumber:string; quantity:number|string; unitCost:number|string };
 type Grn = { id:string; grn_number:string; grn_date:string; supplier_code:string; supplier_name:string; status:string; lines:GrnLine[] };
+type Issue = { id:string; issue_number:string; issue_date:string; issue_to:string; status:string; lines:{lineId:string;materialCode:string;materialName:string;unit:string;lotNumber:string;quantity:number|string;unitCost:number|string}[] };
 type ModuleAccess = { module_code:string; can_create:boolean };
 type StockLot = { material_id:string; material_code:string; material_name:string; unit:string; lot_id:string|null; lot_number:string|null; received_at:string|null; quantity_remaining:string|null; unit_cost:string|null; total_stock:string };
 
@@ -16,6 +17,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   const [materials,setMaterials] = useState<Material[]>([]);
   const [suppliers,setSuppliers] = useState<Supplier[]>([]);
   const [grns,setGrns] = useState<Grn[]>([]);
+  const [issues,setIssues] = useState<Issue[]>([]);
   const [lots,setLots] = useState<StockLot[]>([]);
   const [access,setAccess] = useState<Record<string,ModuleAccess>>({});
   const [loading,setLoading] = useState(false);
@@ -26,6 +28,8 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   const [supplierForm,setSupplierForm] = useState({ supplierCode:"",supplierName:"",gstin:"",phone:"",email:"",address:"" });
   const [grnForm,setGrnForm] = useState({ grnNumber:"",grnDate:new Date().toISOString().slice(0,10),supplierId:"",supplierInvoiceNo:"",supplierInvoiceDate:"",remarks:"" });
   const [lines,setLines] = useState([{ materialId:"",lotNumber:"",quantity:"",unitCost:"0" }]);
+  const [issueForm,setIssueForm] = useState({ issueNumber:"",issueDate:new Date().toISOString().slice(0,10),issueTo:"",purpose:"",remarks:"" });
+  const [issueLines,setIssueLines] = useState([{ materialId:"",quantity:"" }]);
 
   const request = useCallback(async (path:string, init:RequestInit = {}) => {
     const response = await fetch(`${API}/api/v1${path}`, { ...init, headers:headers(token) });
@@ -37,14 +41,15 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
-      const [m,s,g,l,a] = await Promise.all([
+      const [m,s,g,l,i,a] = await Promise.all([
         request("/materials"),
         request("/suppliers").catch(e=>{ if(mode==="Purchase") throw e; return []; }),
         request("/grns").catch(e=>{ if(mode==="Purchase") throw e; return []; }),
         request("/stock/fifo").catch(e=>{ if(mode==="Inventory") throw e; return []; }),
+        request("/issues").catch(e=>{ if(mode==="Inventory") throw e; return []; }),
         request("/access/modules")
       ]);
-      setMaterials(m ?? []); setSuppliers(s ?? []); setGrns(g ?? []); setLots(l ?? []);
+      setMaterials(m ?? []); setSuppliers(s ?? []); setGrns(g ?? []); setLots(l ?? []); setIssues(i ?? []);
       setAccess(Object.fromEntries((a ?? []).map((item:ModuleAccess)=>[item.module_code,item])));
     } catch(e) { setError(e instanceof Error ? e.message : "Data load failed"); }
     finally { setLoading(false); }
@@ -84,6 +89,16 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
     } catch(e) { setError(e instanceof Error?e.message:"Unable to save supplier"); }
   }
 
+  async function submitIssue(e:FormEvent) {
+    e.preventDefault(); setError(""); setNotice("");
+    try {
+      const result = await request("/issues",{method:"POST",body:JSON.stringify({...issueForm,purpose:issueForm.purpose||null,remarks:issueForm.remarks||null,lines:issueLines.map(x=>({...x,quantity:Number(x.quantity)}))})});
+      setIssueForm({issueNumber:"",issueDate:new Date().toISOString().slice(0,10),issueTo:"",purpose:"",remarks:""});
+      setIssueLines([{materialId:"",quantity:""}]); setShowForm(false);
+      setNotice("Material issue posted. FIFO lots deducted: "+(result.allocations??[]).map((x:{lotNumber:string;quantity:number})=>x.lotNumber+" ("+x.quantity+")").join(", ")); await load();
+    } catch(e) { setError(e instanceof Error?e.message:"Unable to post material issue"); }
+  }
+
   async function submitGrn(e:FormEvent) {
     e.preventDefault(); setError(""); setNotice("");
     try {
@@ -96,11 +111,11 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
     } catch(e) { setError(e instanceof Error?e.message:"Unable to post GRN"); }
   }
 
-  const tabs = mode==="Inventory" ? ["Materials","FIFO Stock"] : ["GRN Inward","Suppliers"];
+  const tabs = mode==="Inventory" ? ["Materials","FIFO Stock","Material Issue"] : ["GRN Inward","Suppliers"];
   return <section className="workspace-panel">
     <div className="workspace-toolbar">
       <div className="workspace-tabs">{tabs.map(x=><button key={x} className={tab===x?"active":""} onClick={()=>{setTab(x);setShowForm(false);setError("");}}>{x}</button>)}</div>
-      <div className="workspace-actions"><button className="outline-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Refresh</button>{canCreate && <button className="primary-btn" onClick={()=>{setShowForm(v=>!v);setError("");}}><Plus size={16}/>{showForm?"Close form":tab==="Materials"?"Add material":tab==="Suppliers"?"Add supplier":"Create GRN"}</button>}</div>
+      <div className="workspace-actions"><button className="outline-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Refresh</button>{canCreate && <button className="primary-btn" onClick={()=>{setShowForm(v=>!v);setError("");}}><Plus size={16}/>{showForm?"Close form":tab==="Materials"?"Add material":tab==="Suppliers"?"Add supplier":tab==="Material Issue"?"New material issue":"Create GRN"}</button>}</div>
     </div>
     {error && <div className="workspace-alert error"><AlertCircle size={16}/>{error}</div>}
     {notice && <div className="workspace-alert success">{notice}</div>}
@@ -125,6 +140,23 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
         <Field label="Address"><input value={supplierForm.address} onChange={e=>setSupplierForm({...supplierForm,address:e.target.value})}/></Field>
       </div><button className="primary-btn" type="submit">Save supplier</button>
     </form>}
+    {showForm && tab==="Material Issue" && <form className="workspace-form" onSubmit={submitIssue}>
+      <h3>New material issue · FIFO allocation</h3><div className="form-grid">
+        <Field label="Issue number"><input required value={issueForm.issueNumber} onChange={e=>setIssueForm({...issueForm,issueNumber:e.target.value})}/></Field>
+        <Field label="Issue date"><input required type="date" value={issueForm.issueDate} onChange={e=>setIssueForm({...issueForm,issueDate:e.target.value})}/></Field>
+        <Field label="Issued to / department"><input required value={issueForm.issueTo} onChange={e=>setIssueForm({...issueForm,issueTo:e.target.value})}/></Field>
+        <Field label="Purpose"><input value={issueForm.purpose} onChange={e=>setIssueForm({...issueForm,purpose:e.target.value})}/></Field>
+        <Field label="Remarks"><input value={issueForm.remarks} onChange={e=>setIssueForm({...issueForm,remarks:e.target.value})}/></Field>
+      </div>
+      <div className="grn-lines-head"><b>Required materials</b><button type="button" className="text-link" onClick={()=>setIssueLines(old=>[...old,{materialId:"",quantity:""}])}>+ Add line</button></div>
+      {issueLines.map((line,index)=><div className="grn-line" key={index}>
+        <Field label="Material"><select required value={line.materialId} onChange={e=>setIssueLines(old=>old.map((x,i)=>i===index?{...x,materialId:e.target.value}:x))}><option value="">Select material</option>{materials.map(m=><option key={m.id} value={m.id}>{m.material_code} · {m.material_name}</option>)}</select></Field>
+        <Field label="Issue quantity"><input required type="number" min="0.001" step="0.001" value={line.quantity} onChange={e=>setIssueLines(old=>old.map((x,i)=>i===index?{...x,quantity:e.target.value}:x))}/></Field>
+        {issueLines.length>1 && <button type="button" className="remove-line" onClick={()=>setIssueLines(old=>old.filter((_,i)=>i!==index))}>Remove</button>}
+      </div>)}
+      <p className="workspace-footnote">FIFO rule: oldest available lot is consumed first. Insufficient stock blocks the complete issue; partial posting is not allowed.</p>
+      <button className="primary-btn" type="submit">Post issue & deduct stock</button>
+    </form>}
     {showForm && tab==="GRN Inward" && <form className="workspace-form" onSubmit={submitGrn}>
       <h3>New goods receipt note</h3><div className="form-grid">
         <Field label="GRN number"><input required value={grnForm.grnNumber} onChange={e=>setGrnForm({...grnForm,grnNumber:e.target.value})}/></Field>
@@ -147,6 +179,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
     {loading && <div className="workspace-empty">Loading company records…</div>}
     {!loading && tab==="Materials" && <div className="workspace-table"><table><thead><tr><th>Code</th><th>Material</th><th>Category</th><th>Unit</th><th>Min / Reorder</th><th>Available stock</th><th>Status</th></tr></thead><tbody>{materials.map(m=><tr key={m.id}><td><b>{m.material_code}</b></td><td>{m.material_name}</td><td>{m.category.replaceAll("_"," ")}</td><td>{m.unit}</td><td>{m.minimum_stock} / {m.reorder_level}</td><td>{stockByMaterial.get(m.id)?.total_stock ?? "0"}</td><td><span className="status accepted">{m.status}</span></td></tr>)}</tbody></table>{!materials.length&&<div className="workspace-empty"><Boxes/>No material records yet. Add the first material master record.</div>}</div>}
     {!loading && tab==="FIFO Stock" && <div className="workspace-table"><table><thead><tr><th>Material</th><th>Lot</th><th>Received</th><th>Available</th><th>Unit cost</th><th>FIFO order</th></tr></thead><tbody>{lots.map((l,i)=><tr key={l.lot_id??l.material_id}><td><b>{l.material_code}</b><small>{l.material_name}</small></td><td>{l.lot_number??"—"}</td><td>{l.received_at?new Date(l.received_at).toLocaleDateString():"—"}</td><td>{l.quantity_remaining??"0"} {l.unit}</td><td>{l.unit_cost??"—"}</td><td><span className="status accepted">{l.lot_id?i+1:"No stock"}</span></td></tr>)}</tbody></table>{!lots.length&&<div className="workspace-empty">No available stock lots yet.</div>}</div>}
+    {!loading && tab==="Material Issue" && <div className="workspace-table"><table><thead><tr><th>Issue no.</th><th>Date</th><th>Issued to</th><th>Material / FIFO lot allocation</th><th>Status</th></tr></thead><tbody>{issues.map(x=><tr key={x.id}><td><b>{x.issue_number}</b></td><td>{new Date(x.issue_date).toLocaleDateString()}</td><td>{x.issue_to}</td><td>{x.lines?.map((line,index)=><div key={line.lineId??index}>{line.materialCode} · {line.quantity} {line.unit} <small>Lot {line.lotNumber}</small></div>)}</td><td><span className="status accepted">{x.status}</span></td></tr>)}</tbody></table>{!issues.length&&<div className="workspace-empty"><ClipboardList/>No material issues yet. Post a GRN first to create available FIFO stock.</div>}</div>}
     {!loading && tab==="Suppliers" && <div className="workspace-table"><table><thead><tr><th>Code</th><th>Supplier</th><th>GSTIN</th><th>Phone</th><th>Email</th><th>Status</th></tr></thead><tbody>{suppliers.map(s=><tr key={s.id}><td><b>{s.supplier_code}</b></td><td>{s.supplier_name}</td><td>{s.gstin??"—"}</td><td>{s.phone??"—"}</td><td>{s.email??"—"}</td><td><span className="status accepted">{s.status}</span></td></tr>)}</tbody></table>{!suppliers.length&&<div className="workspace-empty"><Truck/>No supplier records yet.</div>}</div>}
     {!loading && tab==="GRN Inward" && <div className="workspace-table"><table><thead><tr><th>GRN no.</th><th>Date</th><th>Supplier</th><th>Items</th><th>Status</th></tr></thead><tbody>{grns.map(g=><tr key={g.id}><td><b>{g.grn_number}</b></td><td>{new Date(g.grn_date).toLocaleDateString()}</td><td>{g.supplier_code} · {g.supplier_name}</td><td>{g.lines?.length??0} line(s)</td><td><span className="status accepted">{g.status}</span></td></tr>)}</tbody></table>{!grns.length&&<div className="workspace-empty"><ClipboardList/>No GRN records yet. Add a supplier and material before posting the first GRN.</div>}</div>}
     <div className="workspace-footnote">Company-scoped records · API permission checks enabled · FIFO lots are ordered by received date.</div>
