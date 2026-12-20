@@ -197,3 +197,115 @@ footer{color:#708ba9}
  
 /* Use the same AB signature mark across the application chrome */
 .brand-mark-svg{width:42px;height:42px;filter:drop-shadow(0 5px 12px #238bdf40)}
+
+
+/* ===== AB full ERP liquid-glass + working launch animation ===== */
+.ab-auth-screen{display:grid;place-items:center;padding:clamp(14px,3vw,36px);min-height:100svh}
+.intro-scene{position:relative;width:min(100%,900px);min-height:min(760px,calc(100svh - 48px));display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;text-align:center;padding:28px 18px 54px;isolation:isolate}
+.intro-scene:before{content:"";position:absolute;inset:8% 8% 12%;z-index:-1;border:1px solid #5bcaff22;border-radius:48%;box-shadow:0 0 0 24px #46baff08,0 0 90px #168bff18,inset 0 0 90px #168bff0d;animation:abHaloPulse 3.8s ease-in-out infinite}
+.intro-brand{position:absolute;top:clamp(16px,4vh,42px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;text-align:left;white-space:nowrap}
+.intro-brand strong,.intro-brand span{display:block}.intro-brand strong{font:800 clamp(12px,2vw,16px) Manrope;letter-spacing:1.2px;color:#f3f9ff}.intro-brand span{font-size:9px;letter-spacing:1.5px;color:#83b5dc;margin-top:5px}
+.intro-brand svg{filter:drop-shadow(0 0 22px #31baff88);animation:abBrandFloat 3s ease-in-out infinite}
+.mascot-stage{position:relative;width:min(440px,88vw);height:clamp(235px,38vh,320px);margin:35px auto 0;perspective:900px;isolation:isolate}
+.mascot-stage:before{content:"";position:absolute;width:78%;height:38%;left:11%;bottom:1%;border-radius:50%;background:radial-gradient(ellipse,#1ca9ff35,transparent 68%);filter:blur(12px);animation:abShadowPulse 2.4s ease-in-out infinite}
+.mascot-orbit{position:absolute;left:50%;top:48%;width:260px;height:92px;border:1px solid #5bcaff3d;border-radius:50%;transform:translate(-50%,-50%) rotate(-24deg);box-shadow:0 0 18px #31baff19}
+.orbit-two{width:310px;height:122px;transform:translate(-50%,-50%) rotate(27deg);border-color:#7b8cff30;animation:abOrbit 9s linear infinite}
+.mascot-shadow{position:absolute;bottom:14px;left:50%;width:110px;height:20px;border-radius:50%;background:#020914aa;filter:blur(8px);transform:translateX(-50%);animation:abShadowPulse 2.2s ease-in-out infinite}
+.mascot-boy{position:absolute;width:120px;height:228px;left:50%;bottom:18px;transform:translateX(-50%);animation:abBoyFloat 2.4s ease-in-out infinite;transform-style:preserve-3d;filter:drop-shadow(0 14px 16px #0007)}
+.mascot-head{position:absolute;z-index:3;width:66px;height:73px;left:27px;top:17px;border-radius:46% 46% 44% 44%;background:linear-gradient(145deg,#ffd8b3,#d99570);border:2px solid #ffe5c9;box-shadow:inset -7px -5px 10px #9a4d3850}
+.mascot-head i,.mascot-head b{position:absolute;top:31px;width:5px;height:7px;border-radius:50%;background:#18283b}.mascot-head i{left:18px}.mascot-head b{right:18px}
+.mascot-head span{position:absolute;left:27px;top:47px;width:13px;height:6px;border-bottom:2px solid #9c4b45;border-radius:50%}
+.mascot-hair{position:absolute;z-index:4;left:26px;top:10px;width:69px;height:33px;border-radius:60% 50% 20% 20%;background:linear-gradient(145deg,#26354b,#0b1729);clip-path:polygon(0 85%,5% 28%,22% 10%,33% 22%,47% 0,61% 19%,76% 7%,100% 37%,96% 100%);transform:rotate(-4deg)}
+.mascot-neck{position:absolute;z-index:2;left:51px;top:81px;width:22px;height:20px;background:linear-gradient(90deg,#c98261,#f2b68e);border-radius:5px}
+.mascot-body{position:absolute;z-index:2;left:23px;top:94px;width:74px;height:78px;border-radius:20px 20px 12px 12px;background:linear-gradient(145deg,#29a9e9,#1656a7 65%,#10376f);border:1px solid #7cddff;box-shadow:inset 0 3px 8px #ffffff48,0 8px 16px #001b3b66;display:grid;place-items:center}
+.mascot-body span{font:900 17px Manrope;color:#dff8ff;text-shadow:0 0 12px #8deaff}
+.mascot-arm{position:absolute;z-index:1;top:101px;width:22px;height:72px;border-radius:16px;background:linear-gradient(90deg,#d28b6a,#ffd0a7);transform-origin:top center}
+.arm-left{left:17px;transform:rotate(18deg)}.arm-right{right:15px;transform:rotate(-30deg);animation:abThrowArm 1.25s .7s ease-in-out 2}
+.mascot-leg{position:absolute;top:160px;width:27px;height:53px;border-radius:8px 8px 12px 12px;background:linear-gradient(90deg,#182b49,#304b72);transform-origin:top center}
+.leg-left{left:32px;transform:rotate(5deg)}.leg-right{right:31px;transform:rotate(-7deg)}
+.mascot-shoe{position:absolute;top:204px;width:38px;height:16px;border-radius:12px 7px 8px 8px;background:linear-gradient(145deg,#e8f7ff,#6e9fc7);box-shadow:0 4px 8px #0005}
+.shoe-left{left:18px}.shoe-right{right:16px}
+.mascot-logo-flight{position:absolute;z-index:5;left:calc(50% + 20px);top:42%;opacity:0;transform:translate(-50%,-50%) scale(.3) rotate(-35deg);filter:drop-shadow(0 0 24px #26baffaa);animation:abLogoLaunch 4.4s .35s cubic-bezier(.2,.75,.18,1) forwards}
+.mascot-spark{position:absolute;color:#9ceaff;text-shadow:0 0 16px #25baff;font-size:25px;opacity:0}
+.spark-a{left:22%;top:34%;animation:abSpark 1.2s 1.3s ease-out 2}.spark-b{right:21%;top:54%;animation:abSpark 1.2s 1.7s ease-out 2}
+.intro-copy{margin-top:2px;animation:abCopyEnter .9s 1.4s both}.intro-copy>span{font-size:9px;letter-spacing:2.8px;font-weight:800;color:#60d5ff}.intro-copy h1{font:800 clamp(29px,6vw,48px) Manrope;color:#f3f9ff;margin:10px 0 5px;letter-spacing:-1.5px;text-shadow:0 8px 36px #158dff55}.intro-copy p{font-size:13px;color:#a6c4df;margin:0}
+.intro-skip{position:absolute;bottom:22px;right:24px;display:flex;align-items:center;gap:9px;border:1px solid #65caff66;border-radius:30px;padding:10px 17px;color:#dff6ff;background:linear-gradient(145deg,#1c5787b8,#102844b8);box-shadow:0 8px 24px #0005,inset 0 1px #ffffff25;backdrop-filter:blur(16px);transition:transform .2s,box-shadow .2s}
+.intro-skip:hover{transform:translateY(-3px);box-shadow:0 13px 28px #0006,0 0 20px #25baff33}
+.intro-progress{position:absolute;bottom:0;left:0;right:0;height:2px;background:#4fbfff18}.intro-progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#36a8ff,#5af0ee);box-shadow:0 0 14px #45d9ff;animation:abIntroProgress 5.7s linear forwards}
+.auth-choice{width:min(620px,100%);padding:clamp(24px,5vw,42px);position:relative;overflow:hidden}
+.glass-surface{background:linear-gradient(140deg,rgba(26,66,101,.74),rgba(7,24,44,.78));border:1px solid #79caff4d;border-radius:26px;box-shadow:0 28px 90px #0009,inset 0 1px 0 #ffffff25,0 0 50px #138bff17;backdrop-filter:blur(28px) saturate(170%);animation:abCardEnter .75s cubic-bezier(.2,.8,.2,1) both}
+.auth-choice:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(120deg,#ffffff12,transparent 35%,transparent 70%,#40caff0a)}
+.auth-choice .auth-brand{margin-bottom:30px}.choice-kicker{font-size:9px;font-weight:800;letter-spacing:2px;color:#60d5ff}.auth-choice h1{font:800 clamp(27px,5vw,36px) Manrope;color:#f2f8ff;margin:9px 0 0}.auth-choice .auth-subtitle{margin:7px 0 26px}
+.choice-actions{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.choice-card{position:relative;min-height:168px;padding:20px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:10px;border:1px solid #67bfff45;border-radius:18px;background:linear-gradient(145deg,#1b4569b8,#0b2039c9);color:#eaf7ff;box-shadow:0 9px 0 #06172a,0 18px 28px #0004,inset 0 1px #ffffff20;transition:transform .24s,border-color .24s,box-shadow .24s;transform-style:preserve-3d}
+.choice-card:hover{transform:perspective(700px) translateY(-7px) rotateX(3deg);border-color:#68dcff;box-shadow:0 14px 0 #06172a,0 25px 35px #0006,0 0 24px #22baff28}
+.choice-card:active{transform:translateY(4px);box-shadow:0 3px 0 #06172a,0 8px 12px #0004}
+.choice-card b{font:800 17px Manrope}.choice-card small{font-size:10px;line-height:1.6;color:#9dbbd7;max-width:210px}.choice-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(145deg,#2a83b9,#174b80);color:#9cecff;box-shadow:0 7px 18px #0004,inset 0 1px #ffffff3d}.choice-arrow{position:absolute;right:18px;top:25px;color:#70d8ff;width:17px}.auth-choice .auth-foot{margin-bottom:0}
+.auth-form-card{width:min(480px,100%)}.auth-back{display:inline-flex;align-items:center;border:0;background:transparent;color:#8dcfff;font-size:11px;margin:0 0 18px;padding:4px 0}.auth-back:hover{color:#fff}
+.auth-brand svg{filter:drop-shadow(0 0 16px #36baff55)}
+/* Whole ERP glass surfaces: every module, not only the dashboard */
+.app-shell .main-area{position:relative;isolation:isolate;background:radial-gradient(ellipse at 78% 0%,#14508422,transparent 36%),radial-gradient(ellipse at 8% 85%,#0e739022,transparent 35%)}
+.app-shell .content{position:relative}
+.app-shell .content:before{content:"";position:fixed;z-index:-1;pointer-events:none;inset:66px 0 0 258px;background:radial-gradient(ellipse at 20% 20%,#2a9fff0d,transparent 42%),radial-gradient(ellipse at 80% 75%,#22d7df0a,transparent 38%)}
+.app-shell .content .panel,.app-shell .content .kpi-card,.app-shell .content .workspace-form,.app-shell .content .workspace-table,.app-shell .content .machine-row,.app-shell .content .workspace-toolbar,.app-shell .content .workspace-tabs,.app-shell .content .permission-modal{
+ background:linear-gradient(135deg,rgba(26,63,96,.68),rgba(7,25,45,.72))!important;
+ border:1px solid rgba(132,203,250,.25)!important;border-radius:16px;
+ -webkit-backdrop-filter:blur(24px) saturate(165%);backdrop-filter:blur(24px) saturate(165%);
+ box-shadow:0 16px 38px rgba(0,5,18,.24),inset 0 1px 0 rgba(255,255,255,.10),inset 0 -1px 0 rgba(57,164,226,.08)
+}
+.app-shell .content .panel,.app-shell .content .kpi-card{position:relative;overflow:hidden;transition:transform .28s cubic-bezier(.2,.8,.2,1),border-color .28s,box-shadow .28s}
+.app-shell .content .panel:before,.app-shell .content .kpi-card:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(125deg,rgba(255,255,255,.075),transparent 32%,transparent 72%,rgba(58,190,255,.045))}
+.app-shell .content .panel:hover,.app-shell .content .kpi-card:hover{transform:perspective(1100px) translateY(-3px) rotateX(1deg);border-color:#58bfff66!important;box-shadow:0 23px 46px #0005,0 0 22px #1aaaff16,inset 0 1px #ffffff1a}
+.app-shell .content .workspace-toolbar{padding:13px 15px}
+.app-shell .content .workspace-tabs{gap:7px;padding:6px}
+.app-shell .content .workspace-tabs button{border-radius:10px;color:#a9c5df;background:transparent;transition:all .2s}
+.app-shell .content .workspace-tabs button.active{background:linear-gradient(145deg,#23699b,#123c68);color:#effaff;box-shadow:0 5px 14px #0005,inset 0 1px #ffffff2b}
+.app-shell .content .workspace-form{padding:18px}
+.app-shell .content .workspace-form h3,.app-shell .content .grn-lines-head,.app-shell .content .machine-row summary{color:#edf7ff}
+.app-shell .content .workspace-field>span{color:#a9c6df}
+.app-shell .content input:not([type=checkbox]):not([type=radio]),.app-shell .content select,.app-shell .content textarea{
+ color:#edf7ff;background:rgba(4,19,35,.78);border:1px solid #477093;border-radius:10px;box-shadow:inset 0 2px 8px #0004,0 1px 0 #ffffff08;outline:none
+}
+.app-shell .content input::placeholder,.app-shell .content textarea::placeholder{color:#718eac}
+.app-shell .content input:focus,.app-shell .content select:focus,.app-shell .content textarea:focus{border-color:#50caff;box-shadow:0 0 0 3px #35baff20,0 0 20px #1daaff18}
+.app-shell .content .workspace-table{overflow-x:auto}
+.app-shell .content .workspace-table table{background:transparent}
+.app-shell .content .workspace-table th,.app-shell .content .table-scroll th{background:rgba(31,78,116,.62)!important;color:#a9d0ed!important;border-color:#315878}
+.app-shell .content .workspace-table td,.app-shell .content .table-scroll td{background:rgba(4,19,35,.18);color:#c0d5e8;border-color:#284967}
+.app-shell .content .workspace-table tr:hover td,.app-shell .content .table-scroll tr:hover td{background:rgba(49,133,183,.13)}
+.app-shell .content button.primary-btn,.app-shell .content button.auth-submit{border-radius:11px}
+.app-shell .content button.outline-btn,.app-shell .content button.remove-line,.app-shell .content button.text-link{transition:transform .18s,filter .18s,box-shadow .18s}
+.app-shell .content button.outline-btn:hover,.app-shell .content button.remove-line:hover{transform:translateY(-2px);filter:brightness(1.12)}
+.app-shell .content .workspace-alert{border-radius:12px;backdrop-filter:blur(16px)}
+.app-shell .content .workspace-empty{color:#91afcc}
+.app-shell .content .status{border:1px solid #ffffff20}
+.app-shell .content .modal-backdrop{backdrop-filter:blur(14px)}
+.app-shell .content .permission-modal{color:#e8f4ff}
+.app-shell .content .permission-modal h2{color:#f3f9ff}
+.app-shell .content .permission-modal p,.app-shell .content .permission-note{color:#b0c9df}
+.app-shell .content .permission-list label{color:#d0e1f0;border-color:#31516e}
+.app-shell .content .permission-note{background:#0b223b;border:1px solid #315675}
+.app-shell .content .chart-area svg,.app-shell .content .recharts-wrapper svg{filter:drop-shadow(0 8px 16px #0003)}
+.app-shell .content .recharts-cartesian-grid line{stroke:#a8c8e51c}
+.app-shell .content .recharts-text{fill:#9db9d4}
+.app-shell .content .recharts-tooltip-wrapper .recharts-default-tooltip{background:rgba(5,22,40,.94)!important;border:1px solid #4b8db5!important;border-radius:12px!important;backdrop-filter:blur(18px);box-shadow:0 12px 28px #0007}
+.app-shell .content .recharts-default-legend{color:#b6cce0}
+.app-shell .content .workspace-footnote,.app-shell .content .workspace-field small{color:#91abc6}
+.app-shell .content footer{color:#7998b7}
+.app-shell .topbar{box-shadow:0 8px 26px #0002}
+.app-shell .sidebar{border-right-color:#2d5274}
+.app-shell .nav-item{border-radius:10px}
+.app-shell .brand-mark-svg{animation:abBrandFloat 4s ease-in-out infinite}
+.app-shell .company-switch{border-radius:13px}
+@keyframes abIntroProgress{to{width:100%}}
+@keyframes abHaloPulse{0%,100%{transform:scale(.97);opacity:.55}50%{transform:scale(1.03);opacity:1}}
+@keyframes abBrandFloat{0%,100%{transform:translateY(0) rotateY(-7deg)}50%{transform:translateY(-7px) rotateY(9deg)}}
+@keyframes abShadowPulse{0%,100%{transform:translateX(-50%) scale(.86);opacity:.5}50%{transform:translateX(-50%) scale(1.12);opacity:.85}}
+@keyframes abBoyFloat{0%,100%{transform:translateX(-50%) translateY(2px) rotateY(-4deg)}50%{transform:translateX(-50%) translateY(-7px) rotateY(4deg)}}
+@keyframes abThrowArm{0%,100%{transform:rotate(-30deg)}35%,58%{transform:rotate(-118deg)}75%{transform:rotate(-18deg)}}
+@keyframes abLogoLaunch{0%{opacity:0;transform:translate(-15%,-5%) scale(.25) rotate(-50deg)}18%{opacity:1;transform:translate(10%,-30%) scale(.7) rotate(15deg)}46%{opacity:1;transform:translate(95%,-105%) scale(1.08) rotate(205deg)}68%{opacity:1;transform:translate(40%,-155%) scale(1.18) rotate(345deg)}84%,100%{opacity:1;transform:translate(0,-128%) scale(1) rotate(360deg)}}
+@keyframes abSpark{0%{opacity:0;transform:scale(.2) rotate(0)}35%{opacity:1;transform:scale(1.2) rotate(60deg)}100%{opacity:0;transform:scale(.3) rotate(130deg)}}
+@keyframes abCopyEnter{from{opacity:0;transform:translateY(20px);filter:blur(8px)}to{opacity:1;transform:translateY(0);filter:blur(0)}}
+@media(max-width:760px){.intro-scene{min-height:calc(100svh - 28px);padding-inline:8px}.intro-brand{top:18px}.mascot-stage{margin-top:44px;height:245px}.mascot-boy{transform:translateX(-50%) scale(.88);transform-origin:bottom center}.mascot-logo-flight{transform-origin:center}.intro-copy{margin-top:0}.choice-actions{grid-template-columns:1fr}.choice-card{min-height:128px}.app-shell .content:before{inset:58px 0 0}.app-shell .content .panel,.app-shell .content .kpi-card{border-radius:14px}.app-shell .content .workspace-form{padding:14px}}
+@media(max-width:420px){.intro-brand strong{font-size:11px}.intro-brand span{font-size:7px;letter-spacing:1px}.mascot-stage{height:220px}.intro-copy h1{font-size:30px}.intro-copy p{font-size:11px}.intro-skip{right:12px;bottom:14px}.auth-choice{padding:22px 17px}.choice-card{padding:16px}}
+@media(prefers-reduced-motion:reduce){.mascot-stage *,.intro-scene *,.app-shell .brand-mark-svg{animation:none!important;transition:none!important}.mascot-logo-flight{opacity:1;transform:translate(0,-100%) scale(1)}}
