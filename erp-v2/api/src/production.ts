@@ -59,7 +59,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
       totalCost+=take*Number(lot.unit_cost);totalInput+=take;consumed.push({materialId:line.materialId,lotNumber:lot.lot_number,quantity:take,unitCost:Number(lot.unit_cost)});remaining=Math.max(0,remaining-take);
      }
     }
-    const outputRows:any[]=[];let outputLine=0;const outputCost=totalInput>0?totalCost/totalInput:0;
+    const outputRows:any[]=[];let outputLine=0;const totalOutputQuantity=outputs.reduce((sum:number,line:any)=>sum+line.quantity,0);const outputCost=totalOutputQuantity>0?totalCost/totalOutputQuantity:0;
     for(const output of outputs){
      const fg=await c.query("SELECT id,category FROM materials WHERE id=$1 AND company_id=$2 AND status='active' FOR SHARE",[output.materialId,companyId]);
      if(!fg.rowCount||fg.rows[0].category!=="finished_good"){const e:any=new Error("INVALID_FG");e.code="INVALID_FG";throw e;}
