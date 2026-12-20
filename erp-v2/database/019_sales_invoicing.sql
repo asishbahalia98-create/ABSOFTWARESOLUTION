@@ -1,3 +1,4 @@
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS state_code char(2);
 -- Dedicated company-scoped sales invoicing, with optional E-Way Bill / e-Invoice flags.
 ALTER TABLE companies
   ADD COLUMN IF NOT EXISTS invoice_enabled boolean NOT NULL DEFAULT true,
@@ -41,3 +42,5 @@ ALTER TABLE sales_invoice_lines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sales_invoice_lines FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS sales_invoice_lines_company_scope ON sales_invoice_lines;
 CREATE POLICY sales_invoice_lines_company_scope ON sales_invoice_lines USING(company_id=nullif(current_setting('app.company_id',true),'')::uuid) WITH CHECK(company_id=nullif(current_setting('app.company_id',true),'')::uuid);
+
+GRANT SELECT,INSERT,UPDATE,DELETE ON sales_invoices,sales_invoice_lines TO ab_erp_app;
