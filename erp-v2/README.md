@@ -21,7 +21,7 @@ The API health endpoint is GET /api/v1/health. It reports database connectivity;
 4. Verify http://127.0.0.1:4000/api/v1/health from the host.
 5. Do not expose PostgreSQL port 5432 publicly. Put the API behind a TLS reverse proxy before remote access.
 6. Keep secrets out of Git. Restrict host and backup access.
-The ordered SQL files 001–004 are mounted into PostgreSQL's first-initialization directory. They run only when PostgreSQL initializes a new empty data volume. Existing volumes are never migrated automatically. This is a development foundation, not a complete ERP schema or production migration.
+The ordered SQL files 001–005 are mounted into PostgreSQL's first-initialization directory. They run only when PostgreSQL initializes a new empty data volume. Existing volumes are never migrated automatically. This is a development foundation, not a complete ERP schema or production migration.
 
 ## Backup and recovery
 Set DATABASE_URL and run infra/backup-postgres.sh with PostgreSQL client tools installed. Configure BACKUP_DIR to a protected local disk or mounted backup volume. RETENTION_DAYS=0 keeps backups indefinitely; a positive number enables age-based cleanup. Indefinite retention does not mean unlimited storage: monitor capacity and copy backups to a separate physical/off-site location. Test restores regularly using pg_restore into a separate database. Back up uploaded documents as well as the database.
@@ -57,7 +57,7 @@ Passwords are stored as bcrypt hashes. API sessions are signed JWTs with an eigh
 
 ### Fresh database setup
 
-The Docker Compose stack runs `001_core.sql`, `002_auth_rbac.sql`, `003_membership_rls_adjustment.sql`, and `004_inventory.sql` in filename order only when PostgreSQL initializes a new empty data volume. Copy `infra/.env.example` to `infra/.env`, set strong independent values for `POSTGRES_PASSWORD`, `JWT_SECRET` (at least 32 characters) and `BOOTSTRAP_SECRET`, then start the stack. Send the first-run bootstrap request from a trusted setup client; never put either secret in browser code. After bootstrap, rotate or remove `BOOTSTRAP_SECRET`.
+The Docker Compose stack runs `001_core.sql`, `002_auth_rbac.sql`, `003_membership_rls_adjustment.sql`, `004_inventory.sql`, and `005_material_issue.sql` in filename order only when PostgreSQL initializes a new empty data volume. Copy `infra/.env.example` to `infra/.env`, set strong independent values for `POSTGRES_PASSWORD`, `JWT_SECRET` (at least 32 characters) and `BOOTSTRAP_SECRET`, then start the stack. Send the first-run bootstrap request from a trusted setup client; never put either secret in browser code. After bootstrap, rotate or remove `BOOTSTRAP_SECRET`.
 
 Example bootstrap JSON body:
 ```json
@@ -116,3 +116,13 @@ Authenticated endpoints:
 - `GET /api/v1/stock/fifo?materialId=<uuid>` — available lots ordered oldest-first, with per-material available quantity (inventory View).
 
 The GRN posting endpoint is atomic: a failed line/lot/ledger insert rolls back the entire document. The API/UI do not yet implement material issue/FIFO consumption, production, dispatch, tag/PDF generation, or live dashboard reporting. Apply migrations only to a fresh isolated development database; existing Docker volumes do not auto-run new SQL files. No database has been provisioned, and no database-level integration or cross-company penetration test has been run.
+
+
+## Material Issue and FIFO consumption (development)
+Migration `005_material_issue.sql` adds company-scoped issue headers and lot-level issue allocations with forced RLS. The Inventory workspace now includes a Material Issue screen.
+
+Authenticated endpoints:
+- `GET /api/v1/issues` — list company issues with their material and FIFO lot allocations (inventory View).
+- `POST /api/v1/issues` — post a material issue (inventory Create). The API locks available lots in oldest-received order, deducts the requested quantity across lots, writes one issue allocation and stock-ledger outflow per lot, and commits the document as one transaction. If stock is insufficient or any write fails, the entire document rolls back; it never silently posts a partial issue.
+
+The issue UI shows the exact lots consumed. This is code/build-level development only until migrations are applied to a fresh isolated database and concurrency, rollback, permissions and cross-company tests are completed.
