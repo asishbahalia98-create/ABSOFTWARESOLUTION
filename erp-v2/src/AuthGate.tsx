@@ -69,7 +69,7 @@ export default function AuthGate() {
     setPassword("");
   }
 
-  if (session) return <App allowedModules={modules} onLogout={signOut} />;
+  if (session) return <App allowedModules={modules} onLogout={signOut} userName={session.fullName} companyName={session.companyName} />;
 
   return (
     <main className="auth-screen">
