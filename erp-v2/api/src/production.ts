@@ -91,14 +91,14 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
   if(!textValue(returnNumber,60)||!validDate(returnDate)||!uuidPattern.test(productionId??"")||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(lines)||lines.length<1||lines.length>100||lines.some((x:any)=>!uuidPattern.test(x?.consumptionId??"")||!positive(x?.quantity))||new Set(lines.map((x:any)=>x.consumptionId)).size!==lines.length)
    return res.status(400).json({success:false,error:{code:"INVALID_PRODUCTION_RETURN",message:"Enter return number/date, production batch and valid return quantities"}});
   try{const companyId=identity(req).companyId,actorId=identity(req).userId;const data=await tx(pool,companyId,async c=>{
-   const header=await c.query("INSERT INTO production_return_headers(company_id,return_number,return_date,production_id,remarks,created_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,return_number,return_date",[companyId,returnNumber.trim().toUpperCase(),returnDate,productionId,remarks,actorId]);
+   const header=await c.query("INSERT INTO production_return_headers(company_id,return_number,return_date,production_id,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,'pending_store',$6) RETURNING id,return_number,return_date",[companyId,returnNumber.trim().toUpperCase(),returnDate,productionId,remarks,actorId]);
    const returned:any[]=[];let lineNo=0;
    for(const line of lines){
     const q=await c.query(`SELECT pc.id,pc.production_id,pc.material_id,pc.lot_id,pc.quantity_consumed,pc.unit_cost,s.lot_number
      FROM production_consumptions pc JOIN stock_lots s ON s.id=pc.lot_id AND s.company_id=pc.company_id
      WHERE pc.id=$1 AND pc.production_id=$2 AND pc.company_id=$3 FOR UPDATE OF pc,s`,[line.consumptionId,productionId,companyId]);
     if(!q.rowCount){const e:any=new Error("CONSUMPTION_NOT_FOUND");e.code="CONSUMPTION_NOT_FOUND";throw e;}
-    const previous=await c.query("SELECT COALESCE(SUM(l.quantity_returned),0) total FROM production_return_lines l JOIN production_return_headers h ON h.id=l.return_id AND h.company_id=l.company_id WHERE l.company_id=$1 AND l.consumption_id=$2 AND h.status='posted'",[companyId,line.consumptionId]);
+    const previous=await c.query("SELECT COALESCE(SUM(l.quantity_returned),0) total FROM production_return_lines l JOIN production_return_headers h ON h.id=l.return_id AND h.company_id=l.company_id WHERE l.company_id=$1 AND l.consumption_id=$2 AND h.status IN ('posted','pending_store')",[companyId,line.consumptionId]);
     const remaining=Number(q.rows[0].quantity_consumed)-Number(previous.rows[0].total);
     if(line.quantity>remaining+0.0005){const e:any=new Error("RETURN_EXCEEDS_CONSUMED");e.code="RETURN_EXCEEDS_CONSUMED";e.remaining=Math.max(0,remaining);throw e;}
     const returnLine=await c.query("INSERT INTO production_return_lines(company_id,return_id,production_id,consumption_id,material_id,lot_id,quantity_returned,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",[companyId,header.rows[0].id,productionId,line.consumptionId,q.rows[0].material_id,q.rows[0].lot_id,line.quantity,q.rows[0].unit_cost]);
