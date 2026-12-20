@@ -1,0 +1,40 @@
+name: ERP v2 build checks
+
+on:
+  push:
+    branches: [erp-v2-development]
+    paths:
+      - "erp-v2/**"
+      - ".github/workflows/erp-v2-ci.yml"
+  pull_request:
+    paths:
+      - "erp-v2/**"
+      - ".github/workflows/erp-v2-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  web-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: erp-v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-package-lock
+      - run: npm run build
+
+  api-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: erp-v2/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-package-lock
+      - run: npm run build
