@@ -99,7 +99,7 @@ The in-app login, Company Admin User Master and Inventory/GRN API are developmen
 - Login calls the API and keeps the bearer token in tab-scoped session storage (not persistent local storage).
 - On sign-in, the web app loads the authenticated profile and server-issued module list. Navigation is filtered using `can_view` values from the API.
 - Configure the public `VITE_API_BASE_URL` at web build time. This value is an API URL only; never put database credentials, JWT secrets or the bootstrap secret in frontend environment variables.
-- The dashboard remains explicitly marked as sample/preview data. Inventory/GRN API endpoints exist but the web screens are not yet connected to them; Production, Dispatch, Daily Tasks and dashboard live reporting remain pending.
+- The dashboard remains explicitly marked as sample/preview data. Inventory and Purchase screens are connected to the development APIs; Production, Dispatch, Daily Tasks and dashboard live reporting remain pending.
 
 
 ## User Master UI status
@@ -115,4 +115,4 @@ Authenticated endpoints:
 - `GET/POST /api/v1/grns` — list/post GRNs; posting atomically creates GRN lines, stock lots and inward ledger entries (purchase View/Create).
 - `GET /api/v1/stock/fifo?materialId=<uuid>` — available lots ordered oldest-first, with per-material available quantity (inventory View).
 
-The GRN posting endpoint is atomic: a failed line/lot/ledger insert rolls back the entire document. The API does not yet implement material issue/FIFO consumption, production, dispatch, tag/PDF generation, or a connected web UI. Apply migrations only to a fresh isolated development database; existing Docker volumes do not auto-run new SQL files. No database has been provisioned, and no database-level integration or cross-company penetration test has been run.
+The GRN posting endpoint is atomic: a failed line/lot/ledger insert rolls back the entire document. The API/UI do not yet implement material issue/FIFO consumption, production, dispatch, tag/PDF generation, or live dashboard reporting. Apply migrations only to a fresh isolated development database; existing Docker volumes do not auto-run new SQL files. No database has been provisioned, and no database-level integration or cross-company penetration test has been run.
