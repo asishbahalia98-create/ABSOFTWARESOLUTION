@@ -36,7 +36,7 @@ export function authenticate(_pool: Pool) {
          JOIN companies c ON c.id=cu.company_id
          JOIN roles r ON r.id=cu.role_id AND r.company_id=cu.company_id
          WHERE u.id=$1 AND cu.id=$2 AND cu.company_id=$3 AND r.id=$4
-           AND u.status='active' AND cu.status='active' AND c.status='active'`,
+           AND u.status='active' AND cu.status='active'`,
         [payload.sub, payload.companyUserId, payload.companyId, payload.roleId]
       );
       if (!active.rowCount) return res.status(401).json({ success: false, error: { code: "MEMBERSHIP_INACTIVE", message: "Company access is no longer active" } });
