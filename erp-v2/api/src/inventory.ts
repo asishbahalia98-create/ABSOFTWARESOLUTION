@@ -245,7 +245,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
 
   router.post("/issues", auth, requirePermission(pool, "inventory", "create"), async (req, res) => {
     const { issueNumber, issueDate, issueTo, machineId, purpose = null, remarks = null, lines } = req.body ?? {};
-    if (!textValue(issueNumber, 60) || !validDate(issueDate) || !textValue(issueTo, 160) ||
+    if (!textValue(issueNumber, 60) || !validDate(issueDate) || !textValue(issueTo, 160) || !uuidPattern.test(machineId ?? "") ||
         (purpose !== null && !textValue(purpose, 160)) ||
         (remarks !== null && typeof remarks !== "string") ||
         !Array.isArray(lines) || lines.length < 1 || lines.length > 100) {
