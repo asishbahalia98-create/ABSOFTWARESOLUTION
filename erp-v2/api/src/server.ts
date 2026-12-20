@@ -142,7 +142,7 @@ app.get("/api/v1/access/modules", auth, async (req, res) => {
     );
     const modules = req.auth!.roleCode === "company_admin"
       ? result.rows.map(row => ({ ...row, can_view: true, can_create: true, can_edit: true, can_approve: true, can_export: true }))
-      : result.rows.filter(row => row.module_code !== "user_management");
+      : result.rows.filter(row => row.module_code !== "user_management" && row.module_code !== "company_settings");
     return res.json({ success: true, data: modules });
   } catch {
     return res.status(500).json({ success: false, error: { code: "ACCESS_LOAD_FAILED", message: "Unable to load module permissions" } });
@@ -185,7 +185,7 @@ app.put("/api/v1/users/:companyUserId/permissions", auth, requirePermission(pool
     if (actions.slice(1).some(action => item[action] === true) && item.view !== true) {
       return res.status(400).json({ success: false, error: { code: "VIEW_REQUIRED", message: "View permission is required for other actions" } });
     }
-    if (item.moduleCode === "user_management") {
+    if (["user_management", "company_settings"].includes(item.moduleCode)) {
       return res.status(403).json({ success: false, error: { code: "ADMIN_ONLY", message: "Sub-users cannot receive User Management access" } });
     }
   }
