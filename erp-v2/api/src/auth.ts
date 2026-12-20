@@ -14,8 +14,8 @@ declare global {
   namespace Express { interface Request { auth?: AuthContext } }
 }
 
-const secret = process.env.JWT_SECRET;
-if (!secret || secret.length < 32) {
+const jwtSecret = process.env.JWT_SECRET ?? "";
+if (jwtSecret.length < 32) {
   throw new Error("JWT_SECRET must be configured with at least 32 characters");
 }
 
@@ -25,7 +25,7 @@ export function authenticate(_pool: Pool) {
     const token = header?.startsWith("Bearer ") ? header.slice(7) : "";
     if (!token) return res.status(401).json({ success: false, error: { code: "AUTH_REQUIRED", message: "Sign in required" } });
     try {
-      const payload = jwt.verify(token, secret) as jwt.JwtPayload;
+      const payload = jwt.verify(token, jwtSecret) as jwt.JwtPayload;
       if (typeof payload.sub !== "string" || typeof payload.companyId !== "string" ||
           typeof payload.companyUserId !== "string" || typeof payload.roleId !== "string" ||
           typeof payload.roleCode !== "string") throw new Error("Invalid token claims");
@@ -60,7 +60,7 @@ export function issueToken(auth: AuthContext) {
   return jwt.sign({
     companyId: auth.companyId, companyUserId: auth.companyUserId,
     roleId: auth.roleId, roleCode: auth.roleCode
-  }, secret!, { subject: auth.userId, expiresIn: "8h", issuer: "ab-erp-v2" });
+  }, jwtSecret, { subject: auth.userId, expiresIn: "8h", issuer: "ab-erp-v2" });
 }
 
 export function requirePermission(pool: Pool, moduleCode: string, action: PermissionAction) {
