@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { authenticate, issueToken, requirePermission } from "./auth.js";
 import { createInventoryRouter } from "./inventory.js";
 import { createProductionRouter } from "./production.js";
+import { createOperationsRouter } from "./operations.js";
 
 const app = express();
 const port = Number(process.env.PORT ?? 4000);
@@ -314,6 +315,7 @@ app.post("/api/v1/users", auth, requirePermission(pool, "user_management", "crea
 
 app.use("/api/v1", createInventoryRouter(pool, auth));
 app.use("/api/v1", createProductionRouter(pool, auth));
+app.use("/api/v1", createOperationsRouter(pool, auth));
 
 app.listen(port, "0.0.0.0", () => {
   console.log(`AB ERP API listening on port ${port}`);
