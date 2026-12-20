@@ -14,6 +14,7 @@ const port = Number(process.env.PORT ?? 4000);
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 15 });
 const auth = authenticate(pool);
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const passwordOk = (value: unknown): value is string =>
   typeof value === "string" && value.length >= 10 && value.length <= 200;
 
