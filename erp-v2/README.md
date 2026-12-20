@@ -126,3 +126,13 @@ Authenticated endpoints:
 - `POST /api/v1/issues` — post a material issue (inventory Create). The API locks available lots in oldest-received order, deducts the requested quantity across lots, writes one issue allocation and stock-ledger outflow per lot, and commits the document as one transaction. If stock is insufficient or any write fails, the entire document rolls back; it never silently posts a partial issue.
 
 The issue UI shows the exact lots consumed. This is code/build-level development only until migrations are applied to a fresh isolated database and concurrency, rollback, permissions and cross-company tests are completed.
+
+## Production Entry and finished-goods lots (development)
+Migration `006_production.sql` adds company-scoped production orders, RM-to-FIFO-lot consumption allocations and finished-goods output lots. It extends the stock-lot source model so a lot can originate from either a GRN line or a production output line, never both. The migration is mounted after `005_material_issue.sql` for a newly initialized development database.
+
+Authenticated endpoints:
+- `GET /api/v1/production/materials` — production-authorized material catalogue and available stock.
+- `GET /api/v1/production` — production history with consumed RM lots and generated FG lots.
+- `POST /api/v1/production` — post a production batch. RM consumption is allocated oldest-lot-first under row locks; finished goods are created as new stock lots and stock-ledger inward entries. Insufficient RM stock, invalid RM/FG categories or any write failure rolls back the complete batch.
+
+The Production workspace now provides batch details, multiple RM consumption lines, multiple FG output/lot lines and production history. FG unit cost is currently estimated by allocating total consumed material cost over total FG quantity; labour, machine overhead, scrap/yield variance and weighted multi-product costing are not yet included. This is a development implementation, not a production-validated costing method. Migration execution, database integration, concurrent posting, returns, dispatch linkage, and cross-company authorization tests remain pending.
