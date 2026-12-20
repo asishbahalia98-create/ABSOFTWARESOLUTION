@@ -622,7 +622,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
        GROUP BY m.id,c.customer_name,s.scheduled_quantity ORDER BY m.material_code`,[companyId])).rows.map(row=>{
         const daily=Number(row.average_daily_demand),coverage=daily>0?Number(row.closing_stock)/daily:null;
         return {...row,stock_status:coverage===null?"no_schedule":coverage<Number(row.minimum_coverage_days)?"red":coverage>Number(row.maximum_coverage_days)?"green":"yellow"};
-      });
+      }));
       return res.json({success:true,data});
     }catch(error){return sendError(res,error,"FG_STOCK_LIST_FAILED");}
   });
