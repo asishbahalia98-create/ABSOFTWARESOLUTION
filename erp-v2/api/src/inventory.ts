@@ -325,7 +325,8 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       if (code === "INSUFFICIENT_STOCK") {
         return res.status(409).json({ success: false, error: { code, message: "Available FIFO stock is less than the requested issue quantity", available: (error as { available?: number }).available ?? 0 } });
       }
-      if (code === "MATERIAL_NOT_FOUND") return res.status(400).json({ success: false, error: { code, message: "A selected material is inactive or not available in this company" } });\n      if (code === "MACHINE_NOT_FOUND") return res.status(400).json({ success: false, error: { code, message: "Select an active machine from this company" } });
+      if (code === "MATERIAL_NOT_FOUND") return res.status(400).json({ success: false, error: { code, message: "A selected material is inactive or not available in this company" } });
+      if (code === "MACHINE_NOT_FOUND") return res.status(400).json({ success: false, error: { code, message: "Select an active machine from this company" } });
       return sendError(res, error, "ISSUE_CREATE_FAILED");
     }
   });
