@@ -56,7 +56,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
-      const [m,s,g,l,i,a,store,locations,qa,mc] = await Promise.all([
+      const [m,s,g,l,i,a,store,locations,qa] = await Promise.all([
         request("/materials"),
         request("/suppliers").catch(e=>{ if(mode==="Purchase") throw e; return []; }),
         request("/grns").catch(e=>{ if(mode==="Purchase") throw e; return []; }),
@@ -65,9 +65,9 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
         request("/access/modules"),
         mode==="Inventory"?request("/store/queue").catch(()=>[]):Promise.resolve([]),
         mode==="Inventory"?request("/warehouse/locations").catch(()=>[]):Promise.resolve([]),
-        mode==="Inventory"?request("/qa/queue").catch(()=>[]):Promise.resolve([]),
-        mode==="Inventory"?request("/machines").catch(()=>[]):Promise.resolve([])
+        mode==="Inventory"?request("/qa/queue").catch(()=>[]):Promise.resolve([])
       ]);
+      const mc = mode==="Inventory" ? await request("/machines").catch(()=>[]) : [];
       setMaterials(m ?? []); setSuppliers(s ?? []); setGrns(g ?? []); setLots(l ?? []); setIssues(i ?? []); setMachines((mc??[]).filter((x:any)=>x.status!=="inactive"));
       setAccess(Object.fromEntries((a ?? []).map((item:ModuleAccess)=>[item.module_code,item])));
       setStoreReturns(store??[]);setWarehouseLocations(locations??[]);setQaQueue(qa??[]);
