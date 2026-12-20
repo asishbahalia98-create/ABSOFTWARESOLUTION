@@ -43,7 +43,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
   try{
    const companyId=identity(req).companyId,actorId=identity(req).userId;
    const data=await tx(pool,companyId,async c=>{
-    const header=await c.query("INSERT INTO production_orders(company_id,production_number,production_date,shift,machine_name,supervisor_name,remarks,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,production_number,production_date,status",[companyId,productionNumber.trim().toUpperCase(),productionDate,shift,machineName,supervisorName,remarks,actorId]);
+    const header=await c.query("INSERT INTO production_orders(company_id,production_number,production_date,shift,machine_name,supervisor_name,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,'qa_pending',$8) RETURNING id,production_number,production_date,status",[companyId,productionNumber.trim().toUpperCase(),productionDate,shift,machineName,supervisorName,remarks,actorId]);
     const productionId=header.rows[0].id;let consumptionLine=0;let totalCost=0;let totalInput=0;
     const consumed:any[]=[];
     for(const line of consumptions){
