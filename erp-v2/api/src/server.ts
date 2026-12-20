@@ -142,7 +142,7 @@ app.get("/api/v1/access/modules", auth, async (req, res) => {
     );
     const modules = req.auth!.roleCode === "company_admin"
       ? result.rows.map(row => ({ ...row, can_view: true, can_create: true, can_edit: true, can_approve: true, can_export: true }))
-      : result.rows;
+      : result.rows.filter(row => row.module_code !== "user_management");
     return res.json({ success: true, data: modules });
   } catch {
     return res.status(500).json({ success: false, error: { code: "ACCESS_LOAD_FAILED", message: "Unable to load module permissions" } });
@@ -171,6 +171,11 @@ app.post("/api/v1/users", auth, requirePermission(pool, "user_management", "crea
       return res.status(400).json({ success: false, error: { code: "ADMIN_ONLY", message: "Sub-users cannot grant user-management access" } });
     }
   }
+  const knownModules = await pool.query("SELECT module_code FROM modules");
+  const known = new Set(knownModules.rows.map(row => row.module_code));
+  if (permissions.some((item: { moduleCode: string }) => !known.has(item.moduleCode))) {
+    return res.status(400).json({ success: false, error: { code: "UNKNOWN_MODULE", message: "Permission list contains an unknown module" } });
+  }
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -181,7 +186,7 @@ app.post("/api/v1/users", auth, requirePermission(pool, "user_management", "crea
     );
     const role = await client.query(
       "INSERT INTO roles(company_id,role_name,role_code,is_system_role) VALUES($1,$2,'sub_user',false) RETURNING id",
-      [req.auth!.companyId, `Sub User ${Date.now()}`]
+      [req.auth!.companyId, `Sub User ${user.rows[0].id}`]
     );
     const membership = await client.query(
       "INSERT INTO company_users(company_id,user_id,role_id) VALUES($1,$2,$3) RETURNING id",
