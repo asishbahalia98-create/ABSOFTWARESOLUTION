@@ -194,3 +194,6 @@ footer{color:#708ba9}
  .dashboard-live .kpi-card,.dashboard-live .panel,.dashboard-live .workspace-toolbar{background:#fff!important;color:#17253a!important;backdrop-filter:none!important;border:1px solid #d7dee8!important;box-shadow:none!important}
  .dashboard-live .panel-head h3,.dashboard-live .kpi-value,.dashboard-live .kpi-top{color:#17253a!important}
 }
+ 
+/* Use the same AB signature mark across the application chrome */
+.brand-mark-svg{width:42px;height:42px;filter:drop-shadow(0 5px 12px #238bdf40)}
