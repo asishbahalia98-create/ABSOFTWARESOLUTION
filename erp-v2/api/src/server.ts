@@ -194,6 +194,12 @@ app.get("/api/v1/users/:companyUserId/permissions", auth, requirePermission(pool
 });
 
 // Replace a sub-user's module permissions. User Management remains Company Admin only.
+app.delete("/api/v1/users/:companyUserId",auth,requirePermission(pool,"user_management","create"),async(req,res)=>{
+  if(!uuidPattern.test(String(req.params.companyUserId)))return res.status(400).json({success:false,error:{code:"INVALID_USER_ID",message:"Invalid company user id"}});
+  const client=await pool.connect();
+  try{await client.query("BEGIN");await client.query("SELECT set_config('app.company_id',$1,true)",[req.auth!.companyId]);const target=await client.query(`SELECT cu.id,cu.user_id,r.role_code FROM company_users cu JOIN roles r ON r.id=cu.role_id AND r.company_id=cu.company_id WHERE cu.company_id=$1 AND cu.id=$2 FOR UPDATE`,[req.auth!.companyId,req.params.companyUserId]);if(!target.rowCount){await client.query("ROLLBACK");return res.status(404).json({success:false,error:{code:"USER_NOT_FOUND",message:"Company user not found"}});}if(target.rows[0].role_code!=="sub_user"){await client.query("ROLLBACK");return res.status(409).json({success:false,error:{code:"ADMIN_LOCKED",message:"Company Admin account cannot be deleted from User Master"}});}await client.query("UPDATE company_users SET status='inactive' WHERE company_id=$1 AND id=$2",[req.auth!.companyId,req.params.companyUserId]);const other=await client.query("SELECT 1 FROM company_users WHERE user_id=$1 AND status='active' LIMIT 1",[target.rows[0].user_id]);if(!other.rowCount)await client.query("UPDATE app_users SET status='disabled' WHERE id=$1",[target.rows[0].user_id]);await client.query("COMMIT");return res.json({success:true,data:{companyUserId:req.params.companyUserId,status:"inactive"}});
+  }catch(e){await client.query("ROLLBACK");return res.status(500).json({success:false,error:{code:"USER_DELETE_FAILED",message:"Unable to deactivate company user"}});}finally{client.release();}
+});
 app.put("/api/v1/users/:companyUserId/permissions", auth, requirePermission(pool, "user_management", "edit"), async (req, res) => {
   const permissions = req.body?.permissions;
   if (!Array.isArray(permissions)) {
