@@ -29,7 +29,7 @@ Set DATABASE_URL and run infra/backup-postgres.sh with PostgreSQL client tools i
 ## Security status
 - Company membership and role/module permission tables are part of the initial schema foundation.
 - RLS policies are defense-in-depth scaffolding. The API must set a trusted company context only after authenticating the user and verifying membership.
-- The current API has a health endpoint only. Authentication, authorization middleware, CRUD APIs, audit-safe transaction posting, rate limiting, TLS deployment, and security tests are NOT complete.
+- Authentication, membership revalidation and module/action permission middleware are implemented for the development identity/User Master scope. Operational inventory, purchasing, production, dispatch and finance CRUD APIs, request-scoped RLS repositories, audit-safe transaction posting, rate limiting, TLS deployment, and independent security tests are NOT complete.
 - Do not use this foundation with real production data until these controls are implemented and independently tested.
 
 ## Permission model
@@ -50,6 +50,8 @@ The API now includes:
 - Current profile at `GET /api/v1/auth/me`.
 - Module permissions at `GET /api/v1/access/modules`.
 - Company Admin sub-user creation at `POST /api/v1/users` with per-module View, Create, Edit, Approve and Export permissions.
+- Company-scoped User Master listing at `GET /api/v1/users`.
+- Read and update a sub-user's module permissions at `GET/PUT /api/v1/users/:companyUserId/permissions`.
 
 Passwords are stored as bcrypt hashes. API sessions are signed JWTs with an eight-hour expiry. Protected requests re-check that the user, company membership and company are still active. Sub-users cannot use User Management; permissions are checked server-side.
 
@@ -82,7 +84,7 @@ Sub-user creation JSON body:
 }
 ```
 
-This is an API foundation, not a production-ready login screen. The database migrations have not been executed against a provisioned database, and the API has not yet been deployed or end-to-end tested. Do not reuse the old Appwrite database for this clean v2 setup.
+The in-app login and Company Admin User Master are development-stage features. The database migrations have not been executed against a provisioned database, and the API has not yet been deployed or end-to-end tested. CI build checks do not prove database behavior or authorization isolation. Do not reuse the old Appwrite database for this clean v2 setup.
 
 ## User Master development update
 - Added company-scoped User Master listing for Company Admin.
@@ -98,3 +100,7 @@ This is an API foundation, not a production-ready login screen. The database mig
 - On sign-in, the web app loads the authenticated profile and server-issued module list. Navigation is filtered using `can_view` values from the API.
 - Configure the public `VITE_API_BASE_URL` at web build time. This value is an API URL only; never put database credentials, JWT secrets or the bootstrap secret in frontend environment variables.
 - The dashboard remains explicitly marked as sample/preview data. Operational module screens are not yet connected to live CRUD APIs.
+
+
+## User Master UI status
+The authenticated web client includes a Company Admin-only User Master screen. It can create sub-users, list users in the active company, read a sub-user's permissions and replace those permissions. It supports per-module View/Create/Edit/Approve/Export toggles. Company Settings and User Management are excluded from sub-user grants. This is not yet backed by a provisioned database; test it in an isolated development environment before considering deployment.
