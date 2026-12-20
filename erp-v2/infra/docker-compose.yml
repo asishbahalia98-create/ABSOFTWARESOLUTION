@@ -13,6 +13,7 @@ services:
       - ../database/003_membership_rls_adjustment.sql:/docker-entrypoint-initdb.d/003_membership_rls_adjustment.sql:ro
       - ../database/004_inventory.sql:/docker-entrypoint-initdb.d/004_inventory.sql:ro
       - ../database/005_material_issue.sql:/docker-entrypoint-initdb.d/005_material_issue.sql:ro
+      - ../database/006_production.sql:/docker-entrypoint-initdb.d/006_production.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ab_erp -d ab_erp"]
       interval: 10s
@@ -20,7 +21,6 @@ services:
       retries: 10
     ports:
       - "127.0.0.1:5432:5432"
-
   api:
     build: ../api
     restart: unless-stopped
@@ -35,6 +35,5 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:4000:4000"
-
 volumes:
   postgres_data:
