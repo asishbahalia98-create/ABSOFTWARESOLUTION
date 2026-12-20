@@ -60,6 +60,7 @@ try{
  const ppcPlan=await call("/ppc/plans","POST",{planNumber:"PPC-CI-01",planDate:"2026-12-20",lines:[{partId:fg.id,plannedQuantity:10}]},token);
  const ppcReq=await call("/ppc/plans/"+ppcPlan.id+"/requisition","POST",{},token);
  assert.equal(ppcReq.status,"pending");
+ const ppcReqRows=await call("/ppc/requisitions","GET",undefined,token);assert.equal(ppcReqRows.find(x=>x.id===ppcReq.id).lines[0].machineId,machine.id);
  const ppcIssue=await call("/ppc/requisitions/"+ppcReq.id+"/issue","POST",{issueNumber:"PPC-ISS-CI-01",issueDate:"2026-12-20",machineId:machine.id,lines:[{materialId:rm.id,quantity:0.2}]},token);
  assert.equal(ppcIssue.status,"issued");
  const ppcPlanList=await call("/ppc/plans","GET",undefined,token);
