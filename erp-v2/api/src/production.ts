@@ -80,6 +80,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
    const q=await c.query(`SELECT h.id,h.return_number,h.return_date,h.remarks,p.production_number,COALESCE(rm.machine_name,p.machine_name) AS machine_name,
     COALESCE(json_agg(json_build_object('materialCode',m.material_code,'materialName',m.material_name,'lotNumber',s.lot_number,'quantity',l.quantity_returned,'unitCost',l.unit_cost)) FILTER(WHERE l.id IS NOT NULL),'[]'::json) lines
     FROM production_return_headers h JOIN production_orders p ON p.id=h.production_id AND p.company_id=h.company_id
+    LEFT JOIN machines rm ON rm.id=h.machine_id AND rm.company_id=h.company_id
     LEFT JOIN production_return_lines l ON l.return_id=h.id AND l.company_id=h.company_id
     LEFT JOIN materials m ON m.id=l.material_id AND m.company_id=l.company_id
     LEFT JOIN stock_lots s ON s.id=l.lot_id AND s.company_id=l.company_id
