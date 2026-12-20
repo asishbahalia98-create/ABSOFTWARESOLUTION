@@ -91,3 +91,10 @@ This is an API foundation, not a production-ready login screen. The database mig
 - Removed the premature `company_users` RLS policy from the fresh schema because current API lookups do not yet establish a request-scoped PostgreSQL setting on every pooled connection. Membership queries are explicitly company-filtered. Operational tables must not be exposed until request-scoped RLS middleware and tests are in place.
 - For an already-created development database, apply `003_membership_rls_adjustment.sql` manually after reviewing it.
 - Added GitHub Actions build checks for the web and API projects. A green build is not an end-to-end security or workflow test.
+
+## Web sign-in integration (development)
+- The web app now opens on an in-app Company Code + email + password login screen.
+- Login calls the API and keeps the bearer token in tab-scoped session storage (not persistent local storage).
+- On sign-in, the web app loads the authenticated profile and server-issued module list. Navigation is filtered using `can_view` values from the API.
+- Configure the public `VITE_API_BASE_URL` at web build time. This value is an API URL only; never put database credentials, JWT secrets or the bootstrap secret in frontend environment variables.
+- The dashboard remains explicitly marked as sample/preview data. Operational module screens are not yet connected to live CRUD APIs.
