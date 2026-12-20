@@ -175,3 +175,24 @@ Important implementation boundaries:
 
 ## Restricted database runtime role
 The development Compose stack initializes PostgreSQL as the database administrator, creates a separate `ab_erp_app` login, grants only schema/table/sequence runtime privileges, and runs the API using that non-superuser role. The app role is not a table owner, so PostgreSQL `FORCE ROW LEVEL SECURITY` applies to company-owned tables. Copy `infra/.env.example` to `infra/.env` and set distinct strong values for `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `JWT_SECRET` (at least 32 characters) and `BOOTSTRAP_SECRET`. Never place these values in Vite client variables or commit the real `.env` file. The one-time init scripts and migrations run only when the PostgreSQL data volume is first initialized.
+
+
+## Restore drill (development and disaster recovery)
+
+The backup script creates a PostgreSQL custom-format archive and a SHA-256 checksum. A backup is not considered recoverable until it has been restored and validated.
+
+1. Create a NEW, empty recovery database on an isolated PostgreSQL instance. Do not point the restore command at the current production database.
+2. Copy the backup archive and its `.sha256` file to the recovery host.
+3. Set `RESTORE_DATABASE_URL` to the new empty recovery database and run `infra/restore-postgres.sh /path/to/ab-erp-YYYYMMDDTHHMMSSZ.dump`.
+4. The restore script verifies the checksum when present, validates the archive, refuses targets that already contain user tables, and does not drop or overwrite existing objects.
+5. Validate company records, users, permissions, stock lots, ledger totals and document counts before considering recovery successful.
+6. Back up uploaded documents separately; PostgreSQL dumps do not include files stored outside the database.
+
+Example:
+
+```sh
+RESTORE_DATABASE_URL='postgresql://recovery_user:secret@recovery-host:5432/ab_erp_recovery' \\
+  infra/restore-postgres.sh ./backups/ab-erp-20261220T120000Z.dump
+```
+
+Run restore drills only against isolated recovery databases. Keep backup credentials and archives out of Git and the web client. The script has been added to the development branch; an actual restore drill still requires a provisioned test PostgreSQL host and a real backup archive.
