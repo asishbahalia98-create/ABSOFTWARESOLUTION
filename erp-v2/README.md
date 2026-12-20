@@ -83,3 +83,11 @@ Sub-user creation JSON body:
 ```
 
 This is an API foundation, not a production-ready login screen. The database migrations have not been executed against a provisioned database, and the API has not yet been deployed or end-to-end tested. Do not reuse the old Appwrite database for this clean v2 setup.
+
+## User Master development update
+- Added company-scoped User Master listing for Company Admin.
+- Added Company Admin endpoint to replace a sub-user's module/action permissions.
+- Authentication now re-reads the user's current role from the database on each protected request; a changed role forces a fresh sign-in rather than trusting an old admin claim.
+- Removed the premature `company_users` RLS policy from the fresh schema because current API lookups do not yet establish a request-scoped PostgreSQL setting on every pooled connection. Membership queries are explicitly company-filtered. Operational tables must not be exposed until request-scoped RLS middleware and tests are in place.
+- For an already-created development database, apply `003_membership_rls_adjustment.sql` manually after reviewing it.
+- Added GitHub Actions build checks for the web and API projects. A green build is not an end-to-end security or workflow test.
