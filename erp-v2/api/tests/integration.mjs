@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import pg from "pg";
 
 const port=4107;
 const base="http://127.0.0.1:"+port;
@@ -17,6 +18,23 @@ try{
  const token=setup.token;assert.ok(token);
  const rm=await call("/materials","POST",{materialCode:"RM-CI-01",materialName:"Test Resin",category:"raw_material",unit:"KG",minimumStock:10,maximumStock:200,reorderLevel:20},token);
  const fg=await call("/materials","POST",{materialCode:"FG-CI-01",materialName:"Test Finished Part",category:"finished_good",unit:"PCS",minimumStock:5,maximumStock:500,reorderLevel:15},token);
+ const db=new pg.Pool({connectionString:process.env.DATABASE_URL});
+ const dbClient=await db.connect();
+ try {
+  await dbClient.query("BEGIN");
+  const otherCompany=(await dbClient.query("INSERT INTO companies(company_code,company_name) VALUES('CITEST-B','Other Test Company') RETURNING id")).rows[0].id;
+  await dbClient.query("SELECT set_config('app.company_id',$1,true)",[otherCompany]);
+  await dbClient.query("INSERT INTO materials(company_id,material_code,material_name,category,unit) VALUES($1,'RM-OTHER','Other Tenant Resin','raw_material','KG')",[otherCompany]);
+  await dbClient.query("COMMIT");
+  await dbClient.query("BEGIN");
+  await dbClient.query("SELECT set_config('app.company_id',$1,true)",[setup.company.id]);
+  const visible=await dbClient.query("SELECT material_code FROM materials");
+  assert.ok(visible.rows.some(x=>x.material_code==="RM-CI-01"));
+  assert.ok(!visible.rows.some(x=>x.material_code==="RM-OTHER"),"RLS must hide other-company material");
+  await dbClient.query("COMMIT");
+ } catch(e) { await dbClient.query("ROLLBACK"); throw e; }
+ finally { dbClient.release(); await db.end(); }
+
  const supplier=await call("/suppliers","POST",{supplierCode:"SUP-CI-01",supplierName:"CI Supplier"},token);
  const grn=await call("/grns","POST",{grnNumber:"GRN-CI-01",grnDate:"2026-12-20",supplierId:supplier.id,lines:[{materialId:rm.id,lotNumber:"RM-LOT-CI-01",quantity:100,unitCost:5}]},token);
  assert.equal(grn.status,"posted");
