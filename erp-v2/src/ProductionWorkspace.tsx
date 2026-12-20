@@ -4,7 +4,7 @@ import { AlertCircle, Factory, RefreshCw } from "lucide-react";
 type Material={id:string;material_code:string;material_name:string;category:string;unit:string;available_stock:string};
 type Line={materialId:string;quantity:string};
 type OutputLine={materialId:string;lotNumber:string;quantity:string};
-type Production={id:string;production_number:string;production_date:string;shift:string|null;machine_name:string|null;supervisor_name:string|null;outputs:any[];consumptions:any[]};
+type Production={id:string;production_number:string;production_date:string;shift:string|null;machine_name:string|null;supervisor_name:string|null;status:string;outputs:any[];consumptions:any[]};
 const API=(import.meta.env.VITE_API_BASE_URL??"").replace(/\/$/,"");
 export default function ProductionWorkspace({token}:{token:string}){
  const [materials,setMaterials]=useState<Material[]>([]);const [records,setRecords]=useState<Production[]>([]);
