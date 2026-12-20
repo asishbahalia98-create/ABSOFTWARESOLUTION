@@ -1,3 +1,15 @@
+-- Existing installations also receive the RLS-safe warehouse bootstrap function.
+CREATE OR REPLACE FUNCTION create_default_warehouse_locations()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+ INSERT INTO warehouse_locations(company_id,location_code,location_name,location_type)
+ VALUES (NEW.id,'RM-WH','Raw Material Warehouse','raw_material'),
+        (NEW.id,'FG-WH','Finished Goods Warehouse','finished_goods')
+ ON CONFLICT(company_id,location_code) DO NOTHING;
+ RETURN NEW;
+END;
+$$;
+
 -- PPC: BOM, multi-part production planning, combined store requisitions and QA-gated production output.
 INSERT INTO modules(module_code,module_name) VALUES ('ppc','PPC · Production Planning & Control')
 ON CONFLICT (module_code) DO NOTHING;
