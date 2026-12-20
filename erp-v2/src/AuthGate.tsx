@@ -13,6 +13,10 @@ export default function AuthGate() {
   const [companyCode, setCompanyCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [setupMode, setSetupMode] = useState(false);
+  const [companyName, setCompanyName] = useState("AB SOFTWARE SOLUTION");
+  const [fullName, setFullName] = useState("Ashish Bahalia");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [modules, setModules] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -69,6 +73,30 @@ export default function AuthGate() {
     setPassword("");
   }
 
+  async function createFirstAdmin(event: FormEvent) {
+    event.preventDefault();
+    if (password.length < 10) { setError("Password kam se kam 10 characters ka hona chahiye."); return; }
+    if (password !== confirmPassword) { setError("Password aur confirm password match nahi karte."); return; }
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`${API_BASE}/api/v1/setup/bootstrap`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyName, companyCode: companyCode.trim() || "AB001", fullName, email, password })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error?.message || "Admin setup nahi ho paya.");
+      sessionStorage.setItem(TOKEN_KEY, result.data.token);
+      await loadAccess(result.data.token);
+      setPassword("");
+      setConfirmPassword("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Server se connection nahi ho paya.");
+    } finally { setBusy(false); }
+  }
+
+
   if (session) return <App allowedModules={modules} onLogout={signOut} userName={session.fullName} companyName={session.companyName} token={session.token} />;
 
   return (
@@ -77,15 +105,21 @@ export default function AuthGate() {
         <div className="auth-brand"><div className="auth-logo">AB</div><div><b>AB SOFTWARE</b><span>ENTERPRISE RESOURCE PLANNING</span></div></div>
         <div className="auth-icon"><LockKeyhole size={22}/></div>
         <p className="auth-eyebrow">SECURE COMPANY WORKSPACE</p>
-        <h1>Welcome back</h1>
-        <p className="auth-subtitle">Apne company account se sign in kijiye.</p>
-        <form onSubmit={signIn} className="auth-form">
+        <h1>{setupMode ? "Create company admin" : "Welcome back"}</h1>
+        <p className="auth-subtitle">{setupMode ? "Pehla company admin account banaiye. Password aap khud set karenge." : "Apne company account se sign in kijiye."}</p>
+        <form onSubmit={setupMode ? createFirstAdmin : signIn} className="auth-form">
+          {setupMode && <>
+            <label>Company Name<input value={companyName} onChange={e=>setCompanyName(e.target.value)} required/></label>
+            <label>Admin Full Name<input value={fullName} onChange={e=>setFullName(e.target.value)} required/></label>
+          </>}
           <label>Company Code<input autoComplete="organization" value={companyCode} onChange={e=>setCompanyCode(e.target.value)} placeholder="e.g. AB001" required/></label>
           <label>Email Address<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@company.com" required/></label>
-          <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter your password" required/></label>
+          <label>Password<input type="password" autoComplete={setupMode ? "new-password" : "current-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder={setupMode ? "Minimum 10 characters" : "Enter your password"} minLength={setupMode ? 10 : undefined} required/></label>
+          {setupMode && <label>Confirm Password<input type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Password dobara likhiye" minLength={10} required/></label>}
           {error && <div className="auth-error" role="alert">{error}</div>}
-          <button className="auth-submit" disabled={busy}>{busy ? "Signing in..." : "Sign in to ERP"}</button>
+          <button className="auth-submit" disabled={busy}>{busy ? (setupMode ? "Creating account..." : "Signing in...") : (setupMode ? "Create Admin Account" : "Sign in to ERP")}</button>
         </form>
+        <button type="button" className="auth-setup-toggle" onClick={()=>{setSetupMode(!setupMode);setError("");setPassword("");setConfirmPassword("");}}>{setupMode ? "Already have an account? Sign in" : "First time? Create company admin account"}</button>
         <div className="auth-security"><ShieldCheck size={15}/><span>Secure session · Company-wise access · Module permissions</span></div>
         <p className="auth-foot">© 2026 AB Software Solution. All rights reserved.</p>
       </section>
