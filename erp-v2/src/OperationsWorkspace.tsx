@@ -20,11 +20,11 @@ export default function OperationsWorkspace({token,mode}:{token:string;mode:stri
  const [pod,setPod]=useState<Record<string,{podStatus:string;podReceivedDate:string;podReference:string;podRemarks:string}>>({});
  const request=useCallback(async(path:string,init:RequestInit={})=>{const r=await fetch(API+"/api/v1"+path,{...init,headers:{"Content-Type":"application/json",Authorization:"Bearer "+token}});const p=await r.json().catch(()=>({}));if(!r.ok)throw new Error(p?.error?.message??"Request failed ("+r.status+")");return p.data;},[token]);
  const load=useCallback(async()=>{setLoading(true);setError("");try{
-  if(mode==="Dispatch & POD"){const [c,m,d,p]=await Promise.all([request("/customers"),request("/dispatch/materials"),request("/dispatch"),request("/dispatch/plan")]);setCustomers(c??[]);setMaterials((m??[]).filter((x:Material)=>x.category==="finished_good"));setDispatches(d??[]);setPlans(p??[]);}
+  if(mode==="Dispatch & POD"){const [c,m,d,p]=await Promise.all([request("/dispatch/customers"),request("/dispatch/materials"),request("/dispatch"),request("/dispatch/plan")]);setCustomers(c??[]);setMaterials((m??[]).filter((x:Material)=>x.category==="finished_good"));setDispatches(d??[]);setPlans(p??[]);}
   else if(mode==="Sales"){const [c,s]=await Promise.all([request("/customers"),request("/sales/summary")]);setCustomers(c??[]);setSalesSummary(s??[]);}
   else if(mode==="Finance & Accounts"){setFinance(await request("/finance/entries")??[]);}
   else if(mode==="Daily Tasks"){setTasks(await request("/tasks")??[]);}
-  else if(mode==="Quality Control"){const [q,m]=await Promise.all([request("/quality"),request("/production/materials")]);setRows(q??[]);setMaterials(m??[]);}
+  else if(mode==="Quality Control"){const [q,m]=await Promise.all([request("/quality"),request("/quality/materials")]);setRows(q??[]);setMaterials(m??[]);}
   else if(mode==="Machines"){setRows(await request("/machines")??[]);}
   else if(mode==="Reports"){setDashboard(await request("/reports/dashboard"));setRows(await request("/reports/dispatch"));}
  }catch(e){setError(e instanceof Error?e.message:"Unable to load module data");}finally{setLoading(false);}},[request,mode]);
