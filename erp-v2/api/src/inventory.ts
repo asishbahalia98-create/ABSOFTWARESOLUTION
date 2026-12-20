@@ -506,5 +506,83 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       return sendError(res,error,"OPENING_STOCK_CREATE_FAILED");
     }
   });
+
+  // Finished Goods master: separate customer-mapped part catalogue, sharing the
+  // existing lot/ledger engine so production receipts and dispatches stay in sync.
+  router.get("/fg/parts", auth, requirePermission(pool, "inventory", "view"), async (req, res) => {
+    try {
+      const companyId=identity(req).companyId;
+      const data=await inCompanyTransaction(pool,companyId,async client=>{
+        const [parts,customers]=await Promise.all([
+          client.query(`SELECT m.id,m.material_code AS part_number,m.material_name AS part_name,m.unit,m.customer_id,c.customer_code,c.customer_name,m.status,
+            COALESCE((SELECT SUM(l.quantity_remaining) FROM stock_lots l WHERE l.company_id=m.company_id AND l.material_id=m.id AND l.qa_status='approved'),0) AS available_stock
+            FROM materials m LEFT JOIN customers c ON c.id=m.customer_id AND c.company_id=m.company_id
+            WHERE m.company_id=$1 AND m.category='finished_good' ORDER BY m.material_code`,[companyId]),
+          client.query("SELECT id,customer_code,customer_name FROM customers WHERE company_id=$1 AND status='active' ORDER BY customer_name",[companyId])
+        ]);
+        return {parts:parts.rows,customers:customers.rows};
+      });
+      return res.json({success:true,data});
+    } catch(error){return sendError(res,error,"FG_MASTER_LIST_FAILED");}
+  });
+
+  router.post("/fg/parts", auth, requirePermission(pool,"inventory","create"), async(req,res)=>{
+    const {partNumber,partName,customerId,unit="PCS",minimumStock=0,maximumStock=null,reorderLevel=0}=req.body??{};
+    if(!textValue(partNumber,60)||!textValue(partName)||!uuidPattern.test(customerId??"")||!textValue(unit,20)||
+      !nonNegativeNumber(minimumStock)||(maximumStock!==null&&(!nonNegativeNumber(maximumStock)||maximumStock<minimumStock))||!nonNegativeNumber(reorderLevel))
+      return res.status(400).json({success:false,error:{code:"INVALID_FG_PART",message:"Part number, part name, customer, unit and valid stock levels are required"}});
+    try{
+      const companyId=identity(req).companyId;
+      const data=await inCompanyTransaction(pool,companyId,async client=>{
+        const customer=await client.query("SELECT id FROM customers WHERE id=$1 AND company_id=$2 AND status='active'",[customerId,companyId]);
+        if(!customer.rowCount){const e:any=new Error("FG_CUSTOMER_NOT_FOUND");e.code="FG_CUSTOMER_NOT_FOUND";throw e;}
+        const result=await client.query("INSERT INTO materials(company_id,material_code,material_name,category,unit,minimum_stock,maximum_stock,reorder_level,customer_id) VALUES($1,$2,$3,'finished_good',$4,$5,$6,$7,$8) RETURNING id,material_code AS part_number,material_name AS part_name,unit,customer_id,status",
+          [companyId,partNumber.trim().toUpperCase(),partName.trim(),unit.trim().toUpperCase(),minimumStock,maximumStock,reorderLevel,customerId]);
+        return result.rows[0];
+      });
+      return res.status(201).json({success:true,data});
+    }catch(error){const code=(error as {code?:string})?.code;if(code==="FG_CUSTOMER_NOT_FOUND")return res.status(400).json({success:false,error:{code,message:"Select an active customer from this company"}});return sendError(res,error,"FG_PART_CREATE_FAILED");}
+  });
+
+  router.get("/fg/schedules", auth, requirePermission(pool,"inventory","view"), async(req,res)=>{
+    try{const companyId=identity(req).companyId;const data=await inCompanyTransaction(pool,companyId,async client=>(await client.query(
+      `SELECT s.id,s.material_id,s.schedule_month,s.scheduled_quantity,s.remarks,m.material_code AS part_number,m.material_name AS part_name,m.unit,c.customer_name
+       FROM fg_monthly_schedules s JOIN materials m ON m.id=s.material_id AND m.company_id=s.company_id
+       LEFT JOIN customers c ON c.id=m.customer_id AND c.company_id=m.company_id
+       WHERE s.company_id=$1 ORDER BY s.schedule_month DESC,m.material_code LIMIT 1000`,[companyId])).rows);
+      return res.json({success:true,data});
+    }catch(error){return sendError(res,error,"FG_SCHEDULE_LIST_FAILED");}
+  });
+
+  router.post("/fg/schedules", auth, requirePermission(pool,"inventory","create"), async(req,res)=>{
+    const {materialId,scheduleMonth,scheduledQuantity,remarks=null}=req.body??{};
+    if(!uuidPattern.test(materialId??"")||!validDate(scheduleMonth)||!scheduleMonth.endsWith("-01")||!nonNegativeNumber(scheduledQuantity)||(remarks!==null&&typeof remarks!=="string"))
+      return res.status(400).json({success:false,error:{code:"INVALID_FG_SCHEDULE",message:"Select a finished-good part, month and non-negative schedule quantity"}});
+    try{const companyId=identity(req).companyId,actorId=identity(req).userId;const data=await inCompanyTransaction(pool,companyId,async client=>{
+      const part=await client.query("SELECT id FROM materials WHERE id=$1 AND company_id=$2 AND category='finished_good' AND status='active'",[materialId,companyId]);
+      if(!part.rowCount){const e:any=new Error("FG_PART_NOT_FOUND");e.code="FG_PART_NOT_FOUND";throw e;}
+      const saved=await client.query(`INSERT INTO fg_monthly_schedules(company_id,material_id,schedule_month,scheduled_quantity,remarks,created_by)
+        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(company_id,material_id,schedule_month)
+        DO UPDATE SET scheduled_quantity=EXCLUDED.scheduled_quantity,remarks=EXCLUDED.remarks,updated_at=now()
+        RETURNING id,material_id,schedule_month,scheduled_quantity,remarks`,[companyId,materialId,scheduleMonth,scheduledQuantity,remarks,actorId]);
+      return saved.rows[0];
+    });return res.status(201).json({success:true,data});}
+    catch(error){const code=(error as {code?:string})?.code;if(code==="FG_PART_NOT_FOUND")return res.status(400).json({success:false,error:{code,message:"Selected finished-good part is not active in this company"}});return sendError(res,error,"FG_SCHEDULE_SAVE_FAILED");}
+  });
+
+  router.get("/fg/stock", auth, requirePermission(pool,"inventory","view"), async(req,res)=>{
+    try{const companyId=identity(req).companyId;const data=await inCompanyTransaction(pool,companyId,async client=>(await client.query(
+      `SELECT m.id AS material_id,m.material_code AS part_number,m.material_name AS part_name,m.unit,c.customer_name,
+        COALESCE(SUM(l.quantity_remaining),0) AS closing_stock,
+        COALESCE((SELECT SUM(x.quantity_in) FROM stock_ledger x WHERE x.company_id=m.company_id AND x.material_id=m.id),0) AS inward,
+        COALESCE((SELECT SUM(x.quantity_out) FROM stock_ledger x WHERE x.company_id=m.company_id AND x.material_id=m.id),0) AS outward
+       FROM materials m LEFT JOIN customers c ON c.id=m.customer_id AND c.company_id=m.company_id
+       LEFT JOIN stock_lots l ON l.company_id=m.company_id AND l.material_id=m.id AND l.qa_status='approved'
+       WHERE m.company_id=$1 AND m.category='finished_good' AND m.status='active'
+       GROUP BY m.id,c.customer_name ORDER BY m.material_code`,[companyId])).rows);
+      return res.json({success:true,data});
+    }catch(error){return sendError(res,error,"FG_STOCK_LIST_FAILED");}
+  });
+
   return router;
 }
