@@ -169,6 +169,20 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       const companyId = identity(req).companyId;
       const actorId = identity(req).userId;
       const data = await inCompanyTransaction(pool, companyId, async client => {
+        if (supplierInvoiceNo) {
+          const invoiceKey = String(supplierInvoiceNo).trim().toUpperCase();
+          await client.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",[companyId,supplierId+":"+invoiceKey]);
+          const existing = await client.query(
+            "SELECT grn_number FROM grn_headers WHERE company_id=$1 AND supplier_id=$2 AND upper(trim(supplier_invoice_no))=$3 LIMIT 1",
+            [companyId,supplierId,invoiceKey]
+          );
+          if (existing.rowCount) {
+            const duplicate:any = new Error("DUPLICATE_SUPPLIER_INVOICE");
+            duplicate.code = "DUPLICATE_SUPPLIER_INVOICE";
+            duplicate.existingGrnNumber = existing.rows[0].grn_number;
+            throw duplicate;
+          }
+        }
         const header = await client.query(
           "INSERT INTO grn_headers(company_id,grn_number,grn_date,supplier_id,supplier_invoice_no,supplier_invoice_date,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,'pending_qa',$8) RETURNING id,grn_number,grn_date,status",
           [companyId, grnNumber.trim().toUpperCase(), grnDate, supplierId, supplierInvoiceNo, supplierInvoiceDate, remarks, actorId]
@@ -194,7 +208,13 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
         return { ...header.rows[0], lines: createdLines };
       });
       return res.status(201).json({ success: true, data });
-    } catch (error) { return sendError(res, error, "GRN_CREATE_FAILED"); }
+    } catch (error) {
+      const duplicate = error as {code?:string;existingGrnNumber?:string};
+      if (duplicate.code === "DUPLICATE_SUPPLIER_INVOICE") {
+        return res.status(409).json({success:false,error:{code:duplicate.code,message:"This supplier invoice is already recorded in GRN "+duplicate.existingGrnNumber+". Add all material and lot lines under that single GRN; duplicate invoice GRN is blocked.",existingGrnNumber:duplicate.existingGrnNumber}});
+      }
+      return sendError(res, error, "GRN_CREATE_FAILED");
+    }
   });
 
   router.get("/issues", auth, requirePermission(pool, "inventory", "view"), async (req, res) => {
