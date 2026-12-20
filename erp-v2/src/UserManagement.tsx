@@ -51,6 +51,7 @@ export default function UserManagement({ token }: { token: string }) {
       : item));
   }
 
+  async function deleteUser(user:CompanyUser){if(user.role_code!=="sub_user"||!window.confirm(user.full_name+" ka company access deactivate karna hai?"))return;setError("");setMessage("");try{const response=await fetch(`${API_BASE}/api/v1/users/${user.company_user_id}`,{method:"DELETE",headers});const result=await response.json();if(!response.ok)throw new Error(result.error?.message||"User deactivate nahi hua.");setMessage("Sub-user access deactivate ho gaya.");await load();}catch(e){setError(e instanceof Error?e.message:"User delete failed");}}
   async function editUser(user: CompanyUser) {
     setError(""); setMessage("");
     try {
@@ -112,7 +113,7 @@ export default function UserManagement({ token }: { token: string }) {
     <section className="panel" style={{ padding: 24 }}>
       <div className="panel-head"><div><h3>Existing company users</h3><p>Company-wise user list</p></div><span>{users.length} user(s)</span></div>
       {loading ? <p>Loading users...</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>
-        {users.map(user => <tr key={user.company_user_id}><td><b>{user.full_name}</b></td><td>{user.email}</td><td>{user.role_code}</td><td>{user.status}</td><td>{new Date(user.created_at).toLocaleDateString("en-IN")}</td><td>{user.role_code === "sub_user" ? <button type="button" className="outline-btn" onClick={() => void editUser(user)}>Edit access</button> : <span>Admin</span>}</td></tr>)}
+        {users.map(user => <tr key={user.company_user_id}><td><b>{user.full_name}</b></td><td>{user.email}</td><td>{user.role_code}</td><td>{user.status}</td><td>{new Date(user.created_at).toLocaleDateString("en-IN")}</td><td>{user.role_code === "sub_user" ? <><button type="button" className="outline-btn" onClick={() => void editUser(user)}>Edit access</button> <button type="button" className="outline-btn" disabled={user.status!=="active"} onClick={() => void deleteUser(user)}>Delete / Deactivate</button></> : <span>Admin · Protected</span>}</td></tr>)}
         {!users.length && <tr><td colSpan={6}>Abhi koi company user record nahi mila.</td></tr>}
       </tbody></table></div>}
     </section>
