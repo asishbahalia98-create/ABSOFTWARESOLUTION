@@ -18,6 +18,14 @@ try{
  const token=setup.token;assert.ok(token);
  const rm=await call("/materials","POST",{materialCode:"RM-CI-01",materialName:"Test Resin",category:"raw_material",unit:"KG",minimumStock:10,maximumStock:200,reorderLevel:20},token);
  const customer=await call("/customers","POST",{customerCode:"CUS-CI-01",customerName:"CI Customer"},token);
+ const billingFeatures=await call("/billing/features","GET",undefined,token);
+ assert.equal(billingFeatures.invoice_enabled,true);
+ const taxInvoice=await call("/billing/invoices","POST",{invoiceNumber:"TAX-CI-01",invoiceDate:"2026-12-20",customerId:customer.id,placeOfSupplyStateCode:"24",lines:[{description:"Test finished part",hsnSac:"392690",quantity:2,unit:"PCS",unitPrice:100,discountAmount:0,gstRate:18}]},token);
+ assert.equal(Number(taxInvoice.grand_total),236);
+ const invoiceDetail=await call("/billing/invoices/"+taxInvoice.id,"GET",undefined,token);
+ assert.equal(invoiceDetail.lines.length,1);
+ assert.equal(Number(invoiceDetail.cgst_total),18);
+ assert.equal(Number(invoiceDetail.sgst_total),18);
  const fg=await call("/fg/parts","POST",{partNumber:"FG-CI-01",partName:"Test Finished Part",customerId:customer.id,unit:"PCS",minimumStock:5,maximumStock:500,reorderLevel:15},token);
  const db=new pg.Pool({connectionString:process.env.DATABASE_URL});
  const dbClient=await db.connect();
@@ -110,7 +118,7 @@ try{
  assert.equal(deniedProduction.status,403,"inventory-only sub-user must not access Production");
  const deniedCreate=await fetch(base+"/api/v1/materials",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+subToken},body:JSON.stringify({materialCode:"RM-NOPE",materialName:"Should Be Denied",category:"raw_material",unit:"KG"})});
  assert.equal(deniedCreate.status,403,"view-only sub-user must not create materials");
- console.log("ERP integration passed: auth/bootstrap, role/module/action permission enforcement, material, supplier, GRN, FIFO issue, production, RM return, customer, dispatch plan, FIFO dispatch, POD, tasks, quality, machines, maintenance, finance, dashboard, reports, masters and company settings.");
+ console.log("ERP integration passed: auth/bootstrap, role/module/action permission enforcement, material, supplier, GRN, FIFO issue, production, RM return, customer, dispatch plan, FIFO dispatch, POD, tasks, quality, machines, maintenance, finance, GST invoicing and invoice detail, dashboard, reports, masters and company settings.");
 }finally{
  server.kill("SIGTERM");
  await sleep(300);
