@@ -149,6 +149,84 @@ app.get("/api/v1/access/modules", auth, async (req, res) => {
   }
 });
 
+// Company Admin User Master: list only users belonging to the authenticated company.
+app.get("/api/v1/users", auth, requirePermission(pool, "user_management", "view"), async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT cu.id AS company_user_id,u.id AS user_id,u.full_name,u.email,
+              cu.status,cu.employee_code,r.role_code,cu.created_at
+       FROM company_users cu
+       JOIN app_users u ON u.id=cu.user_id
+       JOIN roles r ON r.id=cu.role_id AND r.company_id=cu.company_id
+       WHERE cu.company_id=$1
+       ORDER BY cu.created_at DESC`,
+      [req.auth!.companyId]
+    );
+    return res.json({ success: true, data: result.rows });
+  } catch {
+    return res.status(500).json({ success: false, error: { code: "USER_LIST_FAILED", message: "Unable to load company users" } });
+  }
+});
+
+// Replace a sub-user's module permissions. User Management remains Company Admin only.
+app.put("/api/v1/users/:companyUserId/permissions", auth, requirePermission(pool, "user_management", "edit"), async (req, res) => {
+  const permissions = req.body?.permissions;
+  if (!Array.isArray(permissions)) {
+    return res.status(400).json({ success: false, error: { code: "INVALID_PERMISSION", message: "A permissions array is required" } });
+  }
+  const actions = ["view", "create", "edit", "approve", "export"];
+  const seen = new Set<string>();
+  for (const item of permissions) {
+    if (!item || typeof item.moduleCode !== "string" || seen.has(item.moduleCode) ||
+        actions.some(action => item[action] !== undefined && typeof item[action] !== "boolean")) {
+      return res.status(400).json({ success: false, error: { code: "INVALID_PERMISSION", message: "Permission list contains an invalid or duplicate module" } });
+    }
+    seen.add(item.moduleCode);
+    if (actions.slice(1).some(action => item[action] === true) && item.view !== true) {
+      return res.status(400).json({ success: false, error: { code: "VIEW_REQUIRED", message: "View permission is required for other actions" } });
+    }
+    if (item.moduleCode === "user_management") {
+      return res.status(403).json({ success: false, error: { code: "ADMIN_ONLY", message: "Sub-users cannot receive User Management access" } });
+    }
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.company_id',$1,true)", [req.auth!.companyId]);
+    const target = await client.query(
+      `SELECT cu.role_id FROM company_users cu
+       JOIN roles r ON r.id=cu.role_id AND r.company_id=cu.company_id
+       WHERE cu.id=$1 AND cu.company_id=$2 AND r.role_code='sub_user'
+       FOR UPDATE`,
+      [req.params.companyUserId, req.auth!.companyId]
+    );
+    if (!target.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ success: false, error: { code: "USER_NOT_FOUND", message: "Sub-user was not found in this company" } });
+    }
+    const knownModules = await client.query("SELECT module_code FROM modules");
+    const known = new Set(knownModules.rows.map(row => row.module_code));
+    if (permissions.some((item: { moduleCode: string }) => !known.has(item.moduleCode))) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ success: false, error: { code: "UNKNOWN_MODULE", message: "Permission list contains an unknown module" } });
+    }
+    const roleId = target.rows[0].role_id;
+    await client.query("DELETE FROM role_module_permissions WHERE role_id=$1", [roleId]);
+    for (const item of permissions) {
+      await client.query(
+        `INSERT INTO role_module_permissions(role_id,module_id,can_view,can_create,can_edit,can_approve,can_export)
+         SELECT $1,id,$3,$4,$5,$6,$7 FROM modules WHERE module_code=$2`,
+        [roleId, item.moduleCode, item.view === true, item.create === true, item.edit === true, item.approve === true, item.export === true]
+      );
+    }
+    await client.query("COMMIT");
+    return res.json({ success: true, data: { companyUserId: req.params.companyUserId, updatedModules: permissions.length } });
+  } catch {
+    await client.query("ROLLBACK");
+    return res.status(500).json({ success: false, error: { code: "PERMISSION_UPDATE_FAILED", message: "Unable to update sub-user permissions" } });
+  } finally { client.release(); }
+});
+
 // Company administrators can create sub-users and choose each module's actions.
 app.post("/api/v1/users", auth, requirePermission(pool, "user_management", "create"), async (req, res) => {
   const { fullName, email, password, permissions } = req.body ?? {};
