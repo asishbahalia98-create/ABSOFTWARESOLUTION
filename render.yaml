@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: ab-software-solution-erp-v2-api
+    runtime: docker
+    plan: free
+    rootDir: erp-v2/api
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PORT
+        value: "4000"
+      - key: DATABASE_URL
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: BOOTSTRAP_SECRET
+        sync: false
