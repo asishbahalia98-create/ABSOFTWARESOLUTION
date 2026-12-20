@@ -31,7 +31,6 @@ const modules: Module[] = [
   { label: "Finance & Accounts", icon: Wallet, group: "Finance" },
   { label: "Reports", icon: FileBarChart, group: "Insights" },
   { label: "Daily Tasks", icon: ClipboardList, group: "Workspace" },
-  { label: "Masters", icon: Layers3, group: "Administration" },
   { label: "User Management", icon: Users, group: "Administration" },
   { label: "Company Settings", icon: Building2, group: "Administration" }
 ];
@@ -53,7 +52,7 @@ const stock = [
 const moduleCodeByLabel: Record<string, string> = {
   "Dashboard":"dashboard","Inventory":"inventory","Finished Goods":"inventory","Purchase":"purchase","Production":"production","PPC":"ppc",
   "Sales":"sales","Dispatch & POD":"dispatch","Quality Control":"quality","Machines":"machines",
-  "Finance & Accounts":"finance","Reports":"reports","Daily Tasks":"tasks","Masters":"masters",
+  "Finance & Accounts":"finance","Reports":"reports","Daily Tasks":"tasks",
   "User Management":"user_management","Company Settings":"company_settings"
 };
 
