@@ -1,3 +1,12 @@
+ALTER TABLE production_return_headers ADD COLUMN IF NOT EXISTS machine_id uuid;
+DO $$
+BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='production_return_headers_company_machine_fk') THEN
+  ALTER TABLE production_return_headers ADD CONSTRAINT production_return_headers_company_machine_fk
+   FOREIGN KEY(company_id,machine_id) REFERENCES machines(company_id,id);
+ END IF;
+END $$;
+
 -- Existing installations also receive the RLS-safe warehouse bootstrap function.
 CREATE OR REPLACE FUNCTION create_default_warehouse_locations()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
