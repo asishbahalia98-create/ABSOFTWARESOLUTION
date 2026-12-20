@@ -259,5 +259,4 @@ function Field({label,children}:{label:string;children:ReactNode}) {
   return <label className="workspace-field"><span>{label}</span>{children}</label>;
 }
 
-function downloadCsv(filename:string,rows:any[]){if(!rows.length)return;const columns=Object.keys(rows[0]);const quote=(v:unknown)=>'"'+String(v??"").replaceAll('"','""')+'"';const csv=[columns.map(quote).join(","),...rows.map(row=>columns.map(k=>quote(row[k])).join(","))].join("\r
-");const blob=new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8;"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url);}
+function downloadCsv(filename:string,rows:any[]){if(!rows.length)return;const columns=Object.keys(rows[0]);const quote=(v:unknown)=>'"'+String(v??"").replaceAll('"','""')+'"';const csv=[columns.map(quote).join(","),...rows.map(row=>columns.map(k=>quote(row[k])).join(","))].join("\r\n");const blob=new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8;"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url);}
