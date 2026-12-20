@@ -324,5 +324,112 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
     } catch (error) { return sendError(res, error, "FIFO_STOCK_FAILED"); }
   });
 
+
+  router.get("/stock/report", auth, requirePermission(pool, "inventory", "view"), async (req, res) => {
+    const fromDate = typeof req.query.from === "string" ? req.query.from : new Date().toISOString().slice(0, 8) + "01";
+    const toDate = typeof req.query.to === "string" ? req.query.to : new Date().toISOString().slice(0, 10);
+    const granularity = req.query.granularity === "month" ? "month" : "day";
+    if (!validDate(fromDate) || !validDate(toDate) || fromDate > toDate) {
+      return res.status(400).json({ success: false, error: { code: "INVALID_REPORT_RANGE", message: "Enter a valid report date range" } });
+    }
+    try {
+      const companyId = identity(req).companyId;
+      const data = await inCompanyTransaction(pool, companyId, async client => {
+        const result = await client.query(
+          `WITH buckets AS (
+             SELECT generate_series(
+               date_trunc($4, $2::date)::date,
+               date_trunc($4, $3::date)::date,
+               CASE WHEN $4='month' THEN interval '1 month' ELSE interval '1 day' END
+             )::date AS bucket_date
+           )
+           SELECT m.id AS material_id,m.material_code,m.material_name,m.unit,
+                  b.bucket_date,
+                  COALESCE((SELECT SUM(sl.quantity_in-sl.quantity_out)
+                    FROM stock_ledger sl
+                    WHERE sl.company_id=m.company_id AND sl.material_id=m.id
+                      AND sl.occurred_at < b.bucket_date::timestamptz),0) AS opening_stock,
+                  COALESCE((SELECT SUM(sl.quantity_in)
+                    FROM stock_ledger sl
+                    WHERE sl.company_id=m.company_id AND sl.material_id=m.id
+                      AND sl.occurred_at >= b.bucket_date::timestamptz
+                      AND sl.occurred_at < (b.bucket_date + CASE WHEN $4='month' THEN interval '1 month' ELSE interval '1 day' END)::timestamptz),0) AS inward,
+                  COALESCE((SELECT SUM(sl.quantity_out)
+                    FROM stock_ledger sl
+                    WHERE sl.company_id=m.company_id AND sl.material_id=m.id
+                      AND sl.occurred_at >= b.bucket_date::timestamptz
+                      AND sl.occurred_at < (b.bucket_date + CASE WHEN $4='month' THEN interval '1 month' ELSE interval '1 day' END)::timestamptz),0) AS issue,
+                  COALESCE((SELECT SUM(sl.quantity_in-sl.quantity_out)
+                    FROM stock_ledger sl
+                    WHERE sl.company_id=m.company_id AND sl.material_id=m.id
+                      AND sl.occurred_at < (b.bucket_date + CASE WHEN $4='month' THEN interval '1 month' ELSE interval '1 day' END)::timestamptz),0) AS closing_stock,
+                  m.minimum_stock,m.reorder_level,m.maximum_stock
+           FROM materials m CROSS JOIN buckets b
+           WHERE m.company_id=$1 AND m.status='active'
+           ORDER BY b.bucket_date DESC,m.material_code`,
+          [companyId, fromDate, toDate, granularity]
+        );
+        return result.rows.map(row => ({
+          ...row,
+          stock_status: Number(row.closing_stock) <= Number(row.minimum_stock) ? "Below Minimum" :
+            Number(row.closing_stock) <= Number(row.reorder_level) ? "Reorder" :
+            row.maximum_stock !== null && Number(row.closing_stock) > Number(row.maximum_stock) ? "Above Maximum" : "Healthy"
+        }));
+      });
+      return res.json({ success: true, data });
+    } catch (error) { return sendError(res, error, "STOCK_REPORT_FAILED"); }
+  });
+
+  router.post("/stock/opening", auth, requirePermission(pool, "inventory", "create"), async (req, res) => {
+    const { referenceNo, stockDate, remarks = null, lines } = req.body ?? {};
+    if (!textValue(referenceNo, 60) || !validDate(stockDate) || !Array.isArray(lines) || lines.length < 1 || lines.length > 200 ||
+        (remarks !== null && typeof remarks !== "string")) {
+      return res.status(400).json({ success: false, error: { code: "INVALID_OPENING_STOCK", message: "Enter reference number, date and at least one opening-stock item" } });
+    }
+    for (const line of lines) {
+      if (typeof line?.materialId !== "string" || !uuidPattern.test(line.materialId) ||
+          !textValue(line?.lotNumber, 80) || !positiveNumber(line?.quantity) || !nonNegativeNumber(line?.unitCost)) {
+        return res.status(400).json({ success: false, error: { code: "INVALID_OPENING_LINE", message: "Each line needs a material, lot number, positive quantity and non-negative unit cost" } });
+      }
+    }
+    try {
+      const companyId = identity(req).companyId;
+      const actorId = identity(req).userId;
+      const data = await inCompanyTransaction(pool, companyId, async client => {
+        const header = await client.query(
+          "INSERT INTO opening_stock_headers(company_id,reference_no,stock_date,remarks,created_by) VALUES($1,$2,$3,$4,$5) RETURNING id,reference_no,stock_date,status",
+          [companyId, referenceNo.trim().toUpperCase(), stockDate, remarks, actorId]
+        );
+        const created = [];
+        for (let i=0;i<lines.length;i++) {
+          const line=lines[i];
+          const material=await client.query("SELECT id FROM materials WHERE id=$1 AND company_id=$2 AND status='active' FOR SHARE",[line.materialId,companyId]);
+          if (!material.rowCount) {
+            const error = new Error("MATERIAL_NOT_FOUND") as Error & { code?: string }; error.code="MATERIAL_NOT_FOUND"; throw error;
+          }
+          const inserted=await client.query(
+            "INSERT INTO opening_stock_lines(company_id,opening_stock_id,line_no,material_id,lot_number,quantity,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,material_id,lot_number,quantity,unit_cost",
+            [companyId,header.rows[0].id,i+1,line.materialId,line.lotNumber.trim(),line.quantity,line.unitCost]
+          );
+          const row=inserted.rows[0];
+          const lot=await client.query(
+            "INSERT INTO stock_lots(company_id,material_id,opening_stock_line_id,lot_number,received_at,quantity_received,quantity_remaining,unit_cost) VALUES($1,$2,$3,$4,$5::date,$6,$6,$7) RETURNING id",
+            [companyId,row.material_id,row.id,row.lot_number,stockDate,row.quantity,row.unit_cost]
+          );
+          await client.query(
+            "INSERT INTO stock_ledger(company_id,material_id,lot_id,transaction_type,reference_type,reference_id,quantity_in,unit_cost,occurred_at,created_by) VALUES($1,$2,$3,'adjustment_in','opening_stock',$4,$5,$6,$7::date,$8)",
+            [companyId,row.material_id,lot.rows[0].id,header.rows[0].id,row.quantity,row.unit_cost,stockDate,actorId]
+          );
+          created.push({materialId:row.material_id,lotId:lot.rows[0].id,lotNumber:row.lot_number,quantity:row.quantity});
+        }
+        return {...header.rows[0],lines:created};
+      });
+      return res.status(201).json({success:true,data});
+    } catch (error) {
+      const code=(error as {code?:string})?.code;
+      if(code==="MATERIAL_NOT_FOUND") return res.status(400).json({success:false,error:{code,message:"Selected material is not active in this company"}});
+      return sendError(res,error,"OPENING_STOCK_CREATE_FAILED");
+    }
+  });
   return router;
 }
