@@ -31,19 +31,23 @@ CREATE TABLE roles (
   role_name varchar(80) NOT NULL,
   is_system_role boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (company_id, role_name)
+  UNIQUE (company_id, role_name),
+  -- Composite key lets memberships prove that their role belongs to the same company.
+  UNIQUE (company_id, id)
 );
 
 CREATE TABLE company_users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id uuid NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   user_id uuid NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
-  role_id uuid NOT NULL REFERENCES roles(id),
+  role_id uuid NOT NULL,
   employee_code varchar(30),
   status varchar(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (company_id, user_id),
-  UNIQUE (company_id, employee_code)
+  UNIQUE (company_id, employee_code),
+  -- Prevent a membership in Company A from being linked to a role owned by Company B.
+  FOREIGN KEY (company_id, role_id) REFERENCES roles(company_id, id) ON DELETE RESTRICT
 );
 
 CREATE TABLE modules (
