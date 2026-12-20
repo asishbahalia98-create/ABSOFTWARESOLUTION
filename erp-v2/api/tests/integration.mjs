@@ -50,7 +50,7 @@ try{
  await call("/qa/items/"+productionQa.id+"/inspect","PATCH",{inspectionNumber:"QA-FG-CI-01",inspectionDate:"2026-12-20",acceptedQuantity:80,rejectedQuantity:0,result:"pass",locationCode:"FG-WH",inspectorName:"CI QA"},token);
  const productionList=await call("/production", "GET", undefined, token);
  const consumptionId=productionList[0].consumptions[0].consumptionId;
- const returned=await call("/production/returns","POST",{returnNumber:"PR-CI-01",returnDate:"2026-12-20",productionId:production.id,lines:[{consumptionId,quantity:2}]},token);
+ const returned=await call("/production/returns","POST",{returnNumber:"PR-CI-01",returnDate:"2026-12-20",productionId:production.id,machineId:machine.id,lines:[{consumptionId,quantity:2}]},token);
  assert.equal(returned.returned[0].quantity,2);
  await call("/dispatch/plan","POST",{planDate:"2026-12-20",customerId:customer.id,materialId:fg.id,plannedQuantity:10},token);
  const dispatch=await call("/dispatch","POST",{dispatchNumber:"DSP-CI-01",dispatchDate:"2026-12-20",customerId:customer.id,invoiceNumber:"INV-CI-01",invoiceAmount:1000,lines:[{materialId:fg.id,quantity:10,unitPrice:100}]},token);
