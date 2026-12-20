@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { AlertCircle, Boxes, ClipboardList, Plus, RefreshCw, Truck } from "lucide-react";
 
 type Material = { id:string; material_code:string; material_name:string; category:string; unit:string; minimum_stock:string; maximum_stock:string|null; reorder_level:string; status:string };
@@ -26,7 +26,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   const [lines,setLines] = useState([{ materialId:"",lotNumber:"",quantity:"",unitCost:"0" }]);
 
   const request = useCallback(async (path:string, init:RequestInit = {}) => {
-    const response = await fetch(`${API}/api/v1${path}`, { ...init, headers:{...headers(token),...(init.headers ?? {})} });
+    const response = await fetch(`${API}/api/v1${path}`, { ...init, headers:headers(token) });
     const payload = await response.json().catch(()=>({}));
     if (!response.ok) throw new Error(payload?.error?.message ?? `Request failed (${response.status})`);
     return payload.data;
@@ -54,7 +54,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
     return map;
   },[lots]);
 
-  async function submitMaterial(e:React.FormEvent) {
+  async function submitMaterial(e:FormEvent) {
     e.preventDefault(); setError(""); setNotice("");
     try {
       await request("/materials",{method:"POST",body:JSON.stringify({
@@ -66,7 +66,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
     } catch(e) { setError(e instanceof Error?e.message:"Unable to save material"); }
   }
 
-  async function submitSupplier(e:React.FormEvent) {
+  async function submitSupplier(e:FormEvent) {
     e.preventDefault(); setError(""); setNotice("");
     try {
       await request("/suppliers",{method:"POST",body:JSON.stringify({
@@ -78,7 +78,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
     } catch(e) { setError(e instanceof Error?e.message:"Unable to save supplier"); }
   }
 
-  async function submitGrn(e:React.FormEvent) {
+  async function submitGrn(e:FormEvent) {
     e.preventDefault(); setError(""); setNotice("");
     try {
       await request("/grns",{method:"POST",body:JSON.stringify({
@@ -147,6 +147,6 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   </section>;
 }
 
-function Field({label,children}:{label:string;children:React.ReactNode}) {
+function Field({label,children}:{label:string;children:ReactNode}) {
   return <label className="workspace-field"><span>{label}</span>{children}</label>;
 }
