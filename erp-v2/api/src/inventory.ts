@@ -597,5 +597,45 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
     }catch(error){return sendError(res,error,"FG_STOCK_LIST_FAILED");}
   });
 
+  router.get("/fg/stock/report", auth, requirePermission(pool,"inventory","view"), async(req,res)=>{
+    const fromDate=typeof req.query.from==="string"?req.query.from:new Date().toISOString().slice(0,8)+"01";
+    const toDate=typeof req.query.to==="string"?req.query.to:new Date().toISOString().slice(0,10);
+    const granularity=req.query.granularity==="month"?"month":"day";
+    if(!validDate(fromDate)||!validDate(toDate)||fromDate>toDate)
+      return res.status(400).json({success:false,error:{code:"INVALID_REPORT_RANGE",message:"Enter a valid report date range"}});
+    try{
+      const companyId=identity(req).companyId;
+      const data=await inCompanyTransaction(pool,companyId,async client=>(await client.query(
+       `WITH buckets AS (
+          SELECT generate_series(date_trunc($4,$2::date)::date,date_trunc($4,$3::date)::date,
+            CASE WHEN $4='month' THEN interval '1 month' ELSE interval '1 day' END)::date AS bucket_date
+        )
+        SELECT m.id AS material_id,m.material_code AS part_number,m.material_name AS part_name,m.unit,c.customer_name,
+          b.bucket_date,
+          COALESCE((SELECT SUM(x.quantity_in-x.quantity_out) FROM stock_ledger x
+            WHERE x.company_id=m.company_id AND x.material_id=m.id AND x.occurred_at<b.bucket_date::timestamptz),0) AS opening_stock,
+          COALESCE((SELECT SUM(x.quantity_in) FROM stock_ledger x WHERE x.company_id=m.company_id AND x.material_id=m.id
+            AND x.occurred_at>=b.bucket_date::timestamptz AND x.occurred_at<(b.bucket_date+CASE WHEN $4='month' THEN interval '1 month' ELSE interval '1 day' END)::timestamptz),0) AS inward,
+          COALESCE((SELECT SUM(x.quantity_out) FROM stock_ledger x WHERE x.company_id=m.company_id AND x.material_id=m.id
+            AND x.occurred_at>=b.bucket_date::timestamptz AND x.occurred_at<(b.bucket_date+CASE WHEN $4='month' THEN interval '1 month' ELSE interval '1 day' END)::timestamptz),0) AS issue,
+          COALESCE((SELECT SUM(x.quantity_in-x.quantity_out) FROM stock_ledger x WHERE x.company_id=m.company_id AND x.material_id=m.id
+            AND x.occurred_at<(b.bucket_date+CASE WHEN $4='month' THEN interval '1 month' ELSE interval '1 day' END)::timestamptz),0) AS closing_stock,
+          COALESCE(fs.scheduled_quantity,0) AS monthly_schedule,m.minimum_coverage_days,m.maximum_coverage_days
+        FROM materials m CROSS JOIN buckets b
+        LEFT JOIN customers c ON c.id=m.customer_id AND c.company_id=m.company_id
+        LEFT JOIN LATERAL (SELECT scheduled_quantity FROM fg_monthly_schedules x WHERE x.company_id=m.company_id AND x.material_id=m.id
+          AND x.schedule_month=date_trunc('month',b.bucket_date)::date LIMIT 1) fs ON true
+        WHERE m.company_id=$1 AND m.category='finished_good' AND m.status='active'
+        ORDER BY b.bucket_date DESC,m.material_code`,[companyId,fromDate,toDate,granularity])).rows.map(row=>{
+          const days=new Date(Date.UTC(new Date(row.bucket_date).getUTCFullYear(),new Date(row.bucket_date).getUTCMonth()+1,0)).getUTCDate();
+          const daily=Number(row.monthly_schedule)/days,coverage=daily>0?Number(row.closing_stock)/daily:null;
+          const below=daily*Number(row.minimum_coverage_days),maximum=daily*Number(row.maximum_coverage_days);
+          return {...row,below_stock:below,maximum_stock:maximum,days_coverage:coverage,
+            stock_status:coverage===null?"No Schedule":coverage<Number(row.minimum_coverage_days)?"red":coverage>Number(row.maximum_coverage_days)?"green":"yellow"};
+        }));
+      return res.json({success:true,data});
+    }catch(error){return sendError(res,error,"FG_STOCK_REPORT_FAILED");}
+  });
+
   return router;
 }
