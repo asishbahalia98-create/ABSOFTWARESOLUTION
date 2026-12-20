@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import UserManagement from "./UserManagement";
 import InventoryWorkspace from "./InventoryWorkspace";
 import ProductionWorkspace from "./ProductionWorkspace";
+import OperationsWorkspace from "./OperationsWorkspace";
 import {
   Activity, Boxes, Building2, ChartNoAxesCombined, ChevronDown, ClipboardList,
   Factory, FileBarChart, FileText, Gauge, Layers3, Menu, Package, Search,
@@ -97,7 +98,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
           <div className="page-heading"><div><div className="eyebrow">MANUFACTURING INTELLIGENCE</div><h1>{active === "Dashboard" ? "Business overview" : active}</h1><p>Monitor inventory, production and dispatch performance.</p></div><div className="heading-actions"><button className="outline-btn"><FileText size={16}/> Export report</button>{allowedModules.includes("user_management") && <button className="primary-btn" onClick={() => setActive("User Management")}><Users size={16}/> Manage users</button>}</div></div>
           {active === "Dashboard" && <div className="demo-banner"><span className="demo-dot"/> Preview workspace · Sample figures only · Dashboard live reporting is not connected yet</div>}
 
-          {active === "User Management" ? <UserManagement token={token} /> : active === "Inventory" || active === "Purchase" ? <InventoryWorkspace token={token} mode={active} /> : active === "Production" ? <ProductionWorkspace token={token} /> : active === "Dashboard" ? <>
+          {active === "User Management" ? <UserManagement token={token} /> : active === "Inventory" || active === "Purchase" ? <InventoryWorkspace token={token} mode={active} /> : active === "Production" ? <ProductionWorkspace token={token} /> : ["Dispatch & POD","Daily Tasks","Quality Control","Machines","Sales","Reports"].includes(active) ? <OperationsWorkspace token={token} mode={active} /> : active === "Dashboard" ? <>
             <div className="kpi-grid">
               <Kpi title="Total inventory value" value="₹ 42.8L" change="+8.4%" icon={Package} tone="blue" note="vs previous month"/>
               <Kpi title="Production this month" value="28,460" suffix=" pcs" change="+12.6%" icon={Factory} tone="green" note="vs previous month"/>
