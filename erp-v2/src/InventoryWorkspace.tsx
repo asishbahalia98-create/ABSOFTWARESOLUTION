@@ -1,0 +1,152 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertCircle, Boxes, ClipboardList, Plus, RefreshCw, Truck } from "lucide-react";
+
+type Material = { id:string; material_code:string; material_name:string; category:string; unit:string; minimum_stock:string; maximum_stock:string|null; reorder_level:string; status:string };
+type Supplier = { id:string; supplier_code:string; supplier_name:string; gstin:string|null; phone:string|null; email:string|null; address:string|null; status:string };
+type GrnLine = { lineId:string; materialCode:string; materialName:string; lotNumber:string; quantity:number|string; unitCost:number|string };
+type Grn = { id:string; grn_number:string; grn_date:string; supplier_code:string; supplier_name:string; status:string; lines:GrnLine[] };
+type StockLot = { material_id:string; material_code:string; material_name:string; unit:string; lot_id:string|null; lot_number:string|null; received_at:string|null; quantity_remaining:string|null; unit_cost:string|null; total_stock:string };
+
+const API = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+const headers = (token:string) => ({ "Content-Type":"application/json", Authorization:`Bearer ${token}` });
+
+export default function InventoryWorkspace({ token, mode }: { token:string; mode:"Inventory"|"Purchase" }) {
+  const [tab,setTab] = useState(mode === "Inventory" ? "Materials" : "GRN Inward");
+  const [materials,setMaterials] = useState<Material[]>([]);
+  const [suppliers,setSuppliers] = useState<Supplier[]>([]);
+  const [grns,setGrns] = useState<Grn[]>([]);
+  const [lots,setLots] = useState<StockLot[]>([]);
+  const [loading,setLoading] = useState(false);
+  const [error,setError] = useState("");
+  const [notice,setNotice] = useState("");
+  const [showForm,setShowForm] = useState(false);
+  const [materialForm,setMaterialForm] = useState({ materialCode:"",materialName:"",category:"raw_material",unit:"KG",minimumStock:"0",maximumStock:"",reorderLevel:"0" });
+  const [supplierForm,setSupplierForm] = useState({ supplierCode:"",supplierName:"",gstin:"",phone:"",email:"",address:"" });
+  const [grnForm,setGrnForm] = useState({ grnNumber:"",grnDate:new Date().toISOString().slice(0,10),supplierId:"",supplierInvoiceNo:"",supplierInvoiceDate:"",remarks:"" });
+  const [lines,setLines] = useState([{ materialId:"",lotNumber:"",quantity:"",unitCost:"0" }]);
+
+  const request = useCallback(async (path:string, init:RequestInit = {}) => {
+    const response = await fetch(`${API}/api/v1${path}`, { ...init, headers:{...headers(token),...(init.headers ?? {})} });
+    const payload = await response.json().catch(()=>({}));
+    if (!response.ok) throw new Error(payload?.error?.message ?? `Request failed (${response.status})`);
+    return payload.data;
+  },[token]);
+
+  const load = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const [m,s,g,l] = await Promise.all([
+        request("/materials").catch(e=>{ if(mode==="Inventory") throw e; return []; }),
+        request("/suppliers").catch(e=>{ if(mode==="Purchase") throw e; return []; }),
+        request("/grns").catch(e=>{ if(mode==="Purchase") throw e; return []; }),
+        request("/stock/fifo").catch(e=>{ if(mode==="Inventory") throw e; return []; })
+      ]);
+      setMaterials(m ?? []); setSuppliers(s ?? []); setGrns(g ?? []); setLots(l ?? []);
+    } catch(e) { setError(e instanceof Error ? e.message : "Data load failed"); }
+    finally { setLoading(false); }
+  },[request,mode]);
+
+  useEffect(()=>{ void load(); },[load]);
+
+  const stockByMaterial = useMemo(()=> {
+    const map = new Map<string,StockLot>();
+    lots.forEach(row=>map.set(row.material_id,row));
+    return map;
+  },[lots]);
+
+  async function submitMaterial(e:React.FormEvent) {
+    e.preventDefault(); setError(""); setNotice("");
+    try {
+      await request("/materials",{method:"POST",body:JSON.stringify({
+        materialCode:materialForm.materialCode,materialName:materialForm.materialName,category:materialForm.category,unit:materialForm.unit,
+        minimumStock:Number(materialForm.minimumStock),maximumStock:materialForm.maximumStock===""?null:Number(materialForm.maximumStock),reorderLevel:Number(materialForm.reorderLevel)
+      })});
+      setMaterialForm({materialCode:"",materialName:"",category:"raw_material",unit:"KG",minimumStock:"0",maximumStock:"",reorderLevel:"0"});
+      setShowForm(false); setNotice("Material master saved."); await load();
+    } catch(e) { setError(e instanceof Error?e.message:"Unable to save material"); }
+  }
+
+  async function submitSupplier(e:React.FormEvent) {
+    e.preventDefault(); setError(""); setNotice("");
+    try {
+      await request("/suppliers",{method:"POST",body:JSON.stringify({
+        supplierCode:supplierForm.supplierCode,supplierName:supplierForm.supplierName,gstin:supplierForm.gstin||null,
+        phone:supplierForm.phone||null,email:supplierForm.email||null,address:supplierForm.address||null
+      })});
+      setSupplierForm({supplierCode:"",supplierName:"",gstin:"",phone:"",email:"",address:""});
+      setShowForm(false); setNotice("Supplier master saved."); await load();
+    } catch(e) { setError(e instanceof Error?e.message:"Unable to save supplier"); }
+  }
+
+  async function submitGrn(e:React.FormEvent) {
+    e.preventDefault(); setError(""); setNotice("");
+    try {
+      await request("/grns",{method:"POST",body:JSON.stringify({
+        ...grnForm,supplierInvoiceNo:grnForm.supplierInvoiceNo||null,supplierInvoiceDate:grnForm.supplierInvoiceDate||null,remarks:grnForm.remarks||null,
+        lines:lines.map(x=>({...x,quantity:Number(x.quantity),unitCost:Number(x.unitCost)}))
+      })});
+      setGrnForm({grnNumber:"",grnDate:new Date().toISOString().slice(0,10),supplierId:"",supplierInvoiceNo:"",supplierInvoiceDate:"",remarks:""});
+      setLines([{materialId:"",lotNumber:"",quantity:"",unitCost:"0"}]); setShowForm(false); setNotice("GRN posted. Stock lots and inward ledger updated."); await load();
+    } catch(e) { setError(e instanceof Error?e.message:"Unable to post GRN"); }
+  }
+
+  const tabs = mode==="Inventory" ? ["Materials","FIFO Stock"] : ["GRN Inward","Suppliers"];
+  return <section className="workspace-panel">
+    <div className="workspace-toolbar">
+      <div className="workspace-tabs">{tabs.map(x=><button key={x} className={tab===x?"active":""} onClick={()=>{setTab(x);setShowForm(false);setError("");}}>{x}</button>)}</div>
+      <div className="workspace-actions"><button className="outline-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Refresh</button><button className="primary-btn" onClick={()=>{setShowForm(v=>!v);setError("");}}><Plus size={16}/>{showForm?"Close form":tab==="Materials"?"Add material":tab==="Suppliers"?"Add supplier":"Create GRN"}</button></div>
+    </div>
+    {error && <div className="workspace-alert error"><AlertCircle size={16}/>{error}</div>}
+    {notice && <div className="workspace-alert success">{notice}</div>}
+    {showForm && tab==="Materials" && <form className="workspace-form" onSubmit={submitMaterial}>
+      <h3>New material</h3><div className="form-grid">
+        <Field label="Material code"><input required maxLength={60} value={materialForm.materialCode} onChange={e=>setMaterialForm({...materialForm,materialCode:e.target.value})}/></Field>
+        <Field label="Material name"><input required value={materialForm.materialName} onChange={e=>setMaterialForm({...materialForm,materialName:e.target.value})}/></Field>
+        <Field label="Category"><select value={materialForm.category} onChange={e=>setMaterialForm({...materialForm,category:e.target.value})}><option value="raw_material">Raw material</option><option value="bought_out">Bought-out</option><option value="finished_good">Finished good</option><option value="packing">Packing</option><option value="consumable">Consumable</option></select></Field>
+        <Field label="Unit"><input required maxLength={20} value={materialForm.unit} onChange={e=>setMaterialForm({...materialForm,unit:e.target.value})}/></Field>
+        <Field label="Minimum stock"><input type="number" min="0" step="0.001" value={materialForm.minimumStock} onChange={e=>setMaterialForm({...materialForm,minimumStock:e.target.value})}/></Field>
+        <Field label="Maximum stock"><input type="number" min="0" step="0.001" value={materialForm.maximumStock} onChange={e=>setMaterialForm({...materialForm,maximumStock:e.target.value})}/></Field>
+        <Field label="Reorder level"><input type="number" min="0" step="0.001" value={materialForm.reorderLevel} onChange={e=>setMaterialForm({...materialForm,reorderLevel:e.target.value})}/></Field>
+      </div><button className="primary-btn" type="submit">Save material</button>
+    </form>}
+    {showForm && tab==="Suppliers" && <form className="workspace-form" onSubmit={submitSupplier}>
+      <h3>New supplier</h3><div className="form-grid">
+        <Field label="Supplier code"><input required value={supplierForm.supplierCode} onChange={e=>setSupplierForm({...supplierForm,supplierCode:e.target.value})}/></Field>
+        <Field label="Supplier name"><input required value={supplierForm.supplierName} onChange={e=>setSupplierForm({...supplierForm,supplierName:e.target.value})}/></Field>
+        <Field label="GSTIN"><input maxLength={15} value={supplierForm.gstin} onChange={e=>setSupplierForm({...supplierForm,gstin:e.target.value})}/></Field>
+        <Field label="Phone"><input value={supplierForm.phone} onChange={e=>setSupplierForm({...supplierForm,phone:e.target.value})}/></Field>
+        <Field label="Email"><input type="email" value={supplierForm.email} onChange={e=>setSupplierForm({...supplierForm,email:e.target.value})}/></Field>
+        <Field label="Address"><input value={supplierForm.address} onChange={e=>setSupplierForm({...supplierForm,address:e.target.value})}/></Field>
+      </div><button className="primary-btn" type="submit">Save supplier</button>
+    </form>}
+    {showForm && tab==="GRN Inward" && <form className="workspace-form" onSubmit={submitGrn}>
+      <h3>New goods receipt note</h3><div className="form-grid">
+        <Field label="GRN number"><input required value={grnForm.grnNumber} onChange={e=>setGrnForm({...grnForm,grnNumber:e.target.value})}/></Field>
+        <Field label="GRN date"><input required type="date" value={grnForm.grnDate} onChange={e=>setGrnForm({...grnForm,grnDate:e.target.value})}/></Field>
+        <Field label="Supplier"><select required value={grnForm.supplierId} onChange={e=>setGrnForm({...grnForm,supplierId:e.target.value})}><option value="">Select supplier</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.supplier_code} · {s.supplier_name}</option>)}</select></Field>
+        <Field label="Supplier invoice no."><input value={grnForm.supplierInvoiceNo} onChange={e=>setGrnForm({...grnForm,supplierInvoiceNo:e.target.value})}/></Field>
+        <Field label="Invoice date"><input type="date" value={grnForm.supplierInvoiceDate} onChange={e=>setGrnForm({...grnForm,supplierInvoiceDate:e.target.value})}/></Field>
+        <Field label="Remarks"><input value={grnForm.remarks} onChange={e=>setGrnForm({...grnForm,remarks:e.target.value})}/></Field>
+      </div>
+      <div className="grn-lines-head"><b>Material / lot details</b><button type="button" className="text-link" onClick={()=>setLines(old=>[...old,{materialId:"",lotNumber:"",quantity:"",unitCost:"0"}])}>+ Add line</button></div>
+      {lines.map((line,index)=><div className="grn-line" key={index}>
+        <Field label="Material"><select required value={line.materialId} onChange={e=>setLines(old=>old.map((x,i)=>i===index?{...x,materialId:e.target.value}:x))}><option value="">Select material</option>{materials.map(m=><option key={m.id} value={m.id}>{m.material_code} · {m.material_name}</option>)}</select></Field>
+        <Field label="Lot number"><input required value={line.lotNumber} onChange={e=>setLines(old=>old.map((x,i)=>i===index?{...x,lotNumber:e.target.value}:x))}/></Field>
+        <Field label="Quantity"><input required type="number" min="0.001" step="0.001" value={line.quantity} onChange={e=>setLines(old=>old.map((x,i)=>i===index?{...x,quantity:e.target.value}:x))}/></Field>
+        <Field label="Unit cost"><input required type="number" min="0" step="0.0001" value={line.unitCost} onChange={e=>setLines(old=>old.map((x,i)=>i===index?{...x,unitCost:e.target.value}:x))}/></Field>
+        {lines.length>1 && <button type="button" className="remove-line" onClick={()=>setLines(old=>old.filter((_,i)=>i!==index))}>Remove</button>}
+      </div>)}
+      <button className="primary-btn" type="submit">Post GRN & update stock</button>
+    </form>}
+    {loading && <div className="workspace-empty">Loading company records…</div>}
+    {!loading && tab==="Materials" && <div className="workspace-table"><table><thead><tr><th>Code</th><th>Material</th><th>Category</th><th>Unit</th><th>Min / Reorder</th><th>Available stock</th><th>Status</th></tr></thead><tbody>{materials.map(m=><tr key={m.id}><td><b>{m.material_code}</b></td><td>{m.material_name}</td><td>{m.category.replaceAll("_"," ")}</td><td>{m.unit}</td><td>{m.minimum_stock} / {m.reorder_level}</td><td>{stockByMaterial.get(m.id)?.total_stock ?? "0"}</td><td><span className="status accepted">{m.status}</span></td></tr>)}</tbody></table>{!materials.length&&<div className="workspace-empty"><Boxes/>No material records yet. Add the first material master record.</div>}</div>}
+    {!loading && tab==="FIFO Stock" && <div className="workspace-table"><table><thead><tr><th>Material</th><th>Lot</th><th>Received</th><th>Available</th><th>Unit cost</th><th>FIFO order</th></tr></thead><tbody>{lots.map((l,i)=><tr key={l.lot_id??l.material_id}><td><b>{l.material_code}</b><small>{l.material_name}</small></td><td>{l.lot_number??"—"}</td><td>{l.received_at?new Date(l.received_at).toLocaleDateString():"—"}</td><td>{l.quantity_remaining??"0"} {l.unit}</td><td>{l.unit_cost??"—"}</td><td><span className="status accepted">{l.lot_id?i+1:"No stock"}</span></td></tr>)}</tbody></table>{!lots.length&&<div className="workspace-empty">No available stock lots yet.</div>}</div>}
+    {!loading && tab==="Suppliers" && <div className="workspace-table"><table><thead><tr><th>Code</th><th>Supplier</th><th>GSTIN</th><th>Phone</th><th>Email</th><th>Status</th></tr></thead><tbody>{suppliers.map(s=><tr key={s.id}><td><b>{s.supplier_code}</b></td><td>{s.supplier_name}</td><td>{s.gstin??"—"}</td><td>{s.phone??"—"}</td><td>{s.email??"—"}</td><td><span className="status accepted">{s.status}</span></td></tr>)}</tbody></table>{!suppliers.length&&<div className="workspace-empty"><Truck/>No supplier records yet.</div>}</div>}
+    {!loading && tab==="GRN Inward" && <div className="workspace-table"><table><thead><tr><th>GRN no.</th><th>Date</th><th>Supplier</th><th>Items</th><th>Status</th></tr></thead><tbody>{grns.map(g=><tr key={g.id}><td><b>{g.grn_number}</b></td><td>{new Date(g.grn_date).toLocaleDateString()}</td><td>{g.supplier_code} · {g.supplier_name}</td><td>{g.lines?.length??0} line(s)</td><td><span className="status accepted">{g.status}</span></td></tr>)}</tbody></table>{!grns.length&&<div className="workspace-empty"><ClipboardList/>No GRN records yet. Add a supplier and material before posting the first GRN.</div>}</div>}
+    <div className="workspace-footnote">Company-scoped records · API permission checks enabled · FIFO lots are ordered by received date.</div>
+  </section>;
+}
+
+function Field({label,children}:{label:string;children:React.ReactNode}) {
+  return <label className="workspace-field"><span>{label}</span>{children}</label>;
+}
