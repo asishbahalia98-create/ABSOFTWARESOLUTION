@@ -191,7 +191,7 @@ The backup script creates a PostgreSQL custom-format archive and a SHA-256 check
 Example:
 
 ```sh
-RESTORE_DATABASE_URL='postgresql://recovery_user:secret@recovery-host:5432/ab_erp_recovery' \\
+RESTORE_DATABASE_URL='postgresql://recovery_user:secret@recovery-host:5432/ab_erp_recovery' \
   infra/restore-postgres.sh ./backups/ab-erp-20261220T120000Z.dump
 ```
 
