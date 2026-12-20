@@ -7,6 +7,7 @@ import DashboardWorkspace from "./DashboardWorkspace";
 import FinishedGoodsWorkspace from "./FinishedGoodsWorkspace";
 import PPCWorkspace from "./PPCWorkspace";
 import BillingWorkspace from "./BillingWorkspace";
+import BrandLogo from "./BrandLogo";
 const API=(import.meta.env.VITE_API_BASE_URL??"").replace(/\/$/,"");
 import {
   Activity, Boxes, Building2, ChartNoAxesCombined, ChevronDown, ClipboardList,
@@ -76,7 +77,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
     <div className="app-shell">
       <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
         <div className="brand">
-          <div className="brand-mark">AB</div>
+          <BrandLogo size={42} className="brand-mark-svg"/>
           <div><strong>AB SOFTWARE</strong><span>ENTERPRISE ERP</span></div>
           <button className="icon-btn mobile-close" onClick={() => setSidebarOpen(false)} aria-label="Close menu"><X size={18}/></button>
         </div>
