@@ -542,8 +542,14 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
         const [parts,customers]=await Promise.all([
           client.query(`SELECT m.id,m.material_code AS part_number,m.material_name AS part_name,m.unit,m.customer_id,c.customer_code,c.customer_name,m.status,
             m.minimum_coverage_days,m.maximum_coverage_days,
-            COALESCE((SELECT SUM(l.quantity_remaining) FROM stock_lots l WHERE l.company_id=m.company_id AND l.material_id=m.id AND l.qa_status='approved'),0) AS available_stock
+            COALESCE((SELECT SUM(l.quantity_remaining) FROM stock_lots l WHERE l.company_id=m.company_id AND l.material_id=m.id AND l.qa_status='approved'),0) AS available_stock,
+            COALESCE(fs.scheduled_quantity,0) AS monthly_schedule,
+            COALESCE(fs.scheduled_quantity/EXTRACT(DAY FROM (date_trunc('month',CURRENT_DATE)+interval '1 month - 1 day')),0)*m.minimum_coverage_days AS minimum_stock,
+            COALESCE(fs.scheduled_quantity/EXTRACT(DAY FROM (date_trunc('month',CURRENT_DATE)+interval '1 month - 1 day')),0)*m.maximum_coverage_days AS maximum_stock,
+            (COALESCE((SELECT SUM(l.quantity_remaining) FROM stock_lots l WHERE l.company_id=m.company_id AND l.material_id=m.id AND l.qa_status='approved'),0) <
+             COALESCE(fs.scheduled_quantity/EXTRACT(DAY FROM (date_trunc('month',CURRENT_DATE)+interval '1 month - 1 day')),0)*m.minimum_coverage_days) AS is_below_stock
             FROM materials m LEFT JOIN customers c ON c.id=m.customer_id AND c.company_id=m.company_id
+            LEFT JOIN LATERAL (SELECT scheduled_quantity FROM fg_monthly_schedules z WHERE z.company_id=m.company_id AND z.material_id=m.id AND z.schedule_month=date_trunc('month',CURRENT_DATE)::date LIMIT 1) fs ON true
             WHERE m.company_id=$1 AND m.category='finished_good' ORDER BY m.material_code`,[companyId]),
           client.query("SELECT id,customer_code,customer_name FROM customers WHERE company_id=$1 AND status='active' ORDER BY customer_name",[companyId])
         ]);
