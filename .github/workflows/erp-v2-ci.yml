@@ -101,6 +101,8 @@ jobs:
             } finally { client.release(); }
           } finally { await pool.end(); }
           NODE
+      - name: Validate backup and restore scripts
+        run: sh -n ../infra/backup-postgres.sh ../infra/restore-postgres.sh
       - name: Build API for integration tests
         run: npm run build
       - name: Exercise core ERP workflows against PostgreSQL
