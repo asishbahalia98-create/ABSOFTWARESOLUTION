@@ -1,0 +1,202 @@
+import { Router, type Request, type Response, type NextFunction } from "express";
+import type { Pool, PoolClient } from "pg";
+import { requirePermission } from "./auth.js";
+
+type AuthMiddleware = (req: Request, res: Response, next: NextFunction) => unknown;
+type InventoryRequest = Request & { auth?: { companyId: string; userId: string } };
+
+async function inCompanyTransaction<T>(pool: Pool, companyId: string, work: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.company_id',$1,true)", [companyId]);
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally { client.release(); }
+}
+
+const textValue = (value: unknown, max = 200): value is string =>
+  typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
+const positiveNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value > 0;
+const nonNegativeNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+function sendError(res: Response, error: unknown, fallback: string) {
+  const code = (error as { code?: string })?.code;
+  if (code === "23505") return res.status(409).json({ success: false, error: { code: "DUPLICATE_RECORD", message: "Code or document number already exists in this company" } });
+  if (code === "23503") return res.status(400).json({ success: false, error: { code: "INVALID_REFERENCE", message: "Selected supplier or material is not available in this company" } });
+  return res.status(500).json({ success: false, error: { code: fallback, message: "Inventory request could not be completed" } });
+}
+
+export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
+  const router = Router();
+  const identity = (req: Request) => (req as InventoryRequest).auth!;
+
+  router.get("/materials", auth, requirePermission(pool, "inventory", "view"), async (req, res) => {
+    try {
+      const companyId = identity(req).companyId;
+      const data = await inCompanyTransaction(pool, companyId, async client => {
+        const result = await client.query(
+          "SELECT id,material_code,material_name,category,unit,minimum_stock,maximum_stock,reorder_level,status,created_at FROM materials WHERE company_id=$1 ORDER BY material_name",
+          [companyId]
+        );
+        return result.rows;
+      });
+      return res.json({ success: true, data });
+    } catch (error) { return sendError(res, error, "MATERIAL_LIST_FAILED"); }
+  });
+
+  router.post("/materials", auth, requirePermission(pool, "inventory", "create"), async (req, res) => {
+    const { materialCode, materialName, category, unit, minimumStock = 0, maximumStock = null, reorderLevel = 0 } = req.body ?? {};
+    const categories = ["raw_material", "bought_out", "finished_good", "packing", "consumable"];
+    if (!textValue(materialCode, 60) || !textValue(materialName) || !categories.includes(category) ||
+        !textValue(unit, 20) || !nonNegativeNumber(minimumStock) ||
+        (maximumStock !== null && (!nonNegativeNumber(maximumStock) || maximumStock < minimumStock)) ||
+        !nonNegativeNumber(reorderLevel)) {
+      return res.status(400).json({ success: false, error: { code: "INVALID_MATERIAL", message: "Enter valid code, name, category, unit and non-negative stock levels" } });
+    }
+    try {
+      const companyId = identity(req).companyId;
+      const data = await inCompanyTransaction(pool, companyId, async client => {
+        const result = await client.query(
+          "INSERT INTO materials(company_id,material_code,material_name,category,unit,minimum_stock,maximum_stock,reorder_level) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,material_code,material_name,category,unit,minimum_stock,maximum_stock,reorder_level,status",
+          [companyId, materialCode.trim().toUpperCase(), materialName.trim(), category, unit.trim().toUpperCase(), minimumStock, maximumStock, reorderLevel]
+        );
+        return result.rows[0];
+      });
+      return res.status(201).json({ success: true, data });
+    } catch (error) { return sendError(res, error, "MATERIAL_CREATE_FAILED"); }
+  });
+
+  router.get("/suppliers", auth, requirePermission(pool, "purchase", "view"), async (req, res) => {
+    try {
+      const companyId = identity(req).companyId;
+      const data = await inCompanyTransaction(pool, companyId, async client => {
+        const result = await client.query(
+          "SELECT id,supplier_code,supplier_name,gstin,phone,email,address,status FROM suppliers WHERE company_id=$1 ORDER BY supplier_name",
+          [companyId]
+        );
+        return result.rows;
+      });
+      return res.json({ success: true, data });
+    } catch (error) { return sendError(res, error, "SUPPLIER_LIST_FAILED"); }
+  });
+
+  router.post("/suppliers", auth, requirePermission(pool, "purchase", "create"), async (req, res) => {
+    const { supplierCode, supplierName, gstin = null, phone = null, email = null, address = null } = req.body ?? {};
+    if (!textValue(supplierCode, 40) || !textValue(supplierName) ||
+        (gstin !== null && !textValue(gstin, 15)) || (phone !== null && !textValue(phone, 30)) ||
+        (email !== null && (typeof email !== "string" || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) ||
+        (address !== null && typeof address !== "string")) {
+      return res.status(400).json({ success: false, error: { code: "INVALID_SUPPLIER", message: "Enter valid supplier details" } });
+    }
+    try {
+      const companyId = identity(req).companyId;
+      const data = await inCompanyTransaction(pool, companyId, async client => {
+        const result = await client.query(
+          "INSERT INTO suppliers(company_id,supplier_code,supplier_name,gstin,phone,email,address) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,supplier_code,supplier_name,gstin,phone,email,address,status",
+          [companyId, supplierCode.trim().toUpperCase(), supplierName.trim(), gstin, phone, email?.trim().toLowerCase() ?? null, address]
+        );
+        return result.rows[0];
+      });
+      return res.status(201).json({ success: true, data });
+    } catch (error) { return sendError(res, error, "SUPPLIER_CREATE_FAILED"); }
+  });
+
+  router.get("/grns", auth, requirePermission(pool, "purchase", "view"), async (req, res) => {
+    try {
+      const companyId = identity(req).companyId;
+      const data = await inCompanyTransaction(pool, companyId, async client => {
+        const result = await client.query(
+          `SELECT g.id,g.grn_number,g.grn_date,g.supplier_invoice_no,g.supplier_invoice_date,g.status,g.remarks,
+                  s.supplier_code,s.supplier_name,
+                  COALESCE(json_agg(json_build_object('lineId',l.id,'materialCode',m.material_code,'materialName',m.material_name,
+                    'lotNumber',l.lot_number,'quantity',l.quantity_received,'unitCost',l.unit_cost))
+                    FILTER (WHERE l.id IS NOT NULL),'[]'::json) AS lines
+           FROM grn_headers g JOIN suppliers s ON s.id=g.supplier_id AND s.company_id=g.company_id
+           LEFT JOIN grn_lines l ON l.grn_id=g.id AND l.company_id=g.company_id
+           LEFT JOIN materials m ON m.id=l.material_id AND m.company_id=l.company_id
+           WHERE g.company_id=$1 GROUP BY g.id,s.id ORDER BY g.grn_date DESC,g.created_at DESC LIMIT 500`,
+          [companyId]
+        );
+        return result.rows;
+      });
+      return res.json({ success: true, data });
+    } catch (error) { return sendError(res, error, "GRN_LIST_FAILED"); }
+  });
+
+  router.post("/grns", auth, requirePermission(pool, "purchase", "create"), async (req, res) => {
+    const { grnNumber, grnDate, supplierId, supplierInvoiceNo = null, supplierInvoiceDate = null, remarks = null, lines } = req.body ?? {};
+    if (!textValue(grnNumber, 60) || typeof grnDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(grnDate) ||
+        !textValue(supplierId, 64) || !Array.isArray(lines) || lines.length < 1 || lines.length > 100 ||
+        (supplierInvoiceNo !== null && !textValue(supplierInvoiceNo, 80)) ||
+        (supplierInvoiceDate !== null && (typeof supplierInvoiceDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(supplierInvoiceDate))) ||
+        (remarks !== null && typeof remarks !== "string")) {
+      return res.status(400).json({ success: false, error: { code: "INVALID_GRN", message: "Enter GRN number, date, supplier and at least one valid item line" } });
+    }
+    for (const line of lines) {
+      if (!textValue(line?.materialId, 64) || !textValue(line?.lotNumber, 80) ||
+          !positiveNumber(line?.quantity) || !nonNegativeNumber(line?.unitCost)) {
+        return res.status(400).json({ success: false, error: { code: "INVALID_GRN_LINE", message: "Each GRN line needs a material, lot number, positive quantity and non-negative unit cost" } });
+      }
+    }
+    try {
+      const companyId = identity(req).companyId;
+      const actorId = identity(req).userId;
+      const data = await inCompanyTransaction(pool, companyId, async client => {
+        const header = await client.query(
+          "INSERT INTO grn_headers(company_id,grn_number,grn_date,supplier_id,supplier_invoice_no,supplier_invoice_date,remarks,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,grn_number,grn_date,status",
+          [companyId, grnNumber.trim().toUpperCase(), grnDate, supplierId, supplierInvoiceNo, supplierInvoiceDate, remarks, actorId]
+        );
+        const createdLines = [];
+        for (let index = 0; index < lines.length; index++) {
+          const line = lines[index];
+          const inserted = await client.query(
+            "INSERT INTO grn_lines(company_id,grn_id,line_no,material_id,lot_number,quantity_received,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,material_id,lot_number,quantity_received,unit_cost",
+            [companyId, header.rows[0].id, index + 1, line.materialId, line.lotNumber.trim(), line.quantity, line.unitCost]
+          );
+          const row = inserted.rows[0];
+          const lot = await client.query(
+            "INSERT INTO stock_lots(company_id,material_id,grn_line_id,lot_number,quantity_received,quantity_remaining,unit_cost) VALUES($1,$2,$3,$4,$5,$5,$6) RETURNING id",
+            [companyId, row.material_id, row.id, row.lot_number, row.quantity_received, row.unit_cost]
+          );
+          await client.query(
+            "INSERT INTO stock_ledger(company_id,material_id,lot_id,transaction_type,reference_type,reference_id,quantity_in,unit_cost,created_by) VALUES($1,$2,$3,'grn_inward','grn',$4,$5,$6,$7)",
+            [companyId, row.material_id, lot.rows[0].id, header.rows[0].id, row.quantity_received, row.unit_cost, actorId]
+          );
+          createdLines.push({ id: row.id, lotId: lot.rows[0].id, lotNumber: row.lot_number, quantity: row.quantity_received });
+        }
+        return { ...header.rows[0], lines: createdLines };
+      });
+      return res.status(201).json({ success: true, data });
+    } catch (error) { return sendError(res, error, "GRN_CREATE_FAILED"); }
+  });
+
+  router.get("/stock/fifo", auth, requirePermission(pool, "inventory", "view"), async (req, res) => {
+    try {
+      const companyId = identity(req).companyId;
+      const materialId = typeof req.query.materialId === "string" ? req.query.materialId : null;
+      const data = await inCompanyTransaction(pool, companyId, async client => {
+        const result = await client.query(
+          `SELECT m.id AS material_id,m.material_code,m.material_name,m.unit,
+                  l.id AS lot_id,l.lot_number,l.received_at,l.quantity_received,l.quantity_remaining,l.unit_cost,
+                  COALESCE(SUM(l.quantity_remaining) OVER (PARTITION BY m.id),0) AS total_stock
+           FROM materials m LEFT JOIN stock_lots l
+             ON l.material_id=m.id AND l.company_id=m.company_id AND l.quantity_remaining > 0
+           WHERE m.company_id=$1 AND m.status='active' AND ($2::uuid IS NULL OR m.id=$2::uuid)
+           ORDER BY m.material_code,l.received_at NULLS LAST,l.id`,
+          [companyId, materialId]
+        );
+        return result.rows;
+      });
+      return res.json({ success: true, data });
+    } catch (error) { return sendError(res, error, "FIFO_STOCK_FAILED"); }
+  });
+
+  return router;
+}
