@@ -7,6 +7,8 @@ ALTER TABLE issue_headers
 
 ALTER TABLE production_return_headers
   ALTER COLUMN production_id DROP NOT NULL;
+ALTER TABLE production_return_headers DROP CONSTRAINT production_return_headers_status_check;
+ALTER TABLE production_return_headers ADD CONSTRAINT production_return_headers_status_check CHECK (status IN ('pending_store','posted','cancelled'));
 ALTER TABLE production_return_headers ADD COLUMN issue_id uuid;
 ALTER TABLE production_return_headers
   ADD CONSTRAINT production_return_headers_company_issue_fk
