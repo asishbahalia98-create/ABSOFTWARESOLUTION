@@ -353,14 +353,26 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
           `SELECT m.id AS material_id,m.material_code,m.material_name,m.unit,
                   m.minimum_stock,m.reorder_level,m.maximum_stock,
                   COALESCE(SUM(sl.quantity_remaining),0) AS closing_stock,
-                  CASE WHEN COALESCE(SUM(sl.quantity_remaining),0)>0
-                       THEN SUM(sl.quantity_remaining*sl.unit_cost)/SUM(sl.quantity_remaining)
-                       ELSE 0 END AS average_unit_cost,
-                  COALESCE(SUM(sl.quantity_remaining*sl.unit_cost),0) AS closing_stock_value
+                  COALESCE(latest_grn.unit_cost,0) AS average_unit_cost,
+                  COALESCE(SUM(sl.quantity_remaining),0)*COALESCE(latest_grn.unit_cost,0) AS closing_stock_value,
+                  latest_grn.unit_cost AS latest_grn_unit_price,
+                  latest_grn.grn_date AS latest_grn_date
            FROM materials m
            LEFT JOIN stock_lots sl ON sl.company_id=m.company_id AND sl.material_id=m.id
+           LEFT JOIN LATERAL (
+             SELECT gl.unit_cost,gh.grn_date
+             FROM grn_lines gl
+             JOIN grn_headers gh ON gh.id=gl.grn_id AND gh.company_id=gl.company_id
+             WHERE gl.company_id=m.company_id AND gl.material_id=m.id
+               AND gh.status IN ('posted','qa_reviewed')
+               AND EXISTS (SELECT 1 FROM stock_lots approved_lot
+                 WHERE approved_lot.company_id=gl.company_id AND approved_lot.grn_line_id=gl.id
+                   AND approved_lot.qa_status='approved')
+             ORDER BY gh.grn_date DESC,gh.created_at DESC,gl.line_no DESC
+             LIMIT 1
+           ) latest_grn ON true
            WHERE m.company_id=$1 AND m.status='active'
-           GROUP BY m.id
+           GROUP BY m.id,latest_grn.unit_cost,latest_grn.grn_date
            ORDER BY m.material_code`,
           [companyId]
         );
