@@ -147,7 +147,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
         lines:lines.map(x=>({...x,quantity:Number(x.quantity),unitCost:Number(x.unitCost)}))
       })});
       setGrnForm({grnNumber:"",grnDate:new Date().toISOString().slice(0,10),supplierId:"",supplierInvoiceNo:"",supplierInvoiceDate:"",remarks:""});
-      setLines([{materialId:"",lotNumber:"",quantity:"",unitCost:"0"}]); setShowForm(false); setNotice("GRN posted. Stock lots and inward ledger updated."); await load();
+      setLines([{materialId:"",lotNumber:"",quantity:"",unitCost:"0"}]); setShowForm(false); setNotice("GRN saved. Incoming QA inspection is pending; stock will be added only after QA approval."); await load();
     } catch(e) { setError(e instanceof Error?e.message:"Unable to post GRN"); }
   }
 
