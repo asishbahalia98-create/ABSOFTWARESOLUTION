@@ -4,7 +4,7 @@ import {Area,AreaChart,CartesianGrid,ResponsiveContainer,Tooltip,XAxis,YAxis,Pie
 const API=(import.meta.env.VITE_API_BASE_URL??"").replace(/\/$/,"");
 export default function DashboardWorkspace({token,onNavigate}:{token:string;onNavigate:(module:string)=>void}){
  const [data,setData]=useState<any>(null);const [error,setError]=useState("");const [loading,setLoading]=useState(false);
- const load=useCallback(async()=>{setLoading(true);setError("");try{const r=await fetch(API+"/api/v1/reports/dashboard",{headers:{Authorization:"Bearer "+token}});const p=await r.json();if(!r.ok)throw new Error(p?.error?.message??"Dashboard report access unavailable");setData(p.data);}catch(e){setError(e instanceof Error?e.message:"Unable to load dashboard");}finally{setLoading(false);}},[token]);
+ const load=useCallback(async()=>{setLoading(true);setError("");try{const r=await fetch(API+"/api/v1/dashboard/summary",{headers:{Authorization:"Bearer "+token}});const p=await r.json();if(!r.ok)throw new Error(p?.error?.message??"Dashboard report access unavailable");setData(p.data);}catch(e){setError(e instanceof Error?e.message:"Unable to load dashboard");}finally{setLoading(false);}},[token]);
  useEffect(()=>{void load();},[load]);
  const stock=(data?.stock??[]).map((x:any)=>({name:x.category.replaceAll("_"," "),value:Number(x.quantity),amount:Number(x.value)}));
  const plan=(data?.planVsActual??[]).map((x:any)=>({day:String(x.day).slice(5,10),planned:Number(x.planned),actual:Number(x.actual)}));
