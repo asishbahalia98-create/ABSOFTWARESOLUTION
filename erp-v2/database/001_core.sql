@@ -97,10 +97,10 @@ ON CONFLICT (module_code) DO NOTHING;
 
 -- Company isolation policy template. Enable RLS on each company-owned business table
 -- when introduced; set app.company_id per transaction after server-side authorization.
-ALTER TABLE company_users ENABLE ROW LEVEL SECURITY;
-CREATE POLICY company_users_scope ON company_users
-  USING (company_id = nullif(current_setting('app.company_id', true), '')::uuid)
-  WITH CHECK (company_id = nullif(current_setting('app.company_id', true), '')::uuid);
+-- company_users is accessed only through API queries that bind the authenticated
+-- company_id in every membership lookup/write. Do not enable RLS here until the
+-- API request transaction middleware sets app.company_id on every connection.
+-- Company-owned operational tables must use RLS when their scoped repositories are added.
 
 ALTER TABLE audit_events ENABLE ROW LEVEL SECURITY;
 CREATE POLICY audit_events_scope ON audit_events
