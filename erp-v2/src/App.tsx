@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import UserManagement from "./UserManagement";
 import {
   Activity, Boxes, Building2, ChartNoAxesCombined, ChevronDown, ClipboardList,
   Factory, FileBarChart, FileText, Gauge, Layers3, Menu, Package, Search,
@@ -48,7 +49,7 @@ const moduleCodeByLabel: Record<string, string> = {
   "User Management":"user_management","Company Settings":"company_settings"
 };
 
-export default function App({ allowedModules, onLogout, userName, companyName }: { allowedModules: string[]; onLogout: () => void; userName: string; companyName: string }) {
+export default function App({ allowedModules, onLogout, userName, companyName, token }: { allowedModules: string[]; onLogout: () => void; userName: string; companyName: string; token: string }) {
   const visibleModules = modules.filter(m => allowedModules.includes(moduleCodeByLabel[m.label]));
   const initialModule = visibleModules.some(m => m.label === "Dashboard") ? "Dashboard" : (visibleModules[0]?.label ?? "Dashboard");
   const [active, setActive] = useState(initialModule);
@@ -94,7 +95,7 @@ export default function App({ allowedModules, onLogout, userName, companyName }:
           <div className="page-heading"><div><div className="eyebrow">MANUFACTURING INTELLIGENCE</div><h1>{active === "Dashboard" ? "Business overview" : active}</h1><p>Monitor inventory, production and dispatch performance.</p></div><div className="heading-actions"><button className="outline-btn"><FileText size={16}/> Export report</button>{allowedModules.includes("user_management") && <button className="primary-btn" onClick={() => setShowPermissionDemo(true)}><Users size={16}/> User permissions</button>}</div></div>
           <div className="demo-banner"><span className="demo-dot"/> Preview workspace · Sample figures only · Not connected to a live database</div>
 
-          {active === "Dashboard" ? <>
+          {active === "User Management" ? <UserManagement token={token} /> : active === "Dashboard" ? <>
             <div className="kpi-grid">
               <Kpi title="Total inventory value" value="₹ 42.8L" change="+8.4%" icon={Package} tone="blue" note="vs previous month"/>
               <Kpi title="Production this month" value="28,460" suffix=" pcs" change="+12.6%" icon={Factory} tone="green" note="vs previous month"/>
