@@ -5,6 +5,7 @@ type Material = { id:string; material_code:string; material_name:string; categor
 type Supplier = { id:string; supplier_code:string; supplier_name:string; gstin:string|null; phone:string|null; email:string|null; address:string|null; status:string };
 type GrnLine = { lineId:string; materialCode:string; materialName:string; lotNumber:string; quantity:number|string; unitCost:number|string };
 type Grn = { id:string; grn_number:string; grn_date:string; supplier_code:string; supplier_name:string; status:string; lines:GrnLine[] };
+type ModuleAccess = { module_code:string; can_create:boolean };
 type StockLot = { material_id:string; material_code:string; material_name:string; unit:string; lot_id:string|null; lot_number:string|null; received_at:string|null; quantity_remaining:string|null; unit_cost:string|null; total_stock:string };
 
 const API = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
@@ -16,6 +17,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   const [suppliers,setSuppliers] = useState<Supplier[]>([]);
   const [grns,setGrns] = useState<Grn[]>([]);
   const [lots,setLots] = useState<StockLot[]>([]);
+  const [access,setAccess] = useState<Record<string,ModuleAccess>>({});
   const [loading,setLoading] = useState(false);
   const [error,setError] = useState("");
   const [notice,setNotice] = useState("");
@@ -35,18 +37,22 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
-      const [m,s,g,l] = await Promise.all([
+      const [m,s,g,l,a] = await Promise.all([
         request("/materials").catch(e=>{ if(mode==="Inventory") throw e; return []; }),
         request("/suppliers").catch(e=>{ if(mode==="Purchase") throw e; return []; }),
         request("/grns").catch(e=>{ if(mode==="Purchase") throw e; return []; }),
-        request("/stock/fifo").catch(e=>{ if(mode==="Inventory") throw e; return []; })
+        request("/stock/fifo").catch(e=>{ if(mode==="Inventory") throw e; return []; }),
+        request("/access/modules")
       ]);
       setMaterials(m ?? []); setSuppliers(s ?? []); setGrns(g ?? []); setLots(l ?? []);
+      setAccess(Object.fromEntries((a ?? []).map((item:ModuleAccess)=>[item.module_code,item])));
     } catch(e) { setError(e instanceof Error ? e.message : "Data load failed"); }
     finally { setLoading(false); }
   },[request,mode]);
 
   useEffect(()=>{ void load(); },[load]);
+
+  const canCreate = access[mode==="Inventory"?"inventory":"purchase"]?.can_create === true;
 
   const stockByMaterial = useMemo(()=> {
     const map = new Map<string,StockLot>();
@@ -94,7 +100,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   return <section className="workspace-panel">
     <div className="workspace-toolbar">
       <div className="workspace-tabs">{tabs.map(x=><button key={x} className={tab===x?"active":""} onClick={()=>{setTab(x);setShowForm(false);setError("");}}>{x}</button>)}</div>
-      <div className="workspace-actions"><button className="outline-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Refresh</button><button className="primary-btn" onClick={()=>{setShowForm(v=>!v);setError("");}}><Plus size={16}/>{showForm?"Close form":tab==="Materials"?"Add material":tab==="Suppliers"?"Add supplier":"Create GRN"}</button></div>
+      <div className="workspace-actions"><button className="outline-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Refresh</button>{canCreate && <button className="primary-btn" onClick={()=>{setShowForm(v=>!v);setError("");}}><Plus size={16}/>{showForm?"Close form":tab==="Materials"?"Add material":tab==="Suppliers"?"Add supplier":"Create GRN"}</button>}</div>
     </div>
     {error && <div className="workspace-alert error"><AlertCircle size={16}/>{error}</div>}
     {notice && <div className="workspace-alert success">{notice}</div>}
