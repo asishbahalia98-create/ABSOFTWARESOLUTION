@@ -94,7 +94,7 @@ app.post("/api/v1/auth/login", async (req, res) => {
        JOIN companies c ON c.id=cu.company_id
        JOIN roles r ON r.id=cu.role_id
        WHERE lower(u.email)=lower($1) AND upper(c.company_code)=upper($2)
-         AND u.status='active' AND cu.status='active' AND c.status='active'
+         AND u.status='active' AND cu.status='active'
        LIMIT 1`,
       [email.trim(), companyCode.trim()]
     );
