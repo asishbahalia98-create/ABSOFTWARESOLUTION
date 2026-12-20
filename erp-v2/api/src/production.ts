@@ -65,9 +65,9 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
      if(!fg.rowCount||fg.rows[0].category!=="finished_good"){const e:any=new Error("INVALID_FG");e.code="INVALID_FG";throw e;}
      const inserted=await c.query("INSERT INTO production_outputs(company_id,production_id,line_no,material_id,lot_number,quantity_produced,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,material_id,lot_number,quantity_produced,unit_cost",[companyId,productionId,++outputLine,output.materialId,output.lotNumber.trim(),output.quantity,outputCost]);
      const row=inserted.rows[0];
-     const lot=await c.query("INSERT INTO stock_lots(company_id,material_id,production_output_line_id,lot_number,quantity_received,quantity_remaining,unit_cost) VALUES($1,$2,$3,$4,$5,$5,$6) RETURNING id",[companyId,row.material_id,row.id,row.lot_number,row.quantity_produced,row.unit_cost]);
-     await c.query("INSERT INTO stock_ledger(company_id,material_id,lot_id,transaction_type,reference_type,reference_id,quantity_in,unit_cost,created_by) VALUES($1,$2,$3,'production_output','production',$4,$5,$6,$7)",[companyId,row.material_id,lot.rows[0].id,productionId,row.quantity_produced,row.unit_cost,actorId]);
-     outputRows.push({materialId:row.material_id,lotId:lot.rows[0].id,lotNumber:row.lot_number,quantity:Number(row.quantity_produced),unitCost:Number(row.unit_cost)});
+     const lot=await c.query("INSERT INTO stock_lots(company_id,material_id,production_output_line_id,lot_number,quantity_received,quantity_remaining,unit_cost,qa_status,location_code) VALUES($1,$2,$3,$4,$5,0,$6,'pending','QA-HOLD') RETURNING id",[companyId,row.material_id,row.id,row.lot_number,row.quantity_produced,row.unit_cost]);
+     await c.query("INSERT INTO qa_work_items(company_id,source_type,source_id,source_line_id,material_id,lot_id,quantity,status,created_by) VALUES($1,'production_fg',$2,$3,$4,$5,$6,'pending',$7)",[companyId,productionId,row.id,row.material_id,lot.rows[0].id,row.quantity_produced,actorId]);
+     outputRows.push({materialId:row.material_id,lotId:lot.rows[0].id,lotNumber:row.lot_number,quantity:Number(row.quantity_produced),unitCost:Number(row.unit_cost),qaStatus:"pending"});
     }
     return {...header.rows[0],consumed,outputs:outputRows,totalMaterialCost:Number(totalCost.toFixed(4))};
    });
@@ -101,10 +101,9 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
     const previous=await c.query("SELECT COALESCE(SUM(l.quantity_returned),0) total FROM production_return_lines l JOIN production_return_headers h ON h.id=l.return_id AND h.company_id=l.company_id WHERE l.company_id=$1 AND l.consumption_id=$2 AND h.status='posted'",[companyId,line.consumptionId]);
     const remaining=Number(q.rows[0].quantity_consumed)-Number(previous.rows[0].total);
     if(line.quantity>remaining+0.0005){const e:any=new Error("RETURN_EXCEEDS_CONSUMED");e.code="RETURN_EXCEEDS_CONSUMED";e.remaining=Math.max(0,remaining);throw e;}
-    await c.query("UPDATE stock_lots SET quantity_remaining=quantity_remaining+$1 WHERE id=$2 AND company_id=$3",[line.quantity,q.rows[0].lot_id,companyId]);
-    await c.query("INSERT INTO production_return_lines(company_id,return_id,production_id,consumption_id,material_id,lot_id,quantity_returned,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[companyId,header.rows[0].id,productionId,line.consumptionId,q.rows[0].material_id,q.rows[0].lot_id,line.quantity,q.rows[0].unit_cost]);
-    await c.query("INSERT INTO stock_ledger(company_id,material_id,lot_id,transaction_type,reference_type,reference_id,quantity_in,unit_cost,created_by) VALUES($1,$2,$3,'production_return','production_return',$4,$5,$6,$7)",[companyId,q.rows[0].material_id,q.rows[0].lot_id,header.rows[0].id,line.quantity,q.rows[0].unit_cost,actorId]);
-    returned.push({materialId:q.rows[0].material_id,lotNumber:q.rows[0].lot_number,quantity:line.quantity});
+    const returnLine=await c.query("INSERT INTO production_return_lines(company_id,return_id,production_id,consumption_id,material_id,lot_id,quantity_returned,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",[companyId,header.rows[0].id,productionId,line.consumptionId,q.rows[0].material_id,q.rows[0].lot_id,line.quantity,q.rows[0].unit_cost]);
+    await c.query("INSERT INTO qa_work_items(company_id,source_type,source_id,source_line_id,material_id,lot_id,quantity,status,created_by) VALUES($1,'production_return',$2,$3,$4,$5,$6,'pending',$7)",[companyId,header.rows[0].id,returnLine.rows[0].id,q.rows[0].material_id,q.rows[0].lot_id,line.quantity,actorId]);
+    returned.push({materialId:q.rows[0].material_id,lotNumber:q.rows[0].lot_number,quantity:line.quantity,storeStatus:"pending"});
    }
    return {...header.rows[0],returned};
   });return res.status(201).json({success:true,data});}
