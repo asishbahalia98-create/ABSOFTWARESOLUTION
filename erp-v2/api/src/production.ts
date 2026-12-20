@@ -19,6 +19,14 @@ function fail(res:Response,e:unknown,fallback:string){
 }
 export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
  const r=Router(); const identity=(req:Request)=>(req as ProductionRequest).auth!;
+ r.get("/production/materials",auth,requirePermission(pool,"production","view"),async(req,res)=>{
+  try{const companyId=identity(req).companyId;const data=await tx(pool,companyId,async c=>{
+   const q=await c.query(`SELECT m.id,m.material_code,m.material_name,m.category,m.unit,
+    COALESCE(SUM(l.quantity_remaining),0) AS available_stock
+    FROM materials m LEFT JOIN stock_lots l ON l.company_id=m.company_id AND l.material_id=m.id AND l.quantity_remaining>0
+    WHERE m.company_id=$1 AND m.status='active' GROUP BY m.id ORDER BY m.category,m.material_code`,[companyId]);return q.rows;});return res.json({success:true,data});}
+  catch(e){return fail(res,e,"PRODUCTION_MATERIALS_FAILED");}
+ });
  r.get("/production",auth,requirePermission(pool,"production","view"),async(req,res)=>{
   try{const companyId=identity(req).companyId;const data=await tx(pool,companyId,async c=>{
    const q=await c.query(`SELECT p.id,p.production_number,p.production_date,p.shift,p.machine_name,p.supervisor_name,p.remarks,p.status,
