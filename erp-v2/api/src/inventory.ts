@@ -182,12 +182,12 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
           );
           const row = inserted.rows[0];
           const lot = await client.query(
-            "INSERT INTO stock_lots(company_id,material_id,grn_line_id,lot_number,quantity_received,quantity_remaining,unit_cost) VALUES($1,$2,$3,$4,$5,$5,$6) RETURNING id",
+            "INSERT INTO stock_lots(company_id,material_id,grn_line_id,lot_number,quantity_received,quantity_remaining,unit_cost,qa_status,location_code) VALUES($1,$2,$3,$4,$5,0,$6,'pending','QA-HOLD') RETURNING id",
             [companyId, row.material_id, row.id, row.lot_number, row.quantity_received, row.unit_cost]
           );
           await client.query(
-            "INSERT INTO stock_ledger(company_id,material_id,lot_id,transaction_type,reference_type,reference_id,quantity_in,unit_cost,created_by) VALUES($1,$2,$3,'grn_inward','grn',$4,$5,$6,$7)",
-            [companyId, row.material_id, lot.rows[0].id, header.rows[0].id, row.quantity_received, row.unit_cost, actorId]
+            "INSERT INTO qa_work_items(company_id,source_type,source_id,source_line_id,material_id,lot_id,quantity,status,created_by) VALUES($1,'grn_incoming',$2,$3,$4,$5,$6,'pending',$7)",
+            [companyId, header.rows[0].id, row.id, row.material_id, lot.rows[0].id, row.quantity_received, actorId]
           );
           createdLines.push({ id: row.id, lotId: lot.rows[0].id, lotNumber: row.lot_number, quantity: row.quantity_received });
         }
