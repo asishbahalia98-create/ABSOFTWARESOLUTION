@@ -21,7 +21,7 @@ The API health endpoint is GET /api/v1/health. It reports database connectivity;
 4. Verify http://127.0.0.1:4000/api/v1/health from the host.
 5. Do not expose PostgreSQL port 5432 publicly. Put the API behind a TLS reverse proxy before remote access.
 6. Keep secrets out of Git. Restrict host and backup access.
-The initial SQL file is mounted into PostgreSQL's first-initialization directory. It runs only when PostgreSQL initializes a new empty data volume. It is a development foundation, not a complete ERP schema or production migration.
+The ordered SQL files 001–004 are mounted into PostgreSQL's first-initialization directory. They run only when PostgreSQL initializes a new empty data volume. Existing volumes are never migrated automatically. This is a development foundation, not a complete ERP schema or production migration.
 
 ## Backup and recovery
 Set DATABASE_URL and run infra/backup-postgres.sh with PostgreSQL client tools installed. Configure BACKUP_DIR to a protected local disk or mounted backup volume. RETENTION_DAYS=0 keeps backups indefinitely; a positive number enables age-based cleanup. Indefinite retention does not mean unlimited storage: monitor capacity and copy backups to a separate physical/off-site location. Test restores regularly using pg_restore into a separate database. Back up uploaded documents as well as the database.
@@ -29,7 +29,7 @@ Set DATABASE_URL and run infra/backup-postgres.sh with PostgreSQL client tools i
 ## Security status
 - Company membership and role/module permission tables are part of the initial schema foundation.
 - RLS policies are defense-in-depth scaffolding. The API must set a trusted company context only after authenticating the user and verifying membership.
-- Authentication, membership revalidation and module/action permission middleware are implemented for the development identity/User Master scope. Operational inventory, purchasing, production, dispatch and finance CRUD APIs, request-scoped RLS repositories, audit-safe transaction posting, rate limiting, TLS deployment, and independent security tests are NOT complete.
+- Authentication, membership revalidation and module/action permission middleware are implemented for the development identity/User Master scope. Inventory/GRN endpoints now use transaction-scoped company context and company RLS on inventory tables. Production, dispatch, finance CRUD APIs, audit-safe transaction posting, rate limiting, TLS deployment, and independent security tests are NOT complete.
 - Do not use this foundation with real production data until these controls are implemented and independently tested.
 
 ## Permission model
@@ -40,7 +40,7 @@ Company Admin will assign per-company sub-user permissions for each module and a
 - PostgreSQL core identity/company/role/module-permission/audit schema foundation added.
 - API health service and self-hosted Docker Compose foundation added.
 - Configurable PostgreSQL backup script added.
-- Inventory, FIFO, purchasing, production, sales, dispatch, finance/GST, full authentication, PDF/Excel and mobile clients remain to be implemented and tested.
+- Inventory/GRN/FIFO API foundations are implemented but require integration tests. Production, sales, dispatch, finance/GST, PDF/Excel and mobile clients remain to be implemented and tested.
 - No database has been provisioned and no deployment has been performed.
 ## Authentication and sub-user access (development stage)
 
@@ -57,7 +57,7 @@ Passwords are stored as bcrypt hashes. API sessions are signed JWTs with an eigh
 
 ### Fresh database setup
 
-The Docker Compose stack runs `001_core.sql` followed by `002_auth_rbac.sql` only when PostgreSQL initializes a new empty data volume. Copy `infra/.env.example` to `infra/.env`, set strong independent values for `POSTGRES_PASSWORD`, `JWT_SECRET` (at least 32 characters) and `BOOTSTRAP_SECRET`, then start the stack. Send the first-run bootstrap request from a trusted setup client; never put either secret in browser code. After bootstrap, rotate or remove `BOOTSTRAP_SECRET`.
+The Docker Compose stack runs `001_core.sql`, `002_auth_rbac.sql`, `003_membership_rls_adjustment.sql`, and `004_inventory.sql` in filename order only when PostgreSQL initializes a new empty data volume. Copy `infra/.env.example` to `infra/.env`, set strong independent values for `POSTGRES_PASSWORD`, `JWT_SECRET` (at least 32 characters) and `BOOTSTRAP_SECRET`, then start the stack. Send the first-run bootstrap request from a trusted setup client; never put either secret in browser code. After bootstrap, rotate or remove `BOOTSTRAP_SECRET`.
 
 Example bootstrap JSON body:
 ```json
@@ -84,7 +84,7 @@ Sub-user creation JSON body:
 }
 ```
 
-The in-app login and Company Admin User Master are development-stage features. The database migrations have not been executed against a provisioned database, and the API has not yet been deployed or end-to-end tested. CI build checks do not prove database behavior or authorization isolation. Do not reuse the old Appwrite database for this clean v2 setup.
+The in-app login, Company Admin User Master and Inventory/GRN API are development-stage features. The database migrations have not been executed against a provisioned database, and the API has not yet been deployed or end-to-end tested. CI build checks do not prove database behavior or authorization isolation. Do not reuse the old Appwrite database for this clean v2 setup.
 
 ## User Master development update
 - Added company-scoped User Master listing for Company Admin.
@@ -99,8 +99,20 @@ The in-app login and Company Admin User Master are development-stage features. T
 - Login calls the API and keeps the bearer token in tab-scoped session storage (not persistent local storage).
 - On sign-in, the web app loads the authenticated profile and server-issued module list. Navigation is filtered using `can_view` values from the API.
 - Configure the public `VITE_API_BASE_URL` at web build time. This value is an API URL only; never put database credentials, JWT secrets or the bootstrap secret in frontend environment variables.
-- The dashboard remains explicitly marked as sample/preview data. Operational module screens are not yet connected to live CRUD APIs.
+- The dashboard remains explicitly marked as sample/preview data. Inventory/GRN API endpoints exist but the web screens are not yet connected to them; Production, Dispatch, Daily Tasks and dashboard live reporting remain pending.
 
 
 ## User Master UI status
 The authenticated web client includes a Company Admin-only User Master screen. It can create sub-users, list users in the active company, read a sub-user's permissions and replace those permissions. It supports per-module View/Create/Edit/Approve/Export toggles. Company Settings and User Management are excluded from sub-user grants. This is not yet backed by a provisioned database; test it in an isolated development environment before considering deployment.
+
+
+## Inventory API foundation (development)
+Migration `004_inventory.sql` adds company-owned suppliers, material master, GRN headers/lines, FIFO stock lots and stock ledger tables. All six tables have forced row-level security using transaction-local `app.company_id`. API repositories check out one PostgreSQL connection, begin a transaction, set that company context locally, perform the complete operation on the same connection, then commit or roll back.
+
+Authenticated endpoints:
+- `GET/POST /api/v1/materials` — list/create company materials (inventory View/Create).
+- `GET/POST /api/v1/suppliers` — list/create company suppliers (purchase View/Create).
+- `GET/POST /api/v1/grns` — list/post GRNs; posting atomically creates GRN lines, stock lots and inward ledger entries (purchase View/Create).
+- `GET /api/v1/stock/fifo?materialId=<uuid>` — available lots ordered oldest-first, with per-material available quantity (inventory View).
+
+The GRN posting endpoint is atomic: a failed line/lot/ledger insert rolls back the entire document. The API does not yet implement material issue/FIFO consumption, production, dispatch, tag/PDF generation, or a connected web UI. Apply migrations only to a fresh isolated development database; existing Docker volumes do not auto-run new SQL files. No database has been provisioned, and no database-level integration or cross-company penetration test has been run.
