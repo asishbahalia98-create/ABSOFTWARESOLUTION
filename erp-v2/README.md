@@ -42,3 +42,44 @@ Company Admin will assign per-company sub-user permissions for each module and a
 - Configurable PostgreSQL backup script added.
 - Inventory, FIFO, purchasing, production, sales, dispatch, finance/GST, full authentication, PDF/Excel and mobile clients remain to be implemented and tested.
 - No database has been provisioned and no deployment has been performed.
+## Authentication and sub-user access (development stage)
+
+The API now includes:
+- First-run company and Company Admin bootstrap at `POST /api/v1/setup/bootstrap`, protected by the private `x-bootstrap-secret` header. It works only while the companies table is empty.
+- Sign-in at `POST /api/v1/auth/login` using company code, email and password.
+- Current profile at `GET /api/v1/auth/me`.
+- Module permissions at `GET /api/v1/access/modules`.
+- Company Admin sub-user creation at `POST /api/v1/users` with per-module View, Create, Edit, Approve and Export permissions.
+
+Passwords are stored as bcrypt hashes. API sessions are signed JWTs with an eight-hour expiry. Protected requests re-check that the user, company membership and company are still active. Sub-users cannot use User Management; permissions are checked server-side.
+
+### Fresh database setup
+
+The Docker Compose stack runs `001_core.sql` followed by `002_auth_rbac.sql` only when PostgreSQL initializes a new empty data volume. Copy `infra/.env.example` to `infra/.env`, set strong independent values for `POSTGRES_PASSWORD`, `JWT_SECRET` (at least 32 characters) and `BOOTSTRAP_SECRET`, then start the stack. Send the first-run bootstrap request from a trusted setup client; never put either secret in browser code. After bootstrap, rotate or remove `BOOTSTRAP_SECRET`.
+
+Example bootstrap JSON body:
+```json
+{
+  "companyName": "Your Company",
+  "companyCode": "COMP001",
+  "fullName": "Company Administrator",
+  "email": "admin@example.com",
+  "password": "Use-A-Strong-Unique-Password"
+}
+```
+
+Sub-user creation JSON body:
+```json
+{
+  "fullName": "Store Operator",
+  "email": "operator@example.com",
+  "password": "Use-A-Strong-Unique-Password",
+  "permissions": [
+    { "moduleCode": "inventory", "view": true, "create": true },
+    { "moduleCode": "purchase", "view": true },
+    { "moduleCode": "reports", "view": true, "export": true }
+  ]
+}
+```
+
+This is an API foundation, not a production-ready login screen. The database migrations have not been executed against a provisioned database, and the API has not yet been deployed or end-to-end tested. Do not reuse the old Appwrite database for this clean v2 setup.
