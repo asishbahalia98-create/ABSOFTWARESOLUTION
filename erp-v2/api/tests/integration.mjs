@@ -17,7 +17,8 @@ try{
  const setup=await call("/setup/bootstrap","POST",{companyName:"CI Test Company",companyCode:"CITEST",fullName:"CI Administrator",email:"ci-admin@example.test",password:"IntegrationPass123!"},undefined,{"x-bootstrap-secret":env.BOOTSTRAP_SECRET});
  const token=setup.token;assert.ok(token);
  const rm=await call("/materials","POST",{materialCode:"RM-CI-01",materialName:"Test Resin",category:"raw_material",unit:"KG",minimumStock:10,maximumStock:200,reorderLevel:20},token);
- const fg=await call("/materials","POST",{materialCode:"FG-CI-01",materialName:"Test Finished Part",category:"finished_good",unit:"PCS",minimumStock:5,maximumStock:500,reorderLevel:15},token);
+ const customer=await call("/customers","POST",{customerCode:"CUS-CI-01",customerName:"CI Customer"},token);
+ const fg=await call("/fg/parts","POST",{partNumber:"FG-CI-01",partName:"Test Finished Part",customerId:customer.id,unit:"PCS",minimumStock:5,maximumStock:500,reorderLevel:15},token);
  const db=new pg.Pool({connectionString:process.env.DATABASE_URL});
  const dbClient=await db.connect();
  try {
@@ -38,15 +39,19 @@ try{
  const supplier=await call("/suppliers","POST",{supplierCode:"SUP-CI-01",supplierName:"CI Supplier"},token);
  const grn=await call("/grns","POST",{grnNumber:"GRN-CI-01",grnDate:"2026-12-20",supplierId:supplier.id,lines:[{materialId:rm.id,lotNumber:"RM-LOT-CI-01",quantity:100,unitCost:5}]},token);
  assert.equal(grn.status,"posted");
- const issue=await call("/issues","POST",{issueNumber:"ISS-CI-01",issueDate:"2026-12-20",issueTo:"Test production",lines:[{materialId:rm.id,quantity:5}]},token);
+ const machine=await call("/machines","POST",{machineCode:"M-CI-01",machineName:"Test Press",status:"idle"},token);
+ const grnQa=(await call("/qa/queue","GET",undefined,token)).find(x=>x.source_type==="grn_incoming");
+ await call("/qa/items/"+grnQa.id+"/inspect","PATCH",{inspectionNumber:"QA-GRN-CI-01",inspectionDate:"2026-12-20",acceptedQuantity:100,rejectedQuantity:0,result:"pass",locationCode:"RM-WH",inspectorName:"CI QA"},token);
+ const issue=await call("/issues","POST",{issueNumber:"ISS-CI-01",issueDate:"2026-12-20",issueTo:"Test production",machineId:machine.id,lines:[{materialId:rm.id,quantity:5}]},token);
  assert.ok(issue.allocations.length);
  const production=await call("/production","POST",{productionNumber:"PROD-CI-01",productionDate:"2026-12-20",consumptions:[{materialId:rm.id,quantity:20}],outputs:[{materialId:fg.id,lotNumber:"FG-LOT-CI-01",quantity:80}]},token);
  assert.equal(production.outputs[0].lotNumber,"FG-LOT-CI-01");
+ const productionQa=(await call("/qa/queue","GET",undefined,token)).find(x=>x.source_type==="production_fg");
+ await call("/qa/items/"+productionQa.id+"/inspect","PATCH",{inspectionNumber:"QA-FG-CI-01",inspectionDate:"2026-12-20",acceptedQuantity:80,rejectedQuantity:0,result:"pass",locationCode:"FG-WH",inspectorName:"CI QA"},token);
  const productionList=await call("/production", "GET", undefined, token);
  const consumptionId=productionList[0].consumptions[0].consumptionId;
  const returned=await call("/production/returns","POST",{returnNumber:"PR-CI-01",returnDate:"2026-12-20",productionId:production.id,lines:[{consumptionId,quantity:2}]},token);
  assert.equal(returned.returned[0].quantity,2);
- const customer=await call("/customers","POST",{customerCode:"CUS-CI-01",customerName:"CI Customer"},token);
  await call("/dispatch/plan","POST",{planDate:"2026-12-20",customerId:customer.id,materialId:fg.id,plannedQuantity:10},token);
  const dispatch=await call("/dispatch","POST",{dispatchNumber:"DSP-CI-01",dispatchDate:"2026-12-20",customerId:customer.id,invoiceNumber:"INV-CI-01",invoiceAmount:1000,lines:[{materialId:fg.id,quantity:10,unitPrice:100}]},token);
  assert.ok(dispatch.allocations.length);
@@ -57,7 +62,6 @@ try{
  assert.equal(taskUpdated.status,"completed");
  const quality=await call("/quality","POST",{inspectionNumber:"QC-CI-01",inspectionDate:"2026-12-20",materialId:rm.id,inspectionType:"incoming",sampleQuantity:10,acceptedQuantity:10,rejectedQuantity:0,result:"pass"},token);
  assert.equal(quality.result,"pass");
- const machine=await call("/machines","POST",{machineCode:"M-CI-01",machineName:"Test Press",status:"idle"},token);
  await call("/machines/"+machine.id+"/maintenance","POST",{maintenanceDate:"2026-12-20",maintenanceType:"Preventive",cost:250,nextDueDate:"2027-01-20"},token);
  const finance=await call("/finance/entries","POST",{entryNumber:"FIN-CI-01",entryDate:"2026-12-20",entryType:"sales_invoice",customerId:customer.id,amount:1000},token);
  const settlement=await call("/finance/entries/"+finance.id+"/settlement","PATCH",{paidAmount:250,paymentMode:"bank"},token);
