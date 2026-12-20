@@ -20,9 +20,9 @@ export default function DashboardWorkspace({token,onNavigate}:{token:string;onNa
  const monthly=useMemo(()=>((data?.monthlyPlanVsActual??[]).map((x:any)=>({month:String(x.plan_month).slice(0,7),planned:Number(x.planned),actual:Number(x.actual)}))),[data]);
  const top=(data?.topRmConsumption??[]).map((x:any)=>({...x,quantity:Number(x.quantity)}));
  const topSales=(data?.topSales??[]).map((x:any)=>({...x,sales_value:Number(x.sales_value)}));
- const warehouseStock=data?.warehouseStock??[];
- const warehouseSeries=Array.from(new Set(warehouseStock.map((x:any)=>String(x.category??"Other").replaceAll("_"," "))));
- const warehouseChart=Array.from(new Set(warehouseStock.map((x:any)=>String(x.location_name??x.location_code??"Unassigned")))).map(location=>{const row:any={location};warehouseSeries.forEach(category=>row[category]=warehouseStock.filter((x:any)=>String(x.location_name??x.location_code??"Unassigned")===location&&String(x.category??"Other").replaceAll("_"," ")===category).reduce((n:number,x:any)=>n+Number(x.quantity??0),0));return row;});
+ const warehouseStock:any[]=data?.warehouseStock??[];
+ const warehouseSeries:string[]=Array.from(new Set<string>(warehouseStock.map((x:any)=>String(x.category??"Other").replaceAll("_"," "))));
+ const warehouseChart=Array.from(new Set(warehouseStock.map((x:any)=>String(x.location_name??x.location_code??"Unassigned")) )).map((location:string)=>{const row:any={location};warehouseSeries.forEach(category=>row[category]=warehouseStock.filter((x:any)=>String(x.location_name??x.location_code??"Unassigned")===location&&String(x.category??"Other").replaceAll("_"," ")===category).reduce((n:number,x:any)=>n+Number(x.quantity??0),0));return row;});
  const totalStock=stock.reduce((n:number,x:any)=>n+x.value,0);
  const totalValue=stock.reduce((n:number,x:any)=>n+x.amount,0);
  return <div className="dashboard-live">
