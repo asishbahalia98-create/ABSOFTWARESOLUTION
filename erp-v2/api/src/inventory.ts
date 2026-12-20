@@ -37,7 +37,24 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
   const router = Router();
   const identity = (req: Request) => (req as InventoryRequest).auth!;
 
-  router.get("/materials", auth, requirePermission(pool, "inventory", "view"), async (req, res) => {
+  const requireMaterialView = async (req: Request, res: Response, next: NextFunction) => {
+    if (!req.auth) return res.status(401).json({ success: false, error: { code: "AUTH_REQUIRED", message: "Sign in required" } });
+    if (req.auth.roleCode === "company_admin") return next();
+    try {
+      const result = await pool.query(
+        `SELECT COALESCE(bool_or(p.can_view),false) AS allowed
+         FROM role_module_permissions p JOIN modules m ON m.id=p.module_id
+         WHERE p.role_id=$1 AND m.module_code IN ('inventory','purchase')`,
+        [req.auth.roleId]
+      );
+      if (result.rows[0]?.allowed === true) return next();
+      return res.status(403).json({ success: false, error: { code: "PERMISSION_DENIED", message: "Inventory or Purchase View permission is required" } });
+    } catch {
+      return res.status(500).json({ success: false, error: { code: "PERMISSION_CHECK_FAILED", message: "Unable to verify material access" } });
+    }
+  };
+
+  router.get("/materials", auth, requireMaterialView, async (req, res) => {
     try {
       const companyId = identity(req).companyId;
       const data = await inCompanyTransaction(pool, companyId, async client => {
