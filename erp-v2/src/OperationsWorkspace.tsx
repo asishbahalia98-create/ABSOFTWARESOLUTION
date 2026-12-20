@@ -62,7 +62,7 @@ export default function OperationsWorkspace({token,mode}:{token:string;mode:stri
   {loading&&<div className="workspace-empty">Loading records…</div>}
  </section>;
 }
-function Field({label,children}:{label:string;children:ReactNode}){return <label className="field"><span>{label}</span>{children}</label>;}
+function Field({label,children}:{label:string;children:ReactNode}){return <label className="workspace-field"><span>{label}</span>{children}</label>;}
 function DataTable({title,rows,columns,empty}:{title:string;rows:any[];columns:string[];empty:string}){return <div className="workspace-table">{title&&<div className="grn-lines-head"><b>{title}</b><span>{rows.length} records</span></div>}<div style={{overflowX:"auto"}}><table><thead><tr>{columns.map(c=><th key={c}>{c.replaceAll("_"," ")}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={r.id??i}>{columns.map(c=><td key={c}>{r[c]===null||r[c]===undefined?"—":typeof r[c]==="number"?r[c].toLocaleString():String(r[c])}</td>)}</tr>)}</tbody></table></div>{!rows.length&&<div className="workspace-empty">{empty}</div>}</div>;}
 function MiniKpi({label,value}:{label:string;value:string}){return <section className="kpi-card"><div className="kpi-top">{label}</div><div className="kpi-value">{value}</div></section>;}
 function money(v:number){return "₹ "+v.toLocaleString("en-IN",{maximumFractionDigits:0});}
