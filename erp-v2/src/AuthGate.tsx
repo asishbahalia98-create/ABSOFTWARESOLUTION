@@ -107,6 +107,7 @@ export default function AuthGate() {
         <p className="auth-eyebrow">SECURE COMPANY WORKSPACE</p>
         <h1>{setupMode ? "Create company admin" : "Welcome back"}</h1>
         <p className="auth-subtitle">{setupMode ? "Pehla company admin account banaiye. Password aap khud set karenge." : "Apne company account se sign in kijiye."}</p>
+        <button type="button" className="auth-setup-toggle auth-setup-toggle-top" onClick={()=>{setSetupMode(!setupMode);setError("");setPassword("");setConfirmPassword("");}}>{setupMode ? "Already have an account? Sign in" : "First time? Create company admin account"}</button>
         <form onSubmit={setupMode ? createFirstAdmin : signIn} className="auth-form">
           {setupMode && <>
             <label>Company Name<input value={companyName} onChange={e=>setCompanyName(e.target.value)} required/></label>
@@ -119,7 +120,6 @@ export default function AuthGate() {
           {error && <div className="auth-error" role="alert">{error}</div>}
           <button className="auth-submit" disabled={busy}>{busy ? (setupMode ? "Creating account..." : "Signing in...") : (setupMode ? "Create Admin Account" : "Sign in to ERP")}</button>
         </form>
-        <button type="button" className="auth-setup-toggle" onClick={()=>{setSetupMode(!setupMode);setError("");setPassword("");setConfirmPassword("");}}>{setupMode ? "Already have an account? Sign in" : "First time? Create company admin account"}</button>
         <div className="auth-security"><ShieldCheck size={15}/><span>Secure session · Company-wise access · Module permissions</span></div>
         <p className="auth-foot">© 2026 AB Software Solution. All rights reserved.</p>
       </section>
