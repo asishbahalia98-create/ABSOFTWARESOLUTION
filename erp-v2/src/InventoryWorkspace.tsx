@@ -7,7 +7,8 @@ type GrnLine = { lineId:string; materialCode:string; materialName:string; lotNum
 type Grn = { id:string; grn_number:string; grn_date:string; supplier_code:string; supplier_name:string; status:string; lines:GrnLine[] };
 type Issue = { id:string; issue_number:string; issue_date:string; issue_to:string; status:string; lines:{lineId:string;materialCode:string;materialName:string;unit:string;lotNumber:string;quantity:number|string;unitCost:number|string}[] };
 type ModuleAccess = { module_code:string; can_create:boolean };
-type StockLot = { material_id:string; material_code:string; material_name:string; unit:string; lot_id:string|null; lot_number:string|null; received_at:string|null; quantity_remaining:string|null; unit_cost:string|null; total_stock:string };\ntype StockReportRow = { material_id:string; material_code:string; material_name:string; unit:string; bucket_date:string; opening_stock:string; inward:string; issue:string; closing_stock:string; stock_status:string };
+type StockLot = { material_id:string; material_code:string; material_name:string; unit:string; lot_id:string|null; lot_number:string|null; received_at:string|null; quantity_remaining:string|null; unit_cost:string|null; total_stock:string };
+type StockReportRow = { material_id:string; material_code:string; material_name:string; unit:string; bucket_date:string; opening_stock:string; inward:string; issue:string; closing_stock:string; stock_status:string };
 
 const API = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 const headers = (token:string) => ({ "Content-Type":"application/json", Authorization:`Bearer ${token}` });
@@ -29,7 +30,8 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   const [grnForm,setGrnForm] = useState({ grnNumber:"",grnDate:new Date().toISOString().slice(0,10),supplierId:"",supplierInvoiceNo:"",supplierInvoiceDate:"",remarks:"" });
   const [lines,setLines] = useState([{ materialId:"",lotNumber:"",quantity:"",unitCost:"0" }]);
   const [issueForm,setIssueForm] = useState({ issueNumber:"",issueDate:new Date().toISOString().slice(0,10),issueTo:"",purpose:"",remarks:"" });
-  const [issueLines,setIssueLines] = useState([{ materialId:"",quantity:"" }]);\n  const [openingForm,setOpeningForm] = useState({referenceNo:"",stockDate:new Date().toISOString().slice(0,10),remarks:""});
+  const [issueLines,setIssueLines] = useState([{ materialId:"",quantity:"" }]);
+  const [openingForm,setOpeningForm] = useState({referenceNo:"",stockDate:new Date().toISOString().slice(0,10),remarks:""});
   const [openingLines,setOpeningLines] = useState([{materialId:"",lotNumber:"OPENING",quantity:"",unitCost:"0"}]);
   const [stockReport,setStockReport] = useState<StockReportRow[]>([]);
   const [reportFrom,setReportFrom] = useState(new Date().toISOString().slice(0,8)+"01");
@@ -60,7 +62,13 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
     finally { setLoading(false); }
   },[request,mode]);
 
-  useEffect(()=>{ void load(); },[load]);\n\n  const loadStockReport = useCallback(async()=>{\n    try { const rows=await request(`/stock/report?from=${reportFrom}&to=${reportTo}&granularity=${reportGranularity}`); setStockReport(rows??[]); }\n    catch(e){setError(e instanceof Error?e.message:"Unable to load stock report");}\n  },[request,reportFrom,reportTo,reportGranularity]);\n  useEffect(()=>{if(tab==="Stock Report") void loadStockReport();},[tab,loadStockReport]);
+  useEffect(()=>{ void load(); },[load]);
+
+  const loadStockReport = useCallback(async()=>{
+    try { const rows=await request(`/stock/report?from=${reportFrom}&to=${reportTo}&granularity=${reportGranularity}`); setStockReport(rows??[]); }
+    catch(e){setError(e instanceof Error?e.message:"Unable to load stock report");}
+  },[request,reportFrom,reportTo,reportGranularity]);
+  useEffect(()=>{if(tab==="Stock Report") void loadStockReport();},[tab,loadStockReport]);
 
   const canCreate = access[mode==="Inventory"?"inventory":"purchase"]?.can_create === true;
   const esc = (v:unknown) => String(v ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
