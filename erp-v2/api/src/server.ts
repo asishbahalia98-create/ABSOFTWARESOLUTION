@@ -245,7 +245,7 @@ app.post("/api/v1/users", auth, requirePermission(pool, "user_management", "crea
     if (["create", "edit", "approve", "export"].some(action => item[action] === true) && item.view !== true) {
       return res.status(400).json({ success: false, error: { code: "VIEW_REQUIRED", message: "View permission is required for other actions" } });
     }
-    if (item.moduleCode === "user_management" && item.create === true) {
+    if (item.moduleCode === "user_management") {
       return res.status(400).json({ success: false, error: { code: "ADMIN_ONLY", message: "Sub-users cannot grant user-management access" } });
     }
   }
