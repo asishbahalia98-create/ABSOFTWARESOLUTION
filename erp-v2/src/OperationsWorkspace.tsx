@@ -5,7 +5,7 @@ const API=(import.meta.env.VITE_API_BASE_URL??"").replace(/\/$/,"");
 type Customer={id:string;customer_code:string;customer_name:string};
 type Supplier={id:string;supplier_code:string;supplier_name:string};
 type Material={id:string;material_code:string;material_name:string;category:string;unit:string;available_stock?:string};
-type Dispatch={id:string;dispatch_number:string;dispatch_date:string;customer_name:string;invoice_number:string|null;invoice_amount:string;pod_status:string;lines:any[]};
+type Dispatch={id:string;dispatch_number:string;dispatch_date:string;customer_name:string;invoice_number:string|null;invoice_amount:string;pod_status:string;status:string;lines:any[]};
 type Task={id:string;task_title:string;description:string;due_date:string|null;priority:string;status:string;assigned_user:string|null};
 export default function OperationsWorkspace({token,mode}:{token:string;mode:string}){
  const [customers,setCustomers]=useState<Customer[]>([]);const [suppliers,setSuppliers]=useState<Supplier[]>([]);const [salesSummary,setSalesSummary]=useState<any[]>([]);const [finance,setFinance]=useState<any[]>([]);const [materials,setMaterials]=useState<Material[]>([]);const [dispatches,setDispatches]=useState<Dispatch[]>([]);const [plans,setPlans]=useState<any[]>([]);const [tasks,setTasks]=useState<Task[]>([]);const [rows,setRows]=useState<any[]>([]);const [dashboard,setDashboard]=useState<any>(null);const [catalog,setCatalog]=useState<any>({materials:[],suppliers:[],customers:[]});const [company,setCompany]=useState<any>(null);
