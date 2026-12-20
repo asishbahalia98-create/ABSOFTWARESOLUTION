@@ -5,6 +5,15 @@ ALTER TABLE issue_headers
   ADD CONSTRAINT issue_headers_company_machine_fk
   FOREIGN KEY (company_id,machine_id) REFERENCES machines(company_id,id);
 
+ALTER TABLE production_return_headers ADD COLUMN IF NOT EXISTS machine_id uuid;
+DO $
+BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='production_return_headers_company_machine_fk') THEN
+  ALTER TABLE production_return_headers ADD CONSTRAINT production_return_headers_company_machine_fk
+   FOREIGN KEY(company_id,machine_id) REFERENCES machines(company_id,id);
+ END IF;
+END $;
+
 ALTER TABLE production_return_headers
   ALTER COLUMN production_id DROP NOT NULL;
 ALTER TABLE production_return_headers DROP CONSTRAINT production_return_headers_status_check;
