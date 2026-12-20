@@ -18,6 +18,7 @@ export default function UserManagement({ token }: { token: string }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [editingUser, setEditingUser] = useState<CompanyUser | null>(null);
 
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
 
@@ -50,6 +51,24 @@ export default function UserManagement({ token }: { token: string }) {
       : item));
   }
 
+  async function editUser(user: CompanyUser) {
+    setError(""); setMessage("");
+    try {
+      const response = await fetch(`${API_BASE}/api/v1/users/${user.company_user_id}/permissions`, { headers });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error?.message || "Permissions load nahi hui.");
+      setEditingUser(user);
+      setName(user.full_name); setEmail(user.email); setPassword("");
+      setPermissions((result.data || []).map((item: any) => ({ moduleCode: item.module_code, view: item.can_view === true, create: item.can_create === true, edit: item.can_edit === true, approve: item.can_approve === true, export: item.can_export === true })));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) { setError(err instanceof Error ? err.message : "Permissions load nahi hui."); }
+  }
+
+  function cancelEdit() {
+    setEditingUser(null); setName(""); setEmail(""); setPassword("");
+    setPermissions(modules.map(m => emptyPermission(m.module_code)));
+  }
+
   async function createUser(event: FormEvent) {
     event.preventDefault();
     setSaving(true); setError(""); setMessage("");
@@ -70,7 +89,7 @@ export default function UserManagement({ token }: { token: string }) {
 
   return <div className="user-management-page">
     <section className="panel" style={{ padding: 24, marginBottom: 20 }}>
-      <div className="panel-head"><div><h3>Company User Master</h3><p>Apni company ke sub-users create kijiye aur unke module permissions set kijiye.</p></div><button className="outline-btn" onClick={() => void load()}>Refresh</button></div>
+      <div className="panel-head"><div><h3>{editingUser ? `Edit permissions: ${editingUser.full_name}` : "Company User Master"}</h3><p>Apni company ke sub-users create kijiye aur unke module permissions set kijiye.</p></div><button className="outline-btn" onClick={() => void load()}>Refresh</button></div>
       {error && <p role="alert" style={{ color: "#c0394b" }}>{error}</p>}
       {message && <p role="status" style={{ color: "#16836e" }}>{message}</p>}
       <form onSubmit={createUser} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 14, marginTop: 18 }}>
@@ -87,14 +106,14 @@ export default function UserManagement({ token }: { token: string }) {
             })}
           </tbody></table></div>
         </div>
-        <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end" }}><button className="primary-btn" disabled={saving || loading}>{saving ? "Creating..." : "Create sub-user"}</button></div>
+        <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", gap: 10 }}>{editingUser && <button type="button" className="outline-btn" onClick={cancelEdit}>Cancel</button>}<button className="primary-btn" disabled={saving || loading}>{saving ? "Saving..." : editingUser ? "Save permissions" : "Create sub-user"}</button></div>
       </form>
     </section>
     <section className="panel" style={{ padding: 24 }}>
       <div className="panel-head"><div><h3>Existing company users</h3><p>Company-wise user list</p></div><span>{users.length} user(s)</span></div>
-      {loading ? <p>Loading users...</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Created</th></tr></thead><tbody>
-        {users.map(user => <tr key={user.company_user_id}><td><b>{user.full_name}</b></td><td>{user.email}</td><td>{user.role_code}</td><td>{user.status}</td><td>{new Date(user.created_at).toLocaleDateString("en-IN")}</td></tr>)}
-        {!users.length && <tr><td colSpan={5}>Abhi koi company user record nahi mila.</td></tr>}
+      {loading ? <p>Loading users...</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>
+        {users.map(user => <tr key={user.company_user_id}><td><b>{user.full_name}</b></td><td>{user.email}</td><td>{user.role_code}</td><td>{user.status}</td><td>{new Date(user.created_at).toLocaleDateString("en-IN")}</td><td>{user.role_code === "sub_user" ? <button type="button" className="outline-btn" onClick={() => void editUser(user)}>Edit access</button> : <span>Admin</span>}</td></tr>)}
+        {!users.length && <tr><td colSpan={6}>Abhi koi company user record nahi mila.</td></tr>}
       </tbody></table></div>}
     </section>
   </div>;
