@@ -16,6 +16,7 @@ services:
       - ../database/006_production.sql:/docker-entrypoint-initdb.d/006_production.sql:ro
       - ../database/007_production_returns.sql:/docker-entrypoint-initdb.d/007_production_returns.sql:ro
       - ../database/008_operations.sql:/docker-entrypoint-initdb.d/008_operations.sql:ro
+      - ../database/009_finance.sql:/docker-entrypoint-initdb.d/009_finance.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ab_erp -d ab_erp"]
       interval: 10s
