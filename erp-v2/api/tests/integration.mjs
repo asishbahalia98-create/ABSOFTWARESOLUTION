@@ -55,7 +55,7 @@ try{
  await call("/dispatch/plan","POST",{planDate:"2026-12-20",customerId:customer.id,materialId:fg.id,plannedQuantity:10},token);
  const dispatch=await call("/dispatch","POST",{dispatchNumber:"DSP-CI-01",dispatchDate:"2026-12-20",customerId:customer.id,invoiceNumber:"INV-CI-01",invoiceAmount:1000,lines:[{materialId:fg.id,quantity:10,unitPrice:100}]},token);
  assert.ok(dispatch.allocations.length);
- const bom=await call("/ppc/boms","POST",{partId:fg.id,shortWeight:0.02,lines:[{materialId:rm.id,quantityPerPiece:0.02,scrapPercent:0}]},token);
+ const bom=await call("/ppc/boms","POST",{partId:fg.id,machineId:machine.id,shortWeight:0.02,lines:[{materialId:rm.id,quantityPerPiece:0.02,scrapPercent:0}]},token);
  assert.ok(bom.id);
  const ppcPlan=await call("/ppc/plans","POST",{planNumber:"PPC-CI-01",planDate:"2026-12-20",lines:[{partId:fg.id,plannedQuantity:10}]},token);
  const ppcReq=await call("/ppc/plans/"+ppcPlan.id+"/requisition","POST",{},token);
