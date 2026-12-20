@@ -65,6 +65,12 @@ try{
  const dashboard=await call("/dashboard/summary","GET",undefined,token);
  assert.equal(Number(dashboard.pendingPod),0);
  assert.ok(dashboard.topSales.length);
+ const reportDashboard=await call("/reports/dashboard","GET",undefined,token);
+ assert.ok(Array.isArray(reportDashboard.planVsActual));
+ assert.ok(reportDashboard.planVsActual.some(x=>String(x.plan_day).startsWith("2026-12-20")));
+ assert.ok(Array.isArray(reportDashboard.monthlyPlanVsActual));
+ assert.ok(reportDashboard.monthlyPlanVsActual.length>0);
+ assert.ok(reportDashboard.topSales.some(x=>x.customer_code==="CUS-CI-01"));
  const report=await call("/reports/dispatch","GET",undefined,token);
  assert.ok(report.some(x=>x.dispatch_number==="DSP-CI-01"));
  const masters=await call("/masters/catalog","GET",undefined,token);
