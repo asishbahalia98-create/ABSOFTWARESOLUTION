@@ -14,7 +14,7 @@ export default function DashboardWorkspace({token,onNavigate}:{token:string;onNa
   }catch(e){setError(e instanceof Error?e.message:"Unable to load dashboard");}
   finally{setLoading(false);}
  },[token]);
- useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),30000);const onFocus=()=>{if(document.visibilityState==="visible")void load();};window.addEventListener("focus",onFocus);document.addEventListener("visibilitychange",onFocus);return()=>{window.clearInterval(timer);window.removeEventListener("focus",onFocus);document.removeEventListener("visibilitychange",onFocus);};},[load]);
+ useEffect(()=>{void load();const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void load();},120000);const onVisibility=()=>{if(document.visibilityState==="visible")void load();};document.addEventListener("visibilitychange",onVisibility);return()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",onVisibility);};},[load]);
  const stock=useMemo(()=>((data?.stock??[]).map((x:any)=>({name:String(x.category??"Other").replaceAll("_"," "),value:Number(x.quantity??0),amount:Number(x.value??0)})).filter((x:any)=>x.value>0||x.amount>0)),[data]);
  const plan=useMemo(()=>((data?.planVsActual??[]).map((x:any)=>({day:String(x.plan_day).slice(5,10),planned:Number(x.planned),actual:Number(x.actual)}))),[data]);
  const monthly=useMemo(()=>((data?.monthlyPlanVsActual??[]).map((x:any)=>({month:String(x.plan_month).slice(0,7),planned:Number(x.planned),actual:Number(x.actual)}))),[data]);
