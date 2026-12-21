@@ -65,7 +65,11 @@ export default function AuthGate() {
       const response = await fetch(`${API_BASE}/api/v1/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ companyCode: companyCode.trim(), email: email.trim(), password }) });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error?.message || "Login nahi ho paya.");
-      sessionStorage.setItem(TOKEN_KEY, result.data.token); await loadAccess(result.data.token); setPassword("");
+      sessionStorage.setItem(TOKEN_KEY, result.data.token);
+      const access = (result.data.modules as ModuleAccess[]).filter(item => item.can_view).map(item => item.module_code);
+      setModules(access);
+      setSession({ token: result.data.token, companyName: result.data.company.name, fullName: result.data.user.fullName });
+      setPassword("");
     } catch (err) { setError(err instanceof Error ? err.message : "Server se connection nahi ho paya."); }
     finally { setBusy(false); }
   }
