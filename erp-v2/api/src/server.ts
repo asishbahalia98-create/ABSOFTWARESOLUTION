@@ -106,8 +106,19 @@ app.post("/api/v1/auth/login", async (req, res) => {
       return res.status(401).json({ success: false, error: { code: "LOGIN_FAILED", message: "Company code, email or password is incorrect" } });
     }
     await pool.query("UPDATE app_users SET last_login_at=now() WHERE id=$1", [row.user_id]);
+    const moduleResult = await pool.query(
+      `SELECT m.module_code,m.module_name,COALESCE(p.can_view,false) AS can_view,
+              COALESCE(p.can_create,false) AS can_create,COALESCE(p.can_edit,false) AS can_edit,
+              COALESCE(p.can_approve,false) AS can_approve,COALESCE(p.can_export,false) AS can_export
+       FROM modules m LEFT JOIN role_module_permissions p ON p.module_id=m.id AND p.role_id=$1
+       ORDER BY m.module_name`,
+      [row.role_id]
+    );
+    const modules = row.role_code === "company_admin"
+      ? moduleResult.rows.map(item => ({ ...item, can_view: true, can_create: true, can_edit: true, can_approve: true, can_export: true }))
+      : moduleResult.rows.filter(item => item.module_code !== "user_management" && item.module_code !== "company_settings");
     const token = issueToken({ userId: row.user_id, companyId: row.company_id, companyUserId: row.company_user_id, roleId: row.role_id, roleCode: row.role_code });
-    return res.json({ success: true, data: { token, user: { id: row.user_id, fullName: row.full_name, email: row.email, role: row.role_code }, company: { id: row.company_id, code: row.company_code, name: row.company_name } } });
+    return res.json({ success: true, data: { token, user: { id: row.user_id, fullName: row.full_name, email: row.email, role: row.role_code }, company: { id: row.company_id, code: row.company_code, name: row.company_name }, modules } });
   } catch {
     return res.status(500).json({ success: false, error: { code: "LOGIN_UNAVAILABLE", message: "Unable to sign in right now" } });
   }
