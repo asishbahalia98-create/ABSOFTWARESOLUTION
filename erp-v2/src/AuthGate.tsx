@@ -23,7 +23,7 @@ function Mascot() {
       <div className="laptop-lid"><div className="laptop-screen">
         <div className="mini-login-brand"><img src={companyLogoSrc} alt="AB Software Solution logo"/></div>
         <div className="mini-login-title">Welcome back</div><div className="mini-login-line"/>
-        <div className="mini-login-field">Company code</div><div className="mini-login-field">Username or email</div><div className="mini-login-field short">Password</div>
+        <div className="mini-login-field">Company code</div><div className="mini-login-field">Email</div><div className="mini-login-field short">Password</div>
         <div className="mini-login-button">SIGN IN</div>
       </div></div>
       <div className="laptop-base"><span/></div>
@@ -133,7 +133,7 @@ export default function AuthGate() {
         <form onSubmit={setupMode ? createFirstAdmin : signIn} className="auth-form login-reference-form">
           {setupMode && <><label>Company Name<input value={companyName} onChange={e=>setCompanyName(e.target.value)} required placeholder="AB Software Solution"/></label><label>Admin Full Name<input value={fullName} onChange={e=>setFullName(e.target.value)} required placeholder="Your full name"/></label></>}
           {(setupMode || showCompanyCode || !companyCode) ? <label>Company Code<input autoComplete="organization" value={companyCode} onChange={e=>setCompanyCode(e.target.value)} placeholder="Enter company code" required/></label> : <div className="saved-company-code"><span>Company workspace <b>{companyCode.toUpperCase()}</b></span><button type="button" className="text-link" onClick={()=>setShowCompanyCode(true)}>Change</button></div>}
-          <label>Username or Email<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Enter your email address" required/></label>
+          <label>Email<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Enter your email address" required/></label>
           <label>Password<div className="login-password-wrap"><input type={showPassword ? "text" : "password"} autoComplete={setupMode ? "new-password" : "current-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder={setupMode ? "Minimum 10 characters" : "Enter your password"} minLength={setupMode ? 10 : undefined} required/><button type="button" className="password-visibility" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div></label>
           {setupMode && <label>Confirm Password<input type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter password again" minLength={10} required/></label>}
           {!setupMode && <div className="login-options"><label className="remember-option"><input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)}/> <span>Remember me</span></label><button type="button" className="forgot-password-link" onClick={()=>setShowForgotHelp(v=>!v)}>Forgot password?</button></div>}
