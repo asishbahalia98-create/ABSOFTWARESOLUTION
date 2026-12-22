@@ -119,7 +119,7 @@ try{
  assert.equal(gatedIssue.approvalRequired,true,"material issue must be held for approval");
  assert.equal(gatedIssue.status,"pending");
  const pendingNotice=await call("/notifications","GET",undefined,approverToken);
- assert.ok(pendingNotice.data.some(x=>x.notification_type==="approval.pending"&&x.entity_id===gatedIssue.approvalId));
+ assert.ok(pendingNotice.some(x=>x.notification_type==="approval.pending"&&x.entity_id===gatedIssue.approvalId));
  const approvedIssue=await call("/approvals/"+gatedIssue.approvalId+"/decision","POST",{decision:"approved",note:"CI approval"},approverToken);
  assert.equal(approvedIssue.status,"approved");
  const executedIssue=await call("/approvals/"+gatedIssue.approvalId+"/execute","POST",{},approverToken);
@@ -127,7 +127,7 @@ try{
  const finalApproval=(await call("/approvals","GET",undefined,token)).find(x=>x.id===gatedIssue.approvalId);
  assert.ok(finalApproval.executed_at);
  const requesterNotices=await call("/notifications","GET",undefined,requesterToken);
- assert.ok(requesterNotices.data.some(x=>x.notification_type==="workflow.executed"));
+ assert.ok(requesterNotices.some(x=>x.notification_type==="workflow.executed"));
  const auditAfter=await call("/activity","GET",undefined,token);
  assert.ok(auditAfter.some(x=>x.event_type==="post /api/v1/issues"),"successful API writes must append audit events");
  const masters=await call("/masters/catalog","GET",undefined,token);
