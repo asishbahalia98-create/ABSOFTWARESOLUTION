@@ -79,6 +79,8 @@ export default function AuthGate() {
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+  const [showCompanyCode, setShowCompanyCode] = useState(!localStorage.getItem("ab_erp_v2_company_code"));
+  const [showForgotHelp, setShowForgotHelp] = useState(false);
   const setupMode = screen === "create";
 
   async function loadAccess(token: string) {
@@ -96,7 +98,9 @@ export default function AuthGate() {
 
   useEffect(() => {
     const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
-    if (token) loadAccess(token).catch(() => { sessionStorage.removeItem(TOKEN_KEY); });
+    const savedCompanyCode = localStorage.getItem("ab_erp_v2_company_code");
+    if (savedCompanyCode) setCompanyCode(savedCompanyCode);
+    if (token) loadAccess(token).catch(() => { localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); setError("Your previous session has expired. Please sign in again."); });
     return;
   }, []);
 
@@ -107,6 +111,7 @@ export default function AuthGate() {
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error?.message || "Unable to sign in.");
       sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY);
+      localStorage.setItem("ab_erp_v2_company_code", companyCode.trim().toUpperCase());
       (rememberMe ? localStorage : sessionStorage).setItem(TOKEN_KEY, result.data.token);
       const access = (result.data.modules as ModuleAccess[]).filter(item => item.can_view).map(item => item.module_code);
       setModules(access);
@@ -151,17 +156,18 @@ export default function AuthGate() {
         </div>
         <form onSubmit={setupMode ? createFirstAdmin : signIn} className="auth-form login-reference-form">
           {setupMode && <><label>Company Name<input value={companyName} onChange={e=>setCompanyName(e.target.value)} required placeholder="AB Software Solution"/></label><label>Admin Full Name<input value={fullName} onChange={e=>setFullName(e.target.value)} required placeholder="Your full name"/></label></>}
-          <label>Company Code<input autoComplete="organization" value={companyCode} onChange={e=>setCompanyCode(e.target.value)} placeholder="Enter company code" required/></label>
+          {(setupMode || showCompanyCode || !companyCode) ? <label>Company Code<input autoComplete="organization" value={companyCode} onChange={e=>setCompanyCode(e.target.value)} placeholder="Enter company code" required/></label> : <div className="saved-company-code"><span>Company workspace <b>{companyCode.toUpperCase()}</b></span><button type="button" className="text-link" onClick={()=>setShowCompanyCode(true)}>Change</button></div>}
           <label>Username or Email<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Enter your email address" required/></label>
           <label>Password<div className="login-password-wrap"><input type={showPassword ? "text" : "password"} autoComplete={setupMode ? "new-password" : "current-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder={setupMode ? "Minimum 10 characters" : "Enter your password"} minLength={setupMode ? 10 : undefined} required/><button type="button" className="password-visibility" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div></label>
           {setupMode && <label>Confirm Password<input type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter password again" minLength={10} required/></label>}
-          {!setupMode && <div className="login-options"><label className="remember-option"><input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)}/> <span>Remember me</span></label><span className="forgot-password-note">Forgot password? Contact your company administrator.</span></div>}
+          {!setupMode && <div className="login-options"><label className="remember-option"><input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)}/> <span>Remember me</span></label><button type="button" className="forgot-password-link" onClick={()=>setShowForgotHelp(v=>!v)}>Forgot password?</button></div>}
+          {!setupMode && showForgotHelp && <div className="forgot-help-panel" role="status"><b>Password reset</b><p>For security, your company administrator must reset your password from <strong>User Management → Reset Password</strong>. Contact your ERP administrator and ask them to issue a new password.</p><button type="button" className="text-link" onClick={()=>setShowForgotHelp(false)}>Close</button></div>}
           {error && <div className="auth-error" role="alert">{error}</div>}
           <button className="auth-submit login-reference-submit" disabled={busy}>{busy ? (setupMode ? "Creating account..." : "Signing in...") : (setupMode ? "Create Admin Account" : "Sign In")}</button>
         </form>
-        <div className="login-form-meta"><span><ShieldCheck size={15}/> Secure company-wise access</span><span>© 2026 AB Software Solution</span></div>
+        <div className="login-form-meta"><span><ShieldCheck size={15}/> Protected company-wise access · 8-hour secure session</span><span>© 2026 AB Software Solution</span></div>
         <button className="login-switch-mode" type="button" onClick={()=>{setScreen(setupMode?"login":"create");setError("");setPassword("");setConfirmPassword("");}}>{setupMode ? "Already have an account? Sign in" : "First-time company setup? Create admin account"}</button>
-        {!setupMode && <p className="login-reset-note">Contact your company administrator to reset your password.</p>}
+        {!setupMode && <p className="login-reset-note">Failed sign-in? Check your company code, email and password. Your account access is company-scoped.</p>}
       </div>
     </section>
   </main>;
