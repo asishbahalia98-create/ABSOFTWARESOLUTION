@@ -663,3 +663,36 @@ td{border-bottom-color:rgba(221,231,244,.72)}
  .forgot-password-note{max-width:58%;line-height:1.45}
  .dashboard-live .chart-area{height:245px!important;min-height:245px}
 }
+
+
+/* AB monogram contrast + animated smart-factory welcome scene */
+.ab-brand-symbol{overflow:visible}
+.ab-brand-symbol path:nth-of-type(2){filter:drop-shadow(0 2px 1px rgba(255,255,255,.22)) drop-shadow(0 4px 8px rgba(0,0,0,.32))}
+.mascot-stage{overflow:visible}
+.mascot-logo-flight{opacity:1;top:15%;left:calc(50% + 126px);animation:abLogoOrbit 7.5s ease-in-out infinite;filter:drop-shadow(0 0 18px rgba(237,16,25,.42))}
+.mascot-logo-flight .ab-brand-lockup span{font-size:6px;letter-spacing:.6px}
+.arm-right{animation:abWelcomeWave 2.1s ease-in-out infinite}
+.mascot-holo{position:absolute;inset:0;pointer-events:none;z-index:2}
+.holo-card{position:absolute;display:flex;align-items:center;gap:7px;padding:8px 10px;border:1px solid rgba(111,218,255,.42);border-radius:12px;color:#b9f2ff;background:linear-gradient(145deg,rgba(12,69,108,.8),rgba(7,24,45,.68));box-shadow:0 10px 24px rgba(0,0,0,.24),inset 0 1px rgba(255,255,255,.14);backdrop-filter:blur(9px);animation:holoFloat 3.8s ease-in-out infinite}
+.holo-card small{font:800 7px/1 Manrope;letter-spacing:1px;color:#d8f7ff}
+.holo-factory{left:3%;top:25%;animation-delay:-.4s}
+.holo-quality{right:2%;top:37%;animation-delay:-1.6s}
+.holo-dispatch{left:9%;bottom:17%;animation-delay:-2.5s}
+.holo-gear{position:absolute;right:12%;bottom:13%;width:47px;height:47px;display:grid;place-items:center;border-radius:50%;color:#f3c0c3;border:1px solid rgba(255,105,112,.4);background:rgba(123,24,37,.23);animation:gearSpin 12s linear infinite}
+.spark-c{left:73%;top:18%;animation:abSpark 1.7s .6s ease-out infinite}
+@keyframes abWelcomeWave{0%,100%{transform:rotate(-28deg)}18%,38%{transform:rotate(-112deg)}55%,72%{transform:rotate(-48deg)}}
+@keyframes abLogoOrbit{0%,100%{opacity:.95;transform:translate(-50%,-10%) rotate(-8deg) scale(.88)}50%{opacity:1;transform:translate(-50%,12%) rotate(8deg) scale(1.02)}}
+@keyframes holoFloat{0%,100%{transform:translateY(0) rotate(-2deg);opacity:.78}50%{transform:translateY(-13px) rotate(2deg);opacity:1}}
+@keyframes gearSpin{to{transform:rotate(360deg)}}
+@media(max-width:760px){
+ .mascot-holo .holo-card{padding:6px 7px;gap:4px}
+ .mascot-holo .holo-card small{font-size:6px}
+ .mascot-holo .holo-gear{width:35px;height:35px}
+ .mascot-logo-flight{left:calc(50% + 96px);top:13%}
+ .mascot-logo-flight .ab-brand-symbol{width:54px;height:42px}
+ .mascot-logo-flight .ab-brand-lockup span{font-size:5px}
+}
+@media(prefers-reduced-motion:reduce){
+ .mascot-holo *,.mascot-logo-flight,.arm-right{animation:none!important}
+ .mascot-logo-flight{opacity:1;transform:translate(-50%,0)}
+}
