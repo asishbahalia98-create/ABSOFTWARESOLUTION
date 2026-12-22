@@ -696,3 +696,49 @@ td{border-bottom-color:rgba(221,231,244,.72)}
  .mascot-holo *,.mascot-logo-flight,.arm-right{animation:none!important}
  .mascot-logo-flight{opacity:1;transform:translate(-50%,0)}
 }
+
+
+/* Final brand lockup and static AB mark */
+.ab-brand-lockup{gap:4px}
+.ab-brand-lockup span{font-size:9px;letter-spacing:1.15px}
+.ab-brand-lockup small{display:block;font:700 6px/1.2 Manrope,sans-serif;letter-spacing:1.05px;color:#91b7d6;text-align:center;white-space:nowrap}
+.login-brand-lockup .ab-brand-lockup small{font-size:8px;letter-spacing:1.25px}
+.login-form-brand .ab-brand-lockup small{font-size:4.5px;letter-spacing:.25px}
+.ab-brand-symbol path:nth-of-type(2){filter:drop-shadow(0 1px 1px rgba(255,255,255,.2))}
+.mascot-logo-flight{display:none!important}
+.mascot-boy{display:none!important}
+.arm-right{animation:none!important}
+.industrial-stage{position:relative;isolation:isolate;overflow:hidden;display:block;min-height:300px}
+.industrial-back-glow{position:absolute;inset:12% 14%;border-radius:50%;background:radial-gradient(ellipse,rgba(0,160,220,.2),rgba(9,47,82,.08) 45%,transparent 72%);filter:blur(8px)}
+.industrial-grid{position:absolute;inset:8% 4%;opacity:.28;background-image:linear-gradient(rgba(76,174,221,.16) 1px,transparent 1px),linear-gradient(90deg,rgba(76,174,221,.16) 1px,transparent 1px);background-size:26px 26px;mask-image:radial-gradient(ellipse,black,transparent 72%)}
+.industrial-factory{position:absolute;left:34%;top:18%;width:34%;height:47%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#63d7f2;filter:drop-shadow(0 0 18px rgba(38,174,220,.35));animation:factoryPulse 4s ease-in-out infinite}
+.industrial-factory span{font:800 8px/1 Manrope;letter-spacing:2px;color:#d8f5ff}
+.industrial-gear{position:absolute;display:grid;place-items:center;color:#ef454d;filter:drop-shadow(0 0 12px rgba(230,40,52,.25))}
+.gear-large{right:17%;top:19%;animation:gearSpin 18s linear infinite}
+.gear-small{left:20%;top:29%;color:#56c9ed;animation:gearSpinReverse 13s linear infinite}
+.industrial-conveyor{position:absolute;left:13%;right:12%;bottom:17%;height:48px;border:2px solid rgba(95,185,220,.68);border-radius:12px;background:linear-gradient(180deg,rgba(24,72,104,.85),rgba(6,25,45,.95));box-shadow:0 12px 28px rgba(0,0,0,.35),inset 0 5px rgba(255,255,255,.06);transform:skewY(-7deg)}
+.conveyor-rollers{position:absolute;inset:5px 8px;background:repeating-linear-gradient(90deg,rgba(118,185,215,.7) 0 3px,transparent 3px 17px);border-radius:7px;opacity:.65}
+.conveyor-box{position:absolute;bottom:23px;width:27px;height:27px;border-radius:5px;background:linear-gradient(145deg,#ffcf70,#e88a22);border:1px solid #ffe2a8;box-shadow:0 5px 12px rgba(0,0,0,.35);animation:boxTravel 5.4s linear infinite}
+.box-one{left:5%}.box-two{left:5%;animation-delay:-1.8s}.box-three{left:5%;animation-delay:-3.6s}
+.industrial-status{position:absolute;display:flex;align-items:center;gap:6px;padding:7px 9px;border:1px solid rgba(103,203,235,.35);border-radius:9px;background:rgba(5,24,43,.8);color:#c9f4ff;font:800 7px/1 Manrope;letter-spacing:.7px;box-shadow:0 8px 22px rgba(0,0,0,.2);backdrop-filter:blur(8px)}
+.industrial-status b{color:#7cf0b2;font-size:6px}
+.status-production{left:2%;top:15%}.status-quality{right:1%;top:48%}.status-dispatch{left:8%;bottom:3%}
+.industrial-scanline{position:absolute;left:12%;right:12%;top:7%;height:1px;background:linear-gradient(90deg,transparent,#55dfff,transparent);box-shadow:0 0 12px #55dfff;animation:scanSweep 5s ease-in-out infinite}
+@keyframes gearSpinReverse{to{transform:rotate(-360deg)}}
+@keyframes factoryPulse{0%,100%{transform:translateY(0) scale(1);opacity:.85}50%{transform:translateY(-5px) scale(1.04);opacity:1}}
+@keyframes boxTravel{from{transform:translateX(0) translateY(0)}to{transform:translateX(360px) translateY(0)}}
+@keyframes scanSweep{0%,100%{top:7%;opacity:.25}50%{top:88%;opacity:1}}
+@media(max-width:700px){
+ .login-brand-lockup .ab-brand-lockup small{font-size:6px;letter-spacing:.8px}
+ .login-form-brand .ab-brand-lockup small{font-size:4px}
+ .industrial-stage{min-height:190px;height:190px}
+ .industrial-factory{top:15%;height:48%}
+ .industrial-factory svg{width:60px;height:60px}
+ .industrial-conveyor{bottom:15%;height:35px}
+ .conveyor-box{width:20px;height:20px;bottom:17px}
+ .industrial-status{padding:5px 6px;font-size:6px}
+ .status-quality{right:0}
+}
+@media(prefers-reduced-motion:reduce){
+ .industrial-stage *{animation:none!important}
+}
