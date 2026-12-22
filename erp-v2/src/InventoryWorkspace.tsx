@@ -171,7 +171,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
       const result = await request("/issues",{method:"POST",body:JSON.stringify({...issueForm,purpose:issueForm.purpose||null,remarks:issueForm.remarks||null,lines:issueLines.map(x=>({...x,quantity:Number(x.quantity)}))})});
       setIssueForm({issueNumber:"",issueDate:new Date().toISOString().slice(0,10),issueTo:"",machineId:"",purpose:"",remarks:""});
       setIssueLines([{materialId:"",quantity:""}]); setShowForm(false);
-      setNotice(result.approvalRequired?"Material Issue "+issueForm.issueNumber+" was submitted for approval. FIFO stock abhi deduct nahi hua.":"Material issue posted. FIFO lots deducted: "+(result.allocations??[]).map((x:{lotNumber:string;quantity:number})=>x.lotNumber+" ("+x.quantity+")").join(", ")); await load();
+      setNotice(result.approvalRequired?"Material Issue "+issueForm.issueNumber+" was submitted for approval. FIFO stock has not been deducted yet.":"Material issue posted. FIFO lots deducted: "+(result.allocations??[]).map((x:{lotNumber:string;quantity:number})=>x.lotNumber+" ("+x.quantity+")").join(", ")); await load();
     } catch(e) { setError(e instanceof Error?e.message:"Unable to post material issue"); }
   }
 
@@ -246,7 +246,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
       <button className="primary-btn" type="submit">Post issue & deduct stock</button>
     </form>}
     {showForm && tab==="GRN Inward" && <form className="workspace-form" onSubmit={submitGrn}>
-      <h3>New goods receipt note · PO-linked receipt</h3><p className="workspace-footnote">Select an approved Purchase Order. Partial GRN allowed hai; received quantity PO balance se zyada nahi ho sakti. Stock will not become available inventory until QA approval.</p><div className="form-grid">
+      <h3>New goods receipt note · PO-linked receipt</h3><p className="workspace-footnote">Select an approved Purchase Order. Partial GRNs are allowed; received quantity cannot exceed the remaining PO balance. Stock will not become available inventory until QA approval.</p><div className="form-grid">
         <Field label="GRN number"><input required value={grnForm.grnNumber} onChange={e=>setGrnForm({...grnForm,grnNumber:e.target.value})}/></Field>
         <Field label="GRN date"><input required type="date" value={grnForm.grnDate} onChange={e=>setGrnForm({...grnForm,grnDate:e.target.value})}/></Field>
         <Field label="Approved Purchase Order"><select required value={grnForm.purchaseOrderId} onChange={e=>{const po=purchaseOrders.find((x:any)=>x.id===e.target.value);setGrnForm({...grnForm,purchaseOrderId:e.target.value,supplierId:po?.supplier_id??""});setLines([{materialId:"",purchaseOrderLineId:"",lotNumber:"",quantity:"",unitCost:"0"}]);}}><option value="">Select approved PO</option>{purchaseOrders.filter((x:any)=>x.status!=="cancelled"&&x.status!=="received").map((po:any)=><option key={po.id} value={po.id}>{po.po_number} · {po.supplier_code} · Pending ₹{Number(po.total_amount??0).toLocaleString("en-IN")}</option>)}</select></Field>
