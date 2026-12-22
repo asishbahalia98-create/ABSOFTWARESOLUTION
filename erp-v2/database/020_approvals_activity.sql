@@ -35,3 +35,5 @@ CREATE POLICY audit_events_company_scope ON audit_events
 REVOKE UPDATE, DELETE ON audit_events FROM ab_erp_app;
 GRANT SELECT, INSERT ON audit_events TO ab_erp_app;
 GRANT SELECT, INSERT, UPDATE ON approval_requests TO ab_erp_app;
+
+INSERT INTO modules(module_code,module_name) VALUES ('approvals','Approvals & Activity') ON CONFLICT(module_code) DO NOTHING;
