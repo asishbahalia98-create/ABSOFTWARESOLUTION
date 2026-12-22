@@ -55,14 +55,14 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
  });
  r.post("/production",auth,requirePermission(pool,"production","create"),async(req,res)=>{
   const {productionNumber,productionDate,shift=null,machineName=null,supervisorName=null,remarks=null,consumptions,outputs}=req.body??{};
-  if(!textValue(productionNumber,60)||!validDate(productionDate)||(shift!==null&&!textValue(shift,30))||(machineName!==null&&!textValue(machineName,100))||(supervisorName!==null&&!textValue(supervisorName,120))||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(consumptions)||consumptions.length<1||consumptions.length>100||!Array.isArray(outputs)||outputs.length<1||outputs.length>50)
+  if((productionNumber != null && productionNumber !== "" && !textValue(productionNumber,60))||!validDate(productionDate)||(shift!==null&&!textValue(shift,30))||(machineName!==null&&!textValue(machineName,100))||(supervisorName!==null&&!textValue(supervisorName,120))||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(consumptions)||consumptions.length<1||consumptions.length>100||!Array.isArray(outputs)||outputs.length<1||outputs.length>50)
    return res.status(400).json({success:false,error:{code:"INVALID_PRODUCTION",message:"Enter production number/date, at least one RM consumption and one FG output"}});
-  if(consumptions.some((x:any)=>!uuidPattern.test(x?.materialId??"")||!positive(x?.quantity))||outputs.some((x:any)=>!uuidPattern.test(x?.materialId??"")||!textValue(x?.lotNumber,80)||!positive(x?.quantity)))
+  if(consumptions.some((x:any)=>!uuidPattern.test(x?.materialId??"")||!positive(x?.quantity))||outputs.some((x:any)=>!uuidPattern.test(x?.materialId??"")||(x?.lotNumber != null && x.lotNumber !== "" && !textValue(x?.lotNumber,80))||!positive(x?.quantity)))
    return res.status(400).json({success:false,error:{code:"INVALID_PRODUCTION_LINES",message:"Each RM/FG line needs a valid material, positive quantity and FG lot number"}});
   try{
    const companyId=identity(req).companyId,actorId=identity(req).userId;
    const data=await tx(pool,companyId,async c=>{
-    const header=await c.query("INSERT INTO production_orders(company_id,production_number,production_date,shift,machine_name,supervisor_name,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,'qa_pending',$8) RETURNING id,production_number,production_date,status",[companyId,productionNumber.trim().toUpperCase(),productionDate,shift,machineName,supervisorName,remarks,actorId]);
+    const header=await c.query("INSERT INTO production_orders(company_id,production_number,production_date,shift,machine_name,supervisor_name,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,'qa_pending',$8) RETURNING id,production_number,production_date,status",[companyId,typeof productionNumber === "string" ? productionNumber.trim().toUpperCase() : "",productionDate,shift,machineName,supervisorName,remarks,actorId]);
     const productionId=header.rows[0].id;let consumptionLine=0;let totalCost=0;let totalInput=0;
     const consumed:any[]=[];
     for(const line of consumptions){
@@ -82,7 +82,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
     for(const output of outputs){
      const fg=await c.query("SELECT id,category FROM materials WHERE id=$1 AND company_id=$2 AND status='active' FOR SHARE",[output.materialId,companyId]);
      if(!fg.rowCount||!['finished_good','work_in_progress'].includes(fg.rows[0].category)){const e:any=new Error("INVALID_FG");e.code="INVALID_FG";throw e;}
-     const inserted=await c.query("INSERT INTO production_outputs(company_id,production_id,line_no,material_id,lot_number,quantity_produced,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,material_id,lot_number,quantity_produced,unit_cost",[companyId,productionId,++outputLine,output.materialId,output.lotNumber.trim(),output.quantity,outputCost]);
+     const inserted=await c.query("INSERT INTO production_outputs(company_id,production_id,line_no,material_id,lot_number,quantity_produced,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,material_id,lot_number,quantity_produced,unit_cost",[companyId,productionId,++outputLine,output.materialId,typeof output.lotNumber === "string" ? output.lotNumber.trim() : "",output.quantity,outputCost]);
      const row=inserted.rows[0];
      const lot=await c.query("INSERT INTO stock_lots(company_id,material_id,production_output_line_id,lot_number,quantity_received,quantity_remaining,unit_cost,qa_status,location_code) VALUES($1,$2,$3,$4,$5,0,$6,'pending','QA-HOLD') RETURNING id",[companyId,row.material_id,row.id,row.lot_number,row.quantity_produced,row.unit_cost]);
      await c.query("INSERT INTO qa_work_items(company_id,source_type,source_id,source_line_id,material_id,lot_id,quantity,status,created_by) VALUES($1,'production_fg',$2,$3,$4,$5,$6,'pending',$7)",[companyId,productionId,row.id,row.material_id,lot.rows[0].id,row.quantity_produced,actorId]);
@@ -114,7 +114,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
   const {returnNumber,returnDate,productionId=null,issueId=null,machineId=null,remarks=null,lines}=req.body??{};
   const issueMode=typeof issueId==="string"&&uuidPattern.test(issueId);
   const legacyMode=!issueId&&typeof productionId==="string"&&uuidPattern.test(productionId)&&typeof machineId==="string"&&uuidPattern.test(machineId);
-  if(!textValue(returnNumber,60)||!validDate(returnDate)||(!issueMode&&!legacyMode)||(issueMode&&!uuidPattern.test(machineId??""))||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(lines)||lines.length<1||lines.length>100||
+  if((returnNumber != null && returnNumber !== "" && !textValue(returnNumber,60))||!validDate(returnDate)||(!issueMode&&!legacyMode)||(issueMode&&!uuidPattern.test(machineId??""))||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(lines)||lines.length<1||lines.length>100||
     lines.some((x:any)=>!(issueMode?uuidPattern.test(x?.issueLineId??""):uuidPattern.test(x?.consumptionId??""))||!positive(x?.quantity))||
     new Set(lines.map((x:any)=>issueMode?x.issueLineId:x.consumptionId)).size!==lines.length)
    return res.status(400).json({success:false,error:{code:"INVALID_PRODUCTION_RETURN",message:"Select an Issue Slip or legacy production batch and enter valid return quantities"}});
@@ -131,8 +131,8 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
     if(!production.rowCount){const e:any=new Error("PRODUCTION_NOT_FOUND");e.code="PRODUCTION_NOT_FOUND";throw e;}
    }
    const header=issueMode
-    ?await c.query("INSERT INTO production_return_headers(company_id,return_number,return_date,issue_id,machine_id,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,'pending_store',$7) RETURNING id,return_number,return_date",[companyId,returnNumber.trim().toUpperCase(),returnDate,issueId,actualMachineId,remarks,actorId])
-    :await c.query("INSERT INTO production_return_headers(company_id,return_number,return_date,production_id,machine_id,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,'pending_store',$7) RETURNING id,return_number,return_date",[companyId,returnNumber.trim().toUpperCase(),returnDate,productionId,actualMachineId,remarks,actorId]);
+    ?await c.query("INSERT INTO production_return_headers(company_id,return_number,return_date,issue_id,machine_id,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,'pending_store',$7) RETURNING id,return_number,return_date",[companyId,typeof returnNumber === "string" ? returnNumber.trim().toUpperCase() : "",returnDate,issueId,actualMachineId,remarks,actorId])
+    :await c.query("INSERT INTO production_return_headers(company_id,return_number,return_date,production_id,machine_id,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,'pending_store',$7) RETURNING id,return_number,return_date",[companyId,typeof returnNumber === "string" ? returnNumber.trim().toUpperCase() : "",returnDate,productionId,actualMachineId,remarks,actorId]);
    const returned:any[]=[];
    for(const line of lines){
     let materialId:string,lotId:string,unitCost:number,lotNumber:string,productionForLine:string|null=null,consumptionId:string|null=null,issueLineId:string|null=null;
