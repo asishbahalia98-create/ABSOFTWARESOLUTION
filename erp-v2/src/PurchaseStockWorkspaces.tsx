@@ -3,7 +3,7 @@ import {Plus,RefreshCw,ShoppingCart,Boxes,Trash2} from "lucide-react";
 const API=(import.meta.env.VITE_API_BASE_URL??"").replace(/\/$/,"");
 type Material={id:string;material_code:string;material_name:string;unit:string;latest_grn_unit_cost?:string|null};
 type Supplier={id:string;supplier_code:string;supplier_name:string;gstin?:string|null;phone?:string|null;email?:string|null;address?:string|null};
-type Lot={material_id:string;lot_id:string;lot_number:string;quantity_remaining:string;unit_cost:string;material_code:string;material_name:string;unit:string};
+type Lot={material_id:string;lot_id:string;lot_number:string;received_at:string;quantity_remaining:string;unit_cost:string;material_code:string;material_name:string;unit:string};
 type Line={materialId:string;quantity:string;unitPrice:string};
 type AdjustmentLine={materialId:string;direction:"in"|"out";lotId:string;lotNumber:string;quantity:string;unitCost:string};
 async function api(path:string,token:string,method="GET",body?:unknown){const r=await fetch(API+"/api/v1"+path,{method,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});const p=await r.json().catch(()=>({}));if(!r.ok)throw new Error(p?.error?.message??"Request failed");return p.data;}
