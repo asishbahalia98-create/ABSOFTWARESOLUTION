@@ -36,9 +36,8 @@ export default function DashboardWorkspace({token,companyName,userName,onNavigat
  const lowRows=stockRows.filter(x=>x.stock_status==="below_stock");
  const overRows=stockRows.filter(x=>x.stock_status==="overstock");
  const reorderRows=stockRows.filter(x=>x.stock_status==="reorder");
- const sumQty=(rows:any[])=>rows.reduce((n:number,x:any)=>n+Number(x.available_stock??0),0);
+ const qtySummary=(rows:any[])=>{const grouped=new Map<string,number>();rows.forEach(x=>grouped.set(String(x.unit??"unit"),(grouped.get(String(x.unit??"unit"))??0)+Number(x.available_stock??0)));return Array.from(grouped.entries()).map(([unit,qty])=>qty.toLocaleString("en-IN")+" "+unit).join(" · ")||"0";};
  const sumValue=(rows:any[])=>rows.reduce((n:number,x:any)=>n+Number(x.stock_value??0),0);
- const totalStock=sumQty(stockRows);
  const totalValue=sumValue(stockRows);
  const todayProduction:any[]=management?.todayProduction??[];
  const todayDispatch:any[]=management?.todayDispatch??[];
@@ -57,10 +56,10 @@ export default function DashboardWorkspace({token,companyName,userName,onNavigat
   {!data&&!error&&<div className="workspace-empty">Loading company dashboard…</div>}
   {data&&<>
    <div className="kpi-grid dashboard-stock-kpis">
-    <button className="kpi-card dashboard-kpi-button" onClick={()=>showDetail("Raw Material Stock",rmRows)}><div className="kpi-top">Total RM Stock</div><div className="kpi-value">{sumQty(rmRows).toLocaleString("en-IN")}</div><small>{money(sumValue(rmRows))} · {rmRows.length} materials</small></button>
-    <button className="kpi-card dashboard-kpi-button" onClick={()=>showDetail("WIP Stock",wipRows)}><div className="kpi-top">WIP Stock</div><div className="kpi-value">{sumQty(wipRows).toLocaleString("en-IN")}</div><small>{wipRows.length?"Work-in-progress items":"WIP category not configured"}</small></button>
-    <button className="kpi-card dashboard-kpi-button" onClick={()=>showDetail("Finished Goods Stock",fgRows)}><div className="kpi-top">FG Stock</div><div className="kpi-value">{sumQty(fgRows).toLocaleString("en-IN")}</div><small>{money(sumValue(fgRows))} · {fgRows.length} parts</small></button>
-    <button className="kpi-card dashboard-kpi-button" onClick={()=>showDetail("All Stock Value",stockRows)}><div className="kpi-top">Total Stock Value</div><div className="kpi-value">{money(totalValue)}</div><small>{totalStock.toLocaleString("en-IN")} total units across materials</small></button>
+    <button className="kpi-card dashboard-kpi-button" onClick={()=>showDetail("Raw Material Stock",rmRows)}><div className="kpi-top">Total RM Stock</div><div className="kpi-value">{qtySummary(rmRows)}</div><small>{money(sumValue(rmRows))} · {rmRows.length} materials</small></button>
+    <button className="kpi-card dashboard-kpi-button" onClick={()=>showDetail("WIP Stock",wipRows)}><div className="kpi-top">WIP Stock</div><div className="kpi-value">{qtySummary(wipRows)}</div><small>{wipRows.length?"Work-in-progress items":"WIP category not configured"}</small></button>
+    <button className="kpi-card dashboard-kpi-button" onClick={()=>showDetail("Finished Goods Stock",fgRows)}><div className="kpi-top">FG Stock</div><div className="kpi-value">{qtySummary(fgRows)}</div><small>{money(sumValue(fgRows))} · {fgRows.length} parts</small></button>
+    <button className="kpi-card dashboard-kpi-button" onClick={()=>showDetail("All Stock Value",stockRows)}><div className="kpi-top">Total Stock Value</div><div className="kpi-value">{money(totalValue)}</div><small>{stockRows.length} active material lines</small></button>
    </div>
    <div className="kpi-grid dashboard-daily-kpis">
     <button className="kpi-card dashboard-kpi-button" onClick={()=>showDetail("Today's Production Plan vs Actual",todayProduction)}><div className="kpi-top">Today's Production Plan vs Actual</div><div className="kpi-value">{prodActual.toLocaleString("en-IN")} / {prodPlanned.toLocaleString("en-IN")}</div><small>Actual / Planned quantity</small></button>
@@ -90,7 +89,7 @@ export default function DashboardWorkspace({token,companyName,userName,onNavigat
    </section>
    <div className="chart-grid">
     <section className="panel"><div className="panel-head"><div><h3>Category-wise stock · Donut chart</h3><p>Live available stock quantity ka category-wise share</p></div><button className="text-link" onClick={()=>showDetail("Category-wise Material Stock",stockRows)}>View material details</button></div>
-     {stock.length?<><div style={{height:260}}><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={stock} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={58} outerRadius={88} paddingAngle={4} label={false} labelLine={false}>{stock.map((x:any,i:number)=><Cell key={x.name} fill={PALETTE[i%PALETTE.length]}/>)}</Pie><Tooltip formatter={(v:any)=>Number(v).toLocaleString("en-IN")+" qty"}/><Legend/></PieChart></ResponsiveContainer></div><div className="workspace-footnote">Total quantity: {totalStock.toLocaleString("en-IN")} · Stock value: {money(totalValue)}</div></>:<div className="workspace-empty">Category-wise stock will appear after material stock is posted and approved.</div>}
+     {stock.length?<><div style={{height:260}}><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={stock} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={58} outerRadius={88} paddingAngle={4} label={false} labelLine={false}>{stock.map((x:any,i:number)=><Cell key={x.name} fill={PALETTE[i%PALETTE.length]}/>)}</Pie><Tooltip formatter={(v:any)=>Number(v).toLocaleString("en-IN")+" qty"}/><Legend/></PieChart></ResponsiveContainer></div><div className="workspace-footnote">Active material lines: {stockRows.length} · Stock value: {money(totalValue)}</div></>:<div className="workspace-empty">Category-wise stock will appear after material stock is posted and approved.</div>}
     </section>
     <section className="panel"><div className="panel-head"><div><h3>Warehouse-wise stock · Stacked column chart</h3><p>Har warehouse mein category-wise available stock ka comparison</p></div><button className="text-link" onClick={()=>showDetail("Warehouse-wise Stock",warehouseStock)}>View details</button></div>
      {warehouseChart.length?<div style={{height:290}}><ResponsiveContainer width="100%" height="100%"><BarChart data={warehouseChart} margin={{top:12,right:12,left:8,bottom:8}}><CartesianGrid stroke="#e9eef5" strokeDasharray="4 4" vertical={false}/><XAxis dataKey="location"/><YAxis tickLine={false} axisLine={false} tick={{fontSize:11,fill:"#8793a5"}}/><Tooltip/><Legend/>{warehouseSeries.map((category:string,i:number)=><Bar key={category} dataKey={category} stackId="stock" fill={PALETTE[i%PALETTE.length]} radius={i===warehouseSeries.length-1?[6,6,0,0]:[0,0,0,0]}/>)}</BarChart></ResponsiveContainer></div>:<div className="workspace-empty">Warehouse-wise stock is not available yet.</div>}
