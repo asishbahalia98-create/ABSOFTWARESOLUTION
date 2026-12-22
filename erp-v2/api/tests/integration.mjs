@@ -76,7 +76,7 @@ try{
  await call("/qa/items/"+dispositionItem.id+"/inspect","PATCH",{inspectionNumber:"QA-GRN-DISP-CI-01",inspectionDate:"2026-12-20",acceptedQuantity:5,rejectedQuantity:3,holdQuantity:4,reworkQuantity:4,scrapQuantity:4,result:"conditional",locationCode:"RM-WH",inspectorName:"CI QA"},token);
  const dispositionLot=(await call("/stock/fifo","GET",undefined,token)).find(x=>x.lot_number==="RM-QA-DISP-01");
  assert.equal(Number(dispositionLot.quantity_remaining),5,"only QA accepted quantity may enter usable stock");
- const dispositionAudit=await db.query("SELECT accepted_quantity,rejected_quantity,hold_quantity,rework_quantity,scrap_quantity,disposition FROM qa_work_items WHERE company_id=$1 AND id=$2",[setup.company.id,dispositionItem.id]);
+ const verifyDb=new pg.Pool({connectionString:process.env.DATABASE_URL});const dispositionAudit=await verifyDb.query("SELECT accepted_quantity,rejected_quantity,hold_quantity,rework_quantity,scrap_quantity,disposition FROM qa_work_items WHERE company_id=$1 AND id=$2",[setup.company.id,dispositionItem.id]);await verifyDb.end();
  assert.deepEqual([Number(dispositionAudit.rows[0].accepted_quantity),Number(dispositionAudit.rows[0].rejected_quantity),Number(dispositionAudit.rows[0].hold_quantity),Number(dispositionAudit.rows[0].rework_quantity),Number(dispositionAudit.rows[0].scrap_quantity)],[5,3,4,4,4]);
  assert.equal(dispositionAudit.rows[0].disposition,"mixed");
  const issue=await call("/issues","POST",{issueNumber:"ISS-CI-01",issueDate:"2026-12-20",issueTo:"Test production",machineId:machine.id,lines:[{materialId:rm.id,quantity:5}]},token);
