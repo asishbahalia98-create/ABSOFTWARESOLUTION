@@ -218,7 +218,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
           }
         }
         const header = await client.query(
-          "INSERT INTO grn_headers(company_id,grn_number,grn_date,purchase_order_id,supplier_id,supplier_invoice_no,supplier_invoice_date,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'posted',$9) RETURNING id,grn_number,grn_date,purchase_order_id,status",
+          "INSERT INTO grn_headers(company_id,grn_number,grn_date,purchase_order_id,supplier_id,supplier_invoice_no,supplier_invoice_date,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending_qa',$9) RETURNING id,grn_number,grn_date,purchase_order_id,status",
           [companyId, grnNumber.trim().toUpperCase(), grnDate, purchaseOrderId, supplierId, supplierInvoiceNo, supplierInvoiceDate, remarks, actorId]
         );
         const createdLines = [];
