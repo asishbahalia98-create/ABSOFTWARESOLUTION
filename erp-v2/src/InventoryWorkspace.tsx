@@ -171,7 +171,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
       const result = await request("/issues",{method:"POST",body:JSON.stringify({...issueForm,purpose:issueForm.purpose||null,remarks:issueForm.remarks||null,lines:issueLines.map(x=>({...x,quantity:Number(x.quantity)}))})});
       setIssueForm({issueNumber:"",issueDate:new Date().toISOString().slice(0,10),issueTo:"",machineId:"",purpose:"",remarks:""});
       setIssueLines([{materialId:"",quantity:""}]); setShowForm(false);
-      setNotice(result.approvalRequired?"Material Issue "+issueForm.issueNumber+" was submitted for approval. FIFO stock has not been deducted yet.":"Material issue posted. FIFO lots deducted: "+(result.allocations??[]).map((x:{lotNumber:string;quantity:number})=>x.lotNumber+" ("+x.quantity+")").join(", ")); await load();
+      setNotice(result.approvalRequired?"Material Issue submitted for approval. FIFO stock has not been deducted yet.":"Material issue "+result.issue_number+" posted. FIFO lots deducted: "+(result.allocations??[]).map((x:{lotNumber:string;quantity:number})=>x.lotNumber+" ("+x.quantity+")").join(", ")); await load();
     } catch(e) { setError(e instanceof Error?e.message:"Unable to post material issue"); }
   }
 
@@ -229,7 +229,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
     </form>}
     {showForm && tab==="Material Issue" && <form className="workspace-form" onSubmit={submitIssue}>
       <h3>New material issue · FIFO allocation</h3><div className="form-grid">
-        <Field label="Issue number"><input required value={issueForm.issueNumber} onChange={e=>setIssueForm({...issueForm,issueNumber:e.target.value})}/></Field>
+        <Field label="Issue number · Auto"><input readOnly value={issueForm.issueNumber} placeholder="Auto-generated on save"/></Field>
         <Field label="Issue date"><input required type="date" value={issueForm.issueDate} onChange={e=>setIssueForm({...issueForm,issueDate:e.target.value})}/></Field>
         <Field label="Issued to / department"><input required value={issueForm.issueTo} onChange={e=>setIssueForm({...issueForm,issueTo:e.target.value})}/></Field>
         <Field label="Machine No. / Machine"><select required value={issueForm.machineId} onChange={e=>setIssueForm({...issueForm,machineId:e.target.value})}><option value="">Select machine</option>{machines.map((m:any)=><option key={m.id} value={m.id}>{m.machine_code} · {m.machine_name}</option>)}</select></Field>
