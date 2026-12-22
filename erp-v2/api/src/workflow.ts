@@ -40,7 +40,7 @@ export function createAuditMiddleware(pool:Pool){
   res.once("finish",()=>{if(res.statusCode<200||res.statusCode>=400)return;void companyQuery(pool,auth.companyId,async c=>{
    const match=path.match(/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
    await c.query("INSERT INTO audit_events(company_id,actor_user_id,event_type,entity_type,entity_id,details) VALUES($1,$2,$3,$4,$5,$6::jsonb)",
-    [auth.companyId,auth.userId,method.toLowerCase()+" "+path,"api_request",match?.[0]??null,JSON.stringify({method,path,statusCode:res.statusCode,body:JSON.parse(body||"{}")})]);
+    [auth.companyId,auth.userId,(method.toLowerCase()+" "+path).slice(0,80),"api_request",match?.[0]??null,JSON.stringify({method,path,statusCode:res.statusCode,body:JSON.parse(body||"{}")})]);
   }).catch(error=>console.error("Audit append failed",error instanceof Error?error.message:"unknown"));});
   next();
  };
