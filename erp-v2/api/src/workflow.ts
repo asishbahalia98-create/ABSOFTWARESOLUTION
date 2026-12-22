@@ -26,6 +26,10 @@ const configs=(req:Request):Gate|null=>{
   return {approvalType:"qa_rejection",moduleCode:"quality",roleCode:"qa_manager",label:"QA Rejection",referenceNo:b.inspectionNumber};
  if(method==="PATCH"&&/^\/qa\/items\/[0-9a-f-]+\/inspect$/i.test(path)&&(Number(b.rejectedQuantity)>0||Number(b.holdQuantity)>0||Number(b.reworkQuantity)>0||Number(b.scrapQuantity)>0)&&typeof b.inspectionNumber==="string")
   return {approvalType:"qa_rejection",moduleCode:"quality",roleCode:"qa_manager",label:"QA Rejection",referenceNo:b.inspectionNumber};
+ if(method==="POST"&&path==="/qa/dispositions"&&typeof b.actionNumber==="string"&&uuid.test(b.qaWorkItemId??"")&&Number(b.quantity)>0&&typeof b.reason==="string"&&b.reason.trim().length>0&&b.actionType==="rework"&&uuid.test(b.machineId??"")&&typeof b.plannedDate==="string")
+  return {approvalType:"qa_rework",moduleCode:"quality",roleCode:"qa_manager",label:"QA Rework",referenceNo:b.actionNumber};
+ if(method==="POST"&&path==="/qa/dispositions"&&typeof b.actionNumber==="string"&&uuid.test(b.qaWorkItemId??"")&&Number(b.quantity)>0&&typeof b.reason==="string"&&b.reason.trim().length>0&&b.actionType==="scrap_disposal"&&typeof b.disposalMethod==="string")
+  return {approvalType:"qa_scrap_disposal",moduleCode:"quality",roleCode:"qa_manager",label:"QA Scrap Disposal",referenceNo:b.actionNumber};
  return null;
 };
 async function companyQuery<T>(pool:Pool,cid:string,fn:(c:import("pg").PoolClient)=>Promise<T>):Promise<T>{
@@ -91,6 +95,7 @@ export function createWorkflowApprovalGate(pool:Pool){
    else if(cfg.approvalType==="stock_adjustment"){const inward=quantity((b.lines??[]).filter((x:any)=>x.direction==="in")),outward=quantity((b.lines??[]).filter((x:any)=>x.direction==="out"));impact=" · "+lineCount+" lines · "+inward.toLocaleString("en-IN")+" inward / "+outward.toLocaleString("en-IN")+" outward";}
    else if(Array.isArray(b.lines))impact=" · "+lineCount+" lines · "+quantity(b.lines).toLocaleString("en-IN")+" quantity";
    else if(cfg.label==="Dispatch Cancellation")impact=" · Stock reversal requested";
+   else if(cfg.approvalType==="qa_rework"||cfg.approvalType==="qa_scrap_disposal")impact=" · "+Number(b.quantity??0).toLocaleString("en-IN")+" qty · "+String(b.reason??"").slice(0,120);
    else if(cfg.approvalType==="qa_rejection")impact=" · "+Number(b.rejectedQuantity??0).toLocaleString("en-IN")+" rejected · "+Number(b.holdQuantity??0).toLocaleString("en-IN")+" hold · "+Number(b.reworkQuantity??0).toLocaleString("en-IN")+" rework · "+Number(b.scrapQuantity??0).toLocaleString("en-IN")+" scrap";
    const summary=cfg.label+" · "+cfg.referenceNo+impact+" requested for approval";
    const row=await companyQuery(pool,auth.companyId,async c=>{
