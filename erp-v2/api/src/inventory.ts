@@ -411,8 +411,8 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
     try{
       const companyId=identity(req).companyId;
       const materialId=typeof req.query.materialId==="string"&&req.query.materialId?req.query.materialId:null;
-      const fromDate=typeof req.query.from==="string"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(req.query.from)?req.query.from:null;
-      const toDate=typeof req.query.to==="string"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(req.query.to)?req.query.to:null;
+      const fromDate=typeof req.query.from==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(req.query.from)?req.query.from:null;
+      const toDate=typeof req.query.to==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(req.query.to)?req.query.to:null;
       if(materialId&&!uuidPattern.test(materialId))return res.status(400).json({success:false,error:{code:"INVALID_MATERIAL_ID",message:"Material ID must be a valid UUID"}});
       if(req.query.from&&!fromDate||req.query.to&&!toDate)return res.status(400).json({success:false,error:{code:"INVALID_LEDGER_DATE",message:"Use YYYY-MM-DD for ledger date filters"}});
       const data=await inCompanyTransaction(pool,companyId,async client=>{
