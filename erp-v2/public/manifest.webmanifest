@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "AB Software Solution ERP",
+  "short_name": "AB ERP",
+  "description": "Manufacturing, inventory, production and dispatch management.",
+  "lang": "en-IN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#071426",
+  "theme_color": "#071426",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {"src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}
