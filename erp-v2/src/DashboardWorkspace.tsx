@@ -24,7 +24,7 @@ export default function DashboardWorkspace({token,companyName,userName,onNavigat
  const plan=useMemo(()=>((data?.planVsActual??[]).map((x:any)=>({day:String(x.plan_day).slice(5,10),planned:Number(x.planned),actual:Number(x.actual)}))),[data]);
  const monthly=useMemo(()=>((data?.monthlyPlanVsActual??[]).map((x:any)=>({month:String(x.plan_month).slice(0,7),planned:Number(x.planned),actual:Number(x.actual)}))),[data]);
  const customerMonthly=useMemo(()=>((management?.monthlyCustomerPlanVsActual??[]).map((x:any)=>({...x,planned:Number(x.planned),actual:Number(x.actual),pending:Number(x.pending)}))),[management]);
- const productionPlan=useMemo(()=>((management?.productionPlanVsActual??[]).map((x:any)=>({day:String(x.plan_date).slice(5,10),planned:Number(x.planned),actual:Number(x.actual),good:Number(x.good_quantity),rejected:Number(x.rejected_quantity)}))),[management]);
+ const productionPlan=useMemo(()=>((management?.productionPlanVsActual??[]).map((x:any)=>({date:String(x.plan_date).slice(0,10),day:String(x.plan_date).slice(5,10),planned:Number(x.planned),actual:Number(x.actual),good:Number(x.good_quantity),rejected:Number(x.rejected_quantity)}))),[management]);
  const customerMonths=useMemo<string[]>(()=>Array.from(new Set<string>(customerMonthly.map((x:any)=>String(x.month)))).sort().reverse(),[customerMonthly]);
  const activeMonth=customerMonths.includes(selectedMonth)?selectedMonth:(customerMonths[0]??selectedMonth);
  const selectedCustomerMonthly=useMemo(()=>customerMonthly.filter((x:any)=>String(x.month)===activeMonth),[customerMonthly,activeMonth]);
@@ -103,13 +103,16 @@ export default function DashboardWorkspace({token,companyName,userName,onNavigat
    </div></section>
    <section className="panel dashboard-alert-panel"><div className="panel-head"><div><div className="eyebrow">ATTENTION REQUIRED</div><h3>Management alerts</h3><p>Company-scoped operational exceptions from saved ERP records.</p></div></div><div className="dashboard-alert-grid">
     <button onClick={()=>showDetail("Material shortage",lowRows)} className="dashboard-alert-tile danger"><b>{lowRows.length}</b><span>Material shortage</span></button>
+    <button onClick={()=>showDetail("Production delay",productionPlan.filter((x:any)=>x.date<new Date().toISOString().slice(0,10)&&x.actual<x.planned))} className="dashboard-alert-tile danger"><b>{productionPlan.filter((x:any)=>x.date<new Date().toISOString().slice(0,10)&&x.actual<x.planned).length}</b><span>Production delay</span></button>
     <button onClick={()=>showDetail("Pending customer dispatch",management.pendingDispatch)} className="dashboard-alert-tile warning"><b>{management.pendingDispatch.length}</b><span>Customer dispatch pending</span></button>
     <button onClick={()=>showDetail("Machine downtime / maintenance",management.machineDowntime??[])} className="dashboard-alert-tile danger"><b>{(management.machineDowntime??[]).length}</b><span>Machine downtime</span></button>
     <button onClick={()=>showDetail("QA hold and inspection queue",management.qaPending??[])} className="dashboard-alert-tile warning"><b>{(management.qaPending??[]).length}</b><span>QA hold / inspection</span></button>
+    <button onClick={()=>showDetail("Rework pending", (management.qaPending??[]).filter((x:any)=>Number(x.rework_quantity??0)>0))} className="dashboard-alert-tile warning"><b>{(management.qaPending??[]).filter((x:any)=>Number(x.rework_quantity??0)>0).length}</b><span>Rework pending</span></button>
+    <button onClick={()=>showDetail("Scrap disposal pending", (management.qaPending??[]).filter((x:any)=>Number(x.scrap_quantity??0)>0))} className="dashboard-alert-tile danger"><b>{(management.qaPending??[]).filter((x:any)=>Number(x.scrap_quantity??0)>0).length}</b><span>Scrap disposal pending</span></button>
     <button onClick={()=>showDetail("Overdue POD",management.overduePod)} className="dashboard-alert-tile warning"><b>{management.overduePod.length}</b><span>Overdue customer POD</span></button>
     <button onClick={()=>showDetail("Pending purchase receipts",management.pendingPurchase.filter((x:any)=>x.expected_date&&new Date(x.expected_date)<new Date()))} className="dashboard-alert-tile warning"><b>{management.pendingPurchase.filter((x:any)=>x.expected_date&&new Date(x.expected_date)<new Date()).length}</b><span>Purchase delivery delay</span></button>
     <button onClick={()=>showDetail("Pending approvals",management.pendingApprovals)} className="dashboard-alert-tile warning"><b>{management.pendingApprovals.length}</b><span>Pending approvals</span></button>
-    <button onClick={()=>showDetail("Open daily tasks",management.openTasks)} className="dashboard-alert-tile info"><b>{management.openTasks.length}</b><span>Urgent / open tasks</span></button>
+    <button onClick={()=>showDetail("Open daily tasks",management.openTasks)} className="dashboard-alert-tile info"><b>{management.openTasks.length}</b><span>Open daily tasks</span></button>
    </div></section>
    <div className="chart-grid">
     <section className="panel"><div className="panel-head"><div><h3>Category-wise stock · Donut chart</h3><p>Live available stock quantity ka category-wise share</p></div><button className="text-link" onClick={()=>showDetail("Category-wise Material Stock",stockRows)}>View material details</button></div>
