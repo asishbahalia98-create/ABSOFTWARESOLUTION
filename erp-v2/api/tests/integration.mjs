@@ -104,7 +104,9 @@ try{
  const bom=await call("/ppc/boms","POST",{partId:fg.id,machineId:machine.id,shortWeight:0.02,lines:[{materialId:rm.id,quantityPerPiece:0.02,scrapPercent:0}]},token);
  assert.ok(bom.id);
  const ppcPlan=await call("/ppc/plans","POST",{planNumber:"PPC-CI-01",planDate:"2026-12-20",lines:[{partId:fg.id,plannedQuantity:10}]},token);
+ const cancelPlan=await call("/ppc/plans","POST",{planNumber:"PPC-CI-CANCEL",planDate:"2026-12-20",lines:[{partId:fg.id,plannedQuantity:1}]},token);const cancelReq=await call("/ppc/plans/"+cancelPlan.id+"/requisition","POST",{},token);const cancelledPlan=await call("/ppc/plans/"+cancelPlan.id+"/cancel","POST",{reason:"CI cancellation test"},token);assert.equal(cancelledPlan.status,"cancelled");const cancelledReqRows=await call("/ppc/requisitions","GET",undefined,token);assert.equal(cancelledReqRows.find(x=>x.id===cancelReq.id).status,"cancelled");
  const ppcReq=await call("/ppc/plans/"+ppcPlan.id+"/requisition","POST",{},token);
+ const duplicatePpcReq=await call("/ppc/plans/"+ppcPlan.id+"/requisition","POST",{},token);assert.equal(duplicatePpcReq.id,ppcReq.id,"duplicate requisition request must return existing request, not create another");
  assert.equal(ppcReq.status,"pending");
  const ppcReqRows=await call("/ppc/requisitions","GET",undefined,token);assert.equal(ppcReqRows.find(x=>x.id===ppcReq.id).lines[0].machineId,machine.id);
  const ppcIssue=await call("/ppc/requisitions/"+ppcReq.id+"/issue","POST",{issueNumber:"PPC-ISS-CI-01",issueDate:"2026-12-20",machineId:machine.id,lines:[{materialId:rm.id,quantity:0.2}]},token);
