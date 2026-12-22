@@ -11,19 +11,27 @@ const TOKEN_KEY = "ab_erp_v2_session";
 const REMEMBER_KEY = "ab_erp_v2_remember";
 
 function Mascot() {
-  return <div className="mascot-stage" aria-label="Animated AB mascot launching the company logo">
-    <div className="mascot-orbit orbit-one"/><div className="mascot-orbit orbit-two"/>
-    <div className="mascot-shadow"/>
-    <div className="mascot-boy">
-      <div className="mascot-hair"/><div className="mascot-head"><i/><b/><span/></div>
-      <div className="mascot-neck"/><div className="mascot-body"><span>AB</span></div>
-      <div className="mascot-arm arm-left"/><div className="mascot-arm arm-right"/>
-      <div className="mascot-leg leg-left"/><div className="mascot-leg leg-right"/>
-      <div className="mascot-shoe shoe-left"/><div className="mascot-shoe shoe-right"/>
+  return <div className="mascot-stage company-hq-scene" aria-label="AB Software Solution headquarters building animation">
+    <div className="hq-sky-glow"/>
+    <div className="hq-blueprint-grid"/>
+    <div className="hq-orbit orbit-a"/><div className="hq-orbit orbit-b"/>
+    <div className="hq-building">
+      <div className="hq-roof"><span/><span/><span/></div>
+      <div className="hq-facade">
+        <div className="hq-facade-sign"><BrandLogo size={76}/></div>
+        <div className="hq-glass-grid">
+          {Array.from({length:18},(_,i)=><i key={i}/>)}
+        </div>
+        <div className="hq-entrance"><span>WELCOME</span><b>AB SOFTWARE SOLUTION</b></div>
+      </div>
+      <div className="hq-side-wall"/>
+      <div className="hq-base"><span>INNOVATION · TECHNOLOGY · MANUFACTURING ERP</span></div>
     </div>
-    <div className="mascot-holo" aria-hidden="true"><span className="holo-card holo-factory"><Factory size={20}/><small>PRODUCTION</small></span><span className="holo-card holo-quality"><PackageCheck size={19}/><small>QUALITY</small></span><span className="holo-card holo-dispatch"><Truck size={19}/><small>DISPATCH</small></span><span className="holo-gear"><Cog size={34}/></span></div>
-    <div className="mascot-logo-flight"><BrandLogo size={72}/></div>
-    <div className="mascot-spark spark-a">✦</div><div className="mascot-spark spark-b">✧</div><div className="mascot-spark spark-c">✧</div>
+    <div className="hq-ground"/>
+    <div className="hq-floating-chip chip-one"><Cog size={16}/> DIGITAL OPERATIONS</div>
+    <div className="hq-floating-chip chip-two"><PackageCheck size={16}/> ERP SOLUTIONS</div>
+    <div className="hq-floating-chip chip-three"><Truck size={16}/> SMART INDUSTRY</div>
+    <div className="hq-light-beam"/>
   </div>;
 }
 
