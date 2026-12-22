@@ -1,7 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
-import { LockKeyhole, ShieldCheck, UserRoundPlus, ArrowRight, Eye, EyeOff, Factory, Cog, PackageCheck, Truck } from "lucide-react";
+import { ShieldCheck, Eye, EyeOff } from "lucide-react";
 import App from "./App";
-import BrandLogo from "./BrandLogo";
 
 type ModuleAccess = { module_code: string; can_view: boolean };
 type Session = { token: string; companyName: string; fullName: string };
@@ -11,27 +10,19 @@ const TOKEN_KEY = "ab_erp_v2_session";
 const REMEMBER_KEY = "ab_erp_v2_remember";
 
 function Mascot() {
-  return <div className="mascot-stage company-hq-scene" aria-label="AB Software Solution headquarters building animation">
-    <div className="hq-sky-glow"/>
-    <div className="hq-blueprint-grid"/>
-    <div className="hq-orbit orbit-a"/><div className="hq-orbit orbit-b"/>
-    <div className="hq-building">
-      <div className="hq-roof"><span/><span/><span/></div>
-      <div className="hq-facade">
-        <div className="hq-facade-sign"><BrandLogo size={76}/></div>
-        <div className="hq-glass-grid">
-          {Array.from({length:18},(_,i)=><i key={i}/>)}
-        </div>
-        <div className="hq-entrance"><span>WELCOME</span><b>AB SOFTWARE SOLUTION</b></div>
+  return <div className="mascot-stage company-hq-scene" aria-label="Three-dimensional AB Software Solution office building">
+    <div className="hq-platform"><div className="hq-platform-edge"/></div>
+    <div className="hq-building-3d">
+      <div className="hq-roof-3d"/>
+      <div className="hq-side-3d"/>
+      <div className="hq-front-3d">
+        <div className="hq-sign-3d"><span className="hq-ab-mark"><i>A</i><b>B</b></span><strong>AB SOFTWARE SOLUTION</strong><small>ENTERPRISE RESOURCE PLANNING</small></div>
+        <div className="hq-window-grid">{Array.from({length:24},(_,i)=><i key={i}/>)}</div>
+        <div className="hq-entry-3d"><span>MAIN ENTRANCE</span><b>AB SOFTWARE SOLUTION</b></div>
       </div>
-      <div className="hq-side-wall"/>
-      <div className="hq-base"><span>INNOVATION · TECHNOLOGY · MANUFACTURING ERP</span></div>
+      <div className="hq-wing-3d"/>
     </div>
-    <div className="hq-ground"/>
-    <div className="hq-floating-chip chip-one"><Cog size={16}/> DIGITAL OPERATIONS</div>
-    <div className="hq-floating-chip chip-two"><PackageCheck size={16}/> ERP SOLUTIONS</div>
-    <div className="hq-floating-chip chip-three"><Truck size={16}/> SMART INDUSTRY</div>
-    <div className="hq-light-beam"/>
+    <div className="hq-scene-caption"><span>SMART BUSINESS SYSTEMS</span><b>AB SOFTWARE SOLUTION</b></div>
   </div>;
 }
 
@@ -57,7 +48,7 @@ export default function AuthGate() {
       fetch(`${API_BASE}/api/v1/auth/me`, { headers }),
       fetch(`${API_BASE}/api/v1/access/modules`, { headers })
     ]);
-    if (!profileResponse.ok || !accessResponse.ok) throw new Error("Session invalid hai. Dobara login kijiye.");
+    if (!profileResponse.ok || !accessResponse.ok) throw new Error("Your session is invalid. Please sign in again.");
     const profile = await profileResponse.json();
     const access = await accessResponse.json();
     setModules((access.data as ModuleAccess[]).filter(item => item.can_view).map(item => item.module_code));
@@ -75,14 +66,14 @@ export default function AuthGate() {
     try {
       const response = await fetch(`${API_BASE}/api/v1/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ companyCode: companyCode.trim(), email: email.trim(), password }) });
       const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error?.message || "Login nahi ho paya.");
+      if (!response.ok || !result.success) throw new Error(result.error?.message || "Unable to sign in.");
       sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY);
       (rememberMe ? localStorage : sessionStorage).setItem(TOKEN_KEY, result.data.token);
       const access = (result.data.modules as ModuleAccess[]).filter(item => item.can_view).map(item => item.module_code);
       setModules(access);
       setSession({ token: result.data.token, companyName: result.data.company.name, fullName: result.data.user.fullName });
       setPassword("");
-    } catch (err) { setError(err instanceof Error ? err.message : "Server se connection nahi ho paya."); }
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to connect to the server."); }
     finally { setBusy(false); }
   }
 
@@ -90,15 +81,15 @@ export default function AuthGate() {
 
   async function createFirstAdmin(event: FormEvent) {
     event.preventDefault();
-    if (password.length < 10) { setError("Password kam se kam 10 characters ka hona chahiye."); return; }
-    if (password !== confirmPassword) { setError("Password aur confirm password match nahi karte."); return; }
+    if (password.length < 10) { setError("Password must contain at least 10 characters."); return; }
+    if (password !== confirmPassword) { setError("Password and confirmation do not match."); return; }
     setBusy(true); setError("");
     try {
       const response = await fetch(`${API_BASE}/api/v1/setup/bootstrap`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ companyName, companyCode: companyCode.trim() || "AB001", fullName, email, password }) });
       const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error?.message || "Admin setup nahi ho paya.");
+      if (!response.ok || !result.success) throw new Error(result.error?.message || "Unable to complete administrator setup.");
       sessionStorage.setItem(TOKEN_KEY, result.data.token); await loadAccess(result.data.token); setPassword(""); setConfirmPassword("");
-    } catch (err) { setError(err instanceof Error ? err.message : "Server se connection nahi ho paya."); }
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to connect to the server."); }
     finally { setBusy(false); }
   }
 
@@ -108,7 +99,7 @@ export default function AuthGate() {
     <div className="auth-ambient ambient-a"/><div className="auth-ambient ambient-b"/>
     <section className="login-hero-panel">
       <div className="login-pattern"/>
-      <div className="login-brand-lockup"><BrandLogo size={76}/></div>
+      
       <div className="login-hero-visual"><Mascot/></div>
       <div className="login-hero-copy">
         <span>AB SOFTWARE SOLUTION · SMART MANUFACTURING ERP</span>
@@ -119,7 +110,7 @@ export default function AuthGate() {
     </section>
     <section className="login-form-panel">
       <div className="login-form-inner">
-        <div className="login-form-brand"><BrandLogo size={48}/><div><b>AB SOFTWARE SOLUTION</b><span>ENTERPRISE RESOURCE PLANNING</span></div></div>
+        <div className="login-form-brand"><div><b>AB SOFTWARE SOLUTION</b><span>ENTERPRISE RESOURCE PLANNING</span></div></div>
         <div className="login-form-heading">
           <span className="login-kicker">{setupMode ? "COMPANY ONBOARDING" : "SECURE COMPANY WORKSPACE"}</span>
           <h2>{setupMode ? "Create your admin account" : "Let's get started!"}</h2>
@@ -137,7 +128,7 @@ export default function AuthGate() {
         </form>
         <div className="login-form-meta"><span><ShieldCheck size={15}/> Secure company-wise access</span><span>© 2026 AB Software Solution</span></div>
         <button className="login-switch-mode" type="button" onClick={()=>{setScreen(setupMode?"login":"create");setError("");setPassword("");setConfirmPassword("");}}>{setupMode ? "Already have an account? Sign in" : "First-time company setup? Create admin account"}</button>
-        {!setupMode && <p className="login-reset-note">Password reset ke liye apne company administrator se sampark karein.</p>}
+        {!setupMode && <p className="login-reset-note">Contact your company administrator to reset your password.</p>}
       </div>
     </section>
   </main>;
