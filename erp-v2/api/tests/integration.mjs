@@ -53,7 +53,7 @@ try{
  assert.equal(Number(taxPo.total_amount),106.2);
  const basePo=await call("/purchase/orders","POST",{poNumber:"PO-CI-BASE",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,lines:[{materialId:rm.id,quantity:100,unitPrice:5}]},token);
  const grn=await call("/grns","POST",{grnNumber:"GRN-CI-01",grnDate:"2026-12-20",purchaseOrderId:basePo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:basePo.lines[0].id,materialId:rm.id,lotNumber:"RM-LOT-CI-01",quantity:100,unitCost:5}]},token);
- assert.equal(grn.status,"posted");
+ assert.equal(grn.status,"pending_qa","GRN remains in QA stage before inspection");
  const materialRate=(await call("/materials","GET",undefined,token)).find(x=>x.id===rm.id);
  assert.equal(Number(materialRate.latest_grn_unit_cost),5,"material master should expose latest GRN rate");
  const partialPo=await call("/purchase/orders","POST",{poNumber:"PO-CI-PARTIAL",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,lines:[{materialId:rm.id,quantity:10,unitPrice:5}]},token);
@@ -70,6 +70,7 @@ try{
  const machine=await call("/machines","POST",{machineCode:"M-CI-01",machineName:"Test Press",status:"idle"},token);
  const grnQa=(await call("/qa/queue","GET",undefined,token)).find(x=>x.source_type==="grn_incoming"&&x.document_number==="GRN-CI-01");
  await call("/qa/items/"+grnQa.id+"/inspect","PATCH",{inspectionNumber:"QA-GRN-CI-01",inspectionDate:"2026-12-20",acceptedQuantity:100,rejectedQuantity:0,result:"pass",locationCode:"RM-WH",inspectorName:"CI QA"},token);
+ const releasedGrn=(await call("/grns","GET",undefined,token)).find(x=>x.grn_number==="GRN-CI-01");assert.equal(releasedGrn.status,"posted","GRN posts only after QA acceptance");
  const dispositionPo=await call("/purchase/orders","POST",{poNumber:"PO-CI-QA-DISP",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,lines:[{materialId:rm.id,quantity:20,unitPrice:5}]},token);
  await call("/grns","POST",{grnNumber:"GRN-CI-QA-DISP",grnDate:"2026-12-20",purchaseOrderId:dispositionPo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:dispositionPo.lines[0].id,materialId:rm.id,lotNumber:"RM-QA-DISP-01",quantity:20,unitCost:5}]},token);
  const dispositionItem=(await call("/qa/queue","GET",undefined,token)).find(x=>x.source_type==="grn_incoming"&&x.document_number==="GRN-CI-QA-DISP");
