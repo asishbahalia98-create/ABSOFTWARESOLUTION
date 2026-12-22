@@ -91,7 +91,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
     return {...header.rows[0],consumed,outputs:outputRows,totalMaterialCost:Number(totalCost.toFixed(4))};
    });
    return res.status(201).json({success:true,data});
-  }catch(e){const code=(e as {code?:string})?.code;if(code==="INSUFFICIENT_STOCK")return res.status(409).json({success:false,error:{code,message:"Insufficient FIFO stock; production entry was not posted",available:(e as any).available,materialId:(e as any).materialId}});if(code==="INVALID_RM")return res.status(400).json({success:false,error:{code,message:"RM consumption must select active raw/bought-out/packing/consumable material"}});if(code==="INVALID_FG")return res.status(400).json({success:false,error:{code,message:"Production output must select an active Finished Good material"}});return fail(res,e,"PRODUCTION_CREATE_FAILED");}
+  }catch(e){const code=(e as {code?:string})?.code;if(code==="INSUFFICIENT_STOCK")return res.status(409).json({success:false,error:{code,message:"Insufficient FIFO stock; production entry was not posted",available:(e as any).available,materialId:(e as any).materialId}});if(code==="INVALID_RM")return res.status(400).json({success:false,error:{code,message:"RM consumption must select active raw/bought-out/packing/consumable/WIP material"}});if(code==="INVALID_FG")return res.status(400).json({success:false,error:{code,message:"Production output must select an active Finished Good or Work-in-Progress material"}});return fail(res,e,"PRODUCTION_CREATE_FAILED");}
  });
 
  r.get("/production/returns",auth,requirePermission(pool,"production","view"),async(req,res)=>{
