@@ -76,7 +76,19 @@ export function createWorkflowApprovalGate(pool:Pool){
     }).catch(()=>undefined);});
     return next();
    }
-   const b=req.body??{},summary=cfg.label+" requested for approval";
+   const b=req.body??{};
+   const quantity=(rows:any[])=>rows.reduce((n:number,x:any)=>n+Number(x?.quantity??0),0);
+   const lineCount=Array.isArray(b.lines)?b.lines.length:0;
+   const subtotal=Array.isArray(b.lines)?b.lines.reduce((n:number,x:any)=>n+Number(x?.quantity??0)*Number(x?.unitPrice??0),0):0;
+   const discount=Number(b.discountPercent??0),gst=Number(b.gstPercent??0);
+   const purchaseTotal=Number((subtotal-subtotal*discount/100+(subtotal-subtotal*discount/100)*gst/100).toFixed(2));
+   let impact="";
+   if(cfg.approvalType==="material_purchase"&&req.path==="/purchase/orders")impact=" · "+lineCount+" materials · ₹"+purchaseTotal.toLocaleString("en-IN",{maximumFractionDigits:2});
+   else if(cfg.approvalType==="material_purchase"&&req.path==="/grns")impact=" · "+lineCount+" lots · "+quantity(b.lines).toLocaleString("en-IN")+" received qty";
+   else if(cfg.approvalType==="stock_adjustment"){const inward=quantity((b.lines??[]).filter((x:any)=>x.direction==="in")),outward=quantity((b.lines??[]).filter((x:any)=>x.direction==="out"));impact=" · "+lineCount+" lines · "+inward.toLocaleString("en-IN")+" inward / "+outward.toLocaleString("en-IN")+" outward";}
+   else if(Array.isArray(b.lines))impact=" · "+lineCount+" lines · "+quantity(b.lines).toLocaleString("en-IN")+" quantity";
+   else if(cfg.approvalType==="qa_rejection")impact=" · "+Number(b.rejectedQuantity??0).toLocaleString("en-IN")+" rejected qty";
+   const summary=cfg.label+" · "+cfg.referenceNo+impact+" requested for approval";
    const row=await companyQuery(pool,auth.companyId,async c=>{
     const a=(await c.query("INSERT INTO approval_requests(company_id,approval_type,module_code,required_role_code,entity_type,reference_no,summary,requested_by,payload,action_path,action_method) VALUES($1,$2,$3,$4,'workflow_transaction',$5,$6,$7,$8::jsonb,$9,$10) RETURNING id",
      [auth.companyId,cfg.approvalType,cfg.moduleCode,cfg.roleCode,String(cfg.referenceNo).slice(0,80),summary,auth.userId,JSON.stringify(b),req.path,req.method])).rows[0];
