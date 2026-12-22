@@ -10,6 +10,7 @@ import { createOperationsRouter } from "./operations.js";
 import { createPpcRouter } from "./ppc.js";
 import { createBillingRouter } from "./billing.js";
 import { createApprovalsRouter } from "./approvals.js";
+import { createAuditMiddleware, createWorkflowApprovalGate } from "./workflow.js";
 
 const app = express();
 const port = Number(process.env.PORT ?? 4000);
@@ -164,6 +165,8 @@ app.get("/api/v1/access/modules", auth, async (req, res) => {
     return res.status(500).json({ success: false, error: { code: "ACCESS_LOAD_FAILED", message: "Unable to load module permissions" } });
   }
 });
+
+app.use("/api/v1", auth, createAuditMiddleware(pool), createWorkflowApprovalGate(pool));
 
 // Company Admin User Master: list only users belonging to the authenticated company.
 app.get("/api/v1/users", auth, requirePermission(pool, "user_management", "view"), async (req, res) => {
@@ -337,7 +340,25 @@ app.use("/api/v1", createProductionRouter(pool, auth));
 app.use("/api/v1", createOperationsRouter(pool, auth));
 app.use("/api/v1", createPpcRouter(pool, auth));
 app.use("/api/v1", createBillingRouter(pool, auth));
-app.use("/api/v1", createApprovalsRouter(pool, auth));
+app.use("/api/v1", createApprovalsRouter(pool, auth, async approval => {
+  const requester = await pool.query(
+    `SELECT u.id AS user_id,cu.company_id,cu.id AS company_user_id,cu.role_id,r.role_code
+     FROM app_users u JOIN company_users cu ON cu.user_id=u.id
+     JOIN roles r ON r.id=cu.role_id AND r.company_id=cu.company_id
+     WHERE u.id=$1 AND cu.company_id=$2 AND u.status='active' AND cu.status='active'`,
+    [approval.requested_by, approval.company_id]
+  );
+  const row = requester.rows[0];
+  if (!row) return { status: 401, body: { error: { message: "Original requester is no longer active in this company" } } };
+  const requesterToken = issueToken({ userId: row.user_id, companyId: row.company_id, companyUserId: row.company_user_id, roleId: row.role_id, roleCode: row.role_code });
+  const response = await fetch("http://127.0.0.1:" + port + "/api/v1" + approval.action_path, {
+    method: approval.action_method,
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + requesterToken, "x-approval-id": approval.id },
+    body: JSON.stringify(approval.payload)
+  });
+  const body = await response.json().catch(() => ({ error: { message: "Transaction endpoint returned an unreadable response" } }));
+  return { status: response.status, body };
+}));
 
 app.listen(port, "0.0.0.0", () => {
   console.log(`AB ERP API listening on port ${port}`);
