@@ -107,7 +107,7 @@ CREATE POLICY sales_order_lines_company_scope ON sales_order_lines USING(company
 GRANT SELECT,INSERT,UPDATE,DELETE ON sales_quotations,sales_quotation_lines,sales_orders,sales_order_lines TO ab_erp_app;
 GRANT SELECT,UPDATE ON sales_invoices TO ab_erp_app;
 CREATE OR REPLACE FUNCTION assign_sales_document_number() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $sales_number$
 BEGIN
  IF TG_TABLE_NAME='sales_quotations' THEN
   IF COALESCE(BTRIM(NEW.quotation_number),'')='' THEN
@@ -119,7 +119,7 @@ BEGIN
   END IF;
  END IF;
  RETURN NEW;
-END $;
+END $sales_number$;
 DROP TRIGGER IF EXISTS sales_quotations_auto_number ON sales_quotations;
 CREATE TRIGGER sales_quotations_auto_number BEFORE INSERT ON sales_quotations FOR EACH ROW EXECUTE FUNCTION assign_sales_document_number();
 DROP TRIGGER IF EXISTS sales_orders_auto_number ON sales_orders;
