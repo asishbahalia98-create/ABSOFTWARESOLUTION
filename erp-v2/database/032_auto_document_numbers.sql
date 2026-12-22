@@ -39,18 +39,31 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$
 DECLARE v_date date := CURRENT_DATE;
 BEGIN
-  IF TG_TABLE_NAME = 'production_orders' AND COALESCE(BTRIM(NEW.production_number), '') = '' THEN
-    NEW.production_number := next_erp_document_number(NEW.company_id, 'production', 'PRD', NEW.production_date);
-  ELSIF TG_TABLE_NAME = 'ppc_plans' AND COALESCE(BTRIM(NEW.plan_number), '') = '' THEN
-    NEW.plan_number := next_erp_document_number(NEW.company_id, 'planning', 'PLN', NEW.plan_date);
-  ELSIF TG_TABLE_NAME = 'issue_headers' AND COALESCE(BTRIM(NEW.issue_number), '') = '' THEN
-    NEW.issue_number := next_erp_document_number(NEW.company_id, 'issue', 'ISS', NEW.issue_date);
-  ELSIF TG_TABLE_NAME = 'production_return_headers' AND COALESCE(BTRIM(NEW.return_number), '') = '' THEN
-    NEW.return_number := next_erp_document_number(NEW.company_id, 'return', 'RET', NEW.return_date);
-  ELSIF TG_TABLE_NAME = 'production_outputs' AND COALESCE(BTRIM(NEW.lot_number), '') = '' THEN
-    SELECT production_date INTO v_date FROM production_orders
-      WHERE company_id = NEW.company_id AND id = NEW.production_id;
-    NEW.lot_number := next_erp_document_number(NEW.company_id, 'fg_lot', 'FGLOT', COALESCE(v_date, CURRENT_DATE));
+  -- Keep NEW-column access inside table-specific branches: PostgreSQL trigger records
+  -- have different row types, so a combined boolean expression can evaluate a field
+  -- that does not exist on the current table.
+  IF TG_TABLE_NAME = 'production_orders' THEN
+    IF COALESCE(BTRIM(NEW.production_number), '') = '' THEN
+      NEW.production_number := next_erp_document_number(NEW.company_id, 'production', 'PRD', NEW.production_date);
+    END IF;
+  ELSIF TG_TABLE_NAME = 'ppc_plans' THEN
+    IF COALESCE(BTRIM(NEW.plan_number), '') = '' THEN
+      NEW.plan_number := next_erp_document_number(NEW.company_id, 'planning', 'PLN', NEW.plan_date);
+    END IF;
+  ELSIF TG_TABLE_NAME = 'issue_headers' THEN
+    IF COALESCE(BTRIM(NEW.issue_number), '') = '' THEN
+      NEW.issue_number := next_erp_document_number(NEW.company_id, 'issue', 'ISS', NEW.issue_date);
+    END IF;
+  ELSIF TG_TABLE_NAME = 'production_return_headers' THEN
+    IF COALESCE(BTRIM(NEW.return_number), '') = '' THEN
+      NEW.return_number := next_erp_document_number(NEW.company_id, 'return', 'RET', NEW.return_date);
+    END IF;
+  ELSIF TG_TABLE_NAME = 'production_outputs' THEN
+    IF COALESCE(BTRIM(NEW.lot_number), '') = '' THEN
+      SELECT production_date INTO v_date FROM production_orders
+        WHERE company_id = NEW.company_id AND id = NEW.production_id;
+      NEW.lot_number := next_erp_document_number(NEW.company_id, 'fg_lot', 'FGLOT', COALESCE(v_date, CURRENT_DATE));
+    END IF;
   END IF;
   RETURN NEW;
 END;
