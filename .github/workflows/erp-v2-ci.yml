@@ -117,6 +117,9 @@ jobs:
           sh ../infra/backup-postgres.sh
           backup_file="$(find "$BACKUP_DIR" -name 'ab-erp-*.dump' -type f | head -n 1)"
           test -n "$backup_file"
+          gpg --batch --yes --symmetric --cipher-algo AES256 --pinentry-mode loopback --passphrase "ci-backup-encryption-check" --output "$BACKUP_DIR/roundtrip.dump.gpg" "$backup_file"
+          gpg --batch --decrypt --pinentry-mode loopback --passphrase "ci-backup-encryption-check" --output "$BACKUP_DIR/roundtrip.dump" "$BACKUP_DIR/roundtrip.dump.gpg"
+          cmp "$backup_file" "$BACKUP_DIR/roundtrip.dump"
           sh ../infra/restore-postgres.sh "$backup_file"
           restored_tables="$(psql "$RESTORE_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_tables WHERE schemaname='public';")"
           test "$restored_tables" -gt 0
