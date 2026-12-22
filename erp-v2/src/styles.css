@@ -330,3 +330,15 @@ footer{color:#708ba9}
 @keyframes controlPulse{50%{opacity:.45;box-shadow:0 0 3px #48e2a8}}
 @media(max-width:900px){.control-room-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.management-control-room{padding:13px!important}.control-room-grid{grid-template-columns:1fr 1fr;gap:8px}.control-tile{padding:11px}.control-tile em{font-size:9px}.control-room-footer>div:first-child{flex-direction:column;gap:5px}.control-shortcuts{gap:10px}}
+
+/* Approval inbox and activity history */
+.approval-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.approval-summary>div{background:linear-gradient(145deg,#ffffff,#f3f7fc);border:1px solid #e5ebf3;border-radius:14px;padding:16px;box-shadow:0 8px 22px #1e3a5f0a}
+.approval-summary small,.approval-summary strong{display:block}.approval-summary small{font-size:11px;color:#8491a3}.approval-summary strong{font:800 25px Manrope;color:#23364f;margin-top:6px}
+.approval-list{display:grid;gap:11px}.approval-card,.activity-card{background:#fff;border:1px solid #e7edf4;border-radius:13px;padding:15px 17px;box-shadow:0 5px 18px #203b5a08}
+.approval-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.approval-card-top small,.approval-meta{font-size:11px;color:#8793a5}
+.approval-status{font-size:10px;font-weight:800;text-transform:uppercase;padding:5px 9px;border-radius:99px;background:#edf2f8;color:#64748b}.approval-status.pending{background:#fff5df;color:#a66a08}.approval-status.approved{background:#e8f7f0;color:#16815e}.approval-status.rejected{background:#fff0f0;color:#b44b50}
+.approval-card h3{font-size:14px;color:#273a54;margin:12px 0 6px}.approval-card p{font-size:12px;color:#68778c;margin:0 0 10px;line-height:1.55}.approval-meta b{color:#45566d}
+.approval-actions{display:flex;gap:8px;margin-top:13px}.approval-actions button{display:inline-flex;align-items:center;gap:6px}
+.activity-card{display:flex;gap:12px;align-items:flex-start}.activity-card>svg{color:#3678d8;margin-top:2px;flex:none}.activity-card b{font-size:12px;color:#2d4059}.activity-card p{font-size:11px;color:#8290a2;margin:4px 0}.activity-card small{font-size:10px;color:#9aa5b3;word-break:break-word}
+@media(max-width:650px){.approval-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.approval-card{padding:13px}}
