@@ -59,10 +59,10 @@ export function createAuditMiddleware(pool:Pool){
 }
 export function createWorkflowApprovalGate(pool:Pool){
  return async(req:AuthRequest,res:Response,next:NextFunction)=>{
-  const cfg=configs(req),auth=req.auth;if(!cfg||!auth||auth.roleCode==="company_admin")return next();
+  const cfg=configs(req),auth=req.auth;if(!cfg||!auth)return next();
   try{
    const approvalId=String(req.header("x-approval-id")??"");
-   if(!approvalId){const actionColumn=cfg.requestAction==="edit"?"can_edit":"can_create";const allowed=await pool.query(`SELECT ${actionColumn} AS allowed FROM role_module_permissions p JOIN modules m ON m.id=p.module_id WHERE p.role_id=$1 AND m.module_code=$2`,[auth.roleId,cfg.moduleCode]);
+   if(!approvalId&&auth.roleCode!=="company_admin"){const actionColumn=cfg.requestAction==="edit"?"can_edit":"can_create";const allowed=await pool.query(`SELECT ${actionColumn} AS allowed FROM role_module_permissions p JOIN modules m ON m.id=p.module_id WHERE p.role_id=$1 AND m.module_code=$2`,[auth.roleId,cfg.moduleCode]);
    if(allowed.rows[0]?.allowed!==true)return res.status(403).json({success:false,error:{code:"PERMISSION_DENIED",message:(cfg.requestAction==="edit"?"Edit":"Create")+" permission is required before submitting this transaction for approval"}});
    }
    if(approvalId){
