@@ -160,7 +160,7 @@ try{
  const cancelDispatch=await call("/dispatch","POST",{dispatchNumber:"DSP-CI-CANCEL-01",dispatchDate:"2026-12-20",customerId:customer.id,lines:[{materialId:fg.id,quantity:5,unitPrice:100}]},token);
  const cancelResult=await call("/dispatch/"+cancelDispatch.id+"/cancel","POST",{dispatchNumber:"DSP-CI-CANCEL-01",reason:"CI reversal validation"},token);
  assert.equal(cancelResult.status,"cancelled");assert.equal(Number(cancelResult.reversedQuantity),5);
- const reversedFgLot=(await call("/stock/fifo","GET",undefined,token)).find(x=>x.lot_number==="FG-LOT-CI-01");
+ const reversedFgLot=(await call("/stock/fifo","GET",undefined,token)).find(x=>x.lot_number===production.outputs[0].lotNumber);
  assert.equal(Number(reversedFgLot.quantity_remaining),70,"dispatch cancellation restores quantity to its original FIFO lot");
  const pod=await call("/dispatch/"+dispatch.id+"/pod","PATCH",{podStatus:"received",podReceivedDate:"2026-12-20",podReference:"POD-CI-01"},token);
  const deliveredCancel=await fetch(base+"/api/v1/dispatch/"+dispatch.id+"/cancel",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token,"x-erp-test-admin-bypass":"1"},body:JSON.stringify({dispatchNumber:"DSP-CI-01",reason:"Cannot reverse delivered goods"})});
