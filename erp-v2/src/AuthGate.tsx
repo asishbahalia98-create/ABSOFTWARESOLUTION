@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { ShieldCheck, Eye, EyeOff } from "lucide-react";
 import App from "./App";
 import BrandLogo from "./BrandLogo";
+import { currentLanguageLabel, toggleLanguage } from "./i18n";
 import logoBase64 from "./assets/ab-logo-13.jpg.b64?raw";
 
 type ModuleAccess = { module_code: string; can_view: boolean };
@@ -122,6 +123,7 @@ export default function AuthGate() {
     </section>
     <section className="login-form-panel cinematic-login-panel">
       <div className="login-form-inner">
+        <div className="auth-language-row"><button type="button" className="language-toggle" onClick={toggleLanguage} aria-label="Switch application language">{currentLanguageLabel()}</button></div>
         <div className="login-form-brand"><BrandLogo size={88}/><div><b>AB SOFTWARE SOLUTION</b><span>ENTERPRISE RESOURCE PLANNING</span></div></div>
         <div className="login-form-heading">
           <span className="login-kicker">{setupMode ? "COMPANY ONBOARDING" : "SECURE COMPANY WORKSPACE"}</span>
