@@ -36,6 +36,22 @@ export default function DashboardWorkspace({token,onNavigate}:{token:string;onNa
     <Kpi label="Pending POD / Tasks" value={Number(data.pendingPod??0)+" / "+Number(data.pendingTasks??0)}/>
     <Kpi label="Available stock / value" value={totalStock.toLocaleString("en-IN")+" · "+money(totalValue)}/>
    </div>
+   <section className="panel management-control-room">
+    <div className="panel-head"><div><div className="eyebrow">MANAGEMENT CONTROL ROOM</div><h3>Daily operations command center</h3><p>Owner ko ek screen par production, dispatch, stock aur follow-up ki current position.</p></div><span className="control-live"><i/> LIVE COMPANY DATA</span></div>
+    <div className="control-room-grid">
+     <button className="control-tile" onClick={()=>onNavigate("PPC")}><span className="control-icon blue">▦</span><small>Production this month</small><strong>{Number(data.production?.quantity??0).toLocaleString("en-IN")} pcs</strong><em>{Number(data.production?.batches??0)} posted batches</em></button>
+     <button className="control-tile" onClick={()=>onNavigate("Dispatch & POD")}><span className="control-icon cyan">↗</span><small>Dispatch this month</small><strong>{Number(data.dispatch?.quantity??0).toLocaleString("en-IN")} pcs</strong><em>{Number(data.dispatch?.documents??0)} dispatch documents</em></button>
+     <button className="control-tile" onClick={()=>onNavigate("Inventory")}><span className="control-icon red">!</span><small>Below minimum stock</small><strong>{Number(data.stockHealth?.below_minimum??0)} materials</strong><em>Needs purchase / planning review</em></button>
+     <button className="control-tile" onClick={()=>onNavigate("Inventory")}><span className="control-icon amber">◷</span><small>At reorder level</small><strong>{Number(data.stockHealth?.at_reorder??0)} materials</strong><em>Check replenishment quantity</em></button>
+     <button className="control-tile" onClick={()=>onNavigate("Dispatch & POD")}><span className="control-icon amber">⌁</span><small>Pending POD</small><strong>{Number(data.pendingPod??0)} dispatches</strong><em>Customer proof of delivery follow-up</em></button>
+     <button className="control-tile" onClick={()=>onNavigate("Daily Tasks")}><span className="control-icon violet">✓</span><small>Open daily tasks</small><strong>{Number(data.pendingTasks??0)} tasks</strong><em>Pending / in-progress actions</em></button>
+    </div>
+    <div className="control-room-footer">
+     <div><b>Dispatch plan achievement · last 30 days</b><span>{Math.round((plan.reduce((n:number,x:any)=>n+x.actual,0)/Math.max(1,plan.reduce((n:number,x:any)=>n+x.planned,0)))*100)}% of planned quantity</span></div>
+     <div className="control-progress"><i style={{width:Math.min(100,100*plan.reduce((n:number,x:any)=>n+x.actual,0)/Math.max(1,plan.reduce((n:number,x:any)=>n+x.planned,0)))+"%"}}/></div>
+     <div className="control-shortcuts"><button className="text-link" onClick={()=>onNavigate("PPC")}>Open production planning →</button><button className="text-link" onClick={()=>onNavigate("Quality Control")}>Open QA →</button><button className="text-link" onClick={()=>onNavigate("Reports")}>View reports →</button></div>
+    </div>
+   </section>
    <div className="chart-grid">
     <section className="panel"><div className="panel-head"><div><h3>Category-wise stock · Donut chart</h3><p>Live available stock quantity ka category-wise share</p></div><button className="text-link" onClick={()=>onNavigate("Inventory")}>Open inventory</button></div>
      {stock.length?<><div style={{height:260}}><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={stock} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={58} outerRadius={88} paddingAngle={4} label={false} labelLine={false}>{stock.map((x:any,i:number)=><Cell key={x.name} fill={PALETTE[i%PALETTE.length]}/>)}</Pie><Tooltip formatter={(v:any)=>Number(v).toLocaleString("en-IN")+" qty"}/><Legend/></PieChart></ResponsiveContainer></div><div className="workspace-footnote">Total quantity: {totalStock.toLocaleString("en-IN")} · Stock value: {money(totalValue)}</div></>:<div className="workspace-empty">Category-wise stock will appear after material stock is posted and approved.</div>}
@@ -53,7 +69,7 @@ export default function DashboardWorkspace({token,onNavigate}:{token:string;onNa
    </div>
    <section className="panel"><div className="panel-head"><div><h3>Top 10 customers by sales · Ranking bar chart</h3><p>Posted dispatch invoice value ke hisaab se customer ranking</p></div><button className="text-link" onClick={()=>onNavigate("Sales")}>Customer sales</button></div>{topSales.length?<div style={{height:300}}><ResponsiveContainer width="100%" height="100%"><BarChart data={topSales} layout="vertical" margin={{left:12,right:24}}><CartesianGrid strokeDasharray="3 5" horizontal={false}/><XAxis type="number"/><YAxis type="category" dataKey="customer_name" width={130} tickLine={false} axisLine={false} tick={{fontSize:11,fill:"#8793a5"}}/><Tooltip formatter={(v:any)=>money(Number(v))}/><Bar dataKey="sales_value" fill="#3678d8" radius={[0,8,8,0]}/></BarChart></ResponsiveContainer></div>:<div className="workspace-empty">No invoiced dispatches yet.</div>}</section>
    <section className="panel"><div className="panel-head"><div><h3>Warehouse & category stock details</h3><p>Exact quantities and stock value for each location</p></div></div><div style={{overflowX:"auto"}}><table><thead><tr><th>Category</th><th>Warehouse</th><th>Available Qty</th><th>Stock Value</th></tr></thead><tbody>{warehouseStock.map((x:any,i:number)=><tr key={i}><td><b>{String(x.category||"Uncategorised").replaceAll("_"," ")}</b></td><td>{x.location_name||x.location_code||"Unassigned"}</td><td>{Number(x.quantity).toLocaleString("en-IN")}</td><td>{money(Number(x.value))}</td></tr>)}</tbody></table>{!warehouseStock.length&&<div className="workspace-empty">Warehouse stock data is not available yet.</div>}</div></section>
-   <div className="workspace-footnote">Dashboard figures are loaded from this company's saved ERP records. Graphs refresh automatically every 30 seconds and when you return to this tab.</div>
+   <div className="workspace-footnote">Dashboard figures are loaded from this company's saved ERP records. Graphs refresh automatically every 2 minutes and when you return to this tab.</div>
   </>}
  </div>;
 }
