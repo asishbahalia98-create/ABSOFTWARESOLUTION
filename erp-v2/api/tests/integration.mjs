@@ -72,6 +72,14 @@ try{
  const consumptionId=productionList[0].consumptions[0].consumptionId;
  const returned=await call("/production/returns","POST",{returnNumber:"PR-CI-01",returnDate:"2026-12-20",productionId:production.id,machineId:machine.id,lines:[{consumptionId,quantity:2}]},token);
  assert.equal(returned.returned[0].quantity,2);
+ const wip=await call("/materials","POST",{materialCode:"WIP-CI-01",materialName:"Intermediate WIP Part",category:"work_in_progress",unit:"PCS",minimumStock:0,maximumStock:100,reorderLevel:0},token);
+ assert.equal(wip.category,"work_in_progress");
+ const wipProduction=await call("/production","POST",{productionNumber:"PROD-WIP-CI-01",productionDate:"2026-12-20",consumptions:[{materialId:rm.id,quantity:1}],outputs:[{materialId:wip.id,lotNumber:"WIP-LOT-CI-01",quantity:1}]},token);
+ assert.equal(wipProduction.outputs[0].lotNumber,"WIP-LOT-CI-01");
+ const wipQa=(await call("/qa/queue","GET",undefined,token)).find(x=>x.source_type==="production_fg"&&x.document_number==="PROD-WIP-CI-01");
+ await call("/qa/items/"+wipQa.id+"/inspect","PATCH",{inspectionNumber:"QA-WIP-CI-01",inspectionDate:"2026-12-20",acceptedQuantity:1,rejectedQuantity:0,result:"pass",locationCode:"WIP-WH",inspectorName:"CI QA"},token);
+ const closingStock=await call("/stock/closing","GET",undefined,token);
+ assert.ok(closingStock.some(x=>x.id===wip.id&&x.category==="work_in_progress"&&Number(x.available_stock)>=1));
  await call("/dispatch/plan","POST",{planDate:"2026-12-20",customerId:customer.id,materialId:fg.id,plannedQuantity:10},token);
  const dispatch=await call("/dispatch","POST",{dispatchNumber:"DSP-CI-01",dispatchDate:"2026-12-20",customerId:customer.id,invoiceNumber:"INV-CI-01",invoiceAmount:1000,lines:[{materialId:fg.id,quantity:10,unitPrice:100}]},token);
  assert.ok(dispatch.allocations.length);
