@@ -7,6 +7,7 @@ import DashboardWorkspace from "./DashboardWorkspace";
 import FinishedGoodsWorkspace from "./FinishedGoodsWorkspace";
 import PPCWorkspace from "./PPCWorkspace";
 import BillingWorkspace from "./BillingWorkspace";
+import ApprovalWorkspace from "./ApprovalWorkspace";
 import BrandLogo from "./BrandLogo";
 const API=(import.meta.env.VITE_API_BASE_URL??"").replace(/\/$/,"");
 import {
@@ -35,6 +36,7 @@ const modules: Module[] = [
   { label: "Invoicing", icon: FileText, group: "Finance" },
   { label: "Reports", icon: FileBarChart, group: "Insights" },
   { label: "Daily Tasks", icon: ClipboardList, group: "Workspace" },
+  { label: "Approvals & Activity", icon: ShieldCheck, group: "Workspace" },
   { label: "User Management", icon: Users, group: "Administration" },
   { label: "Company Settings", icon: Building2, group: "Administration" }
 ];
@@ -56,7 +58,7 @@ const stock = [
 const moduleCodeByLabel: Record<string, string> = {
   "Dashboard":"dashboard","Inventory":"inventory","Finished Goods":"inventory","Purchase":"purchase","Production":"production","PPC":"ppc",
   "Sales":"sales","Dispatch & POD":"dispatch","Quality Control":"quality","Machines":"machines",
-  "Finance & Accounts":"finance","Invoicing":"finance","Reports":"reports","Daily Tasks":"tasks",
+  "Finance & Accounts":"finance","Invoicing":"finance","Reports":"reports","Daily Tasks":"tasks","Approvals & Activity":"approvals",
   "User Management":"user_management","Company Settings":"company_settings"
 };
 
@@ -108,7 +110,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
           <div className="page-heading"><div><div className="eyebrow">MANUFACTURING INTELLIGENCE</div><h1>{active === "Dashboard" ? "Business overview" : active}</h1><p>Monitor inventory, production and dispatch performance.</p></div><div className="heading-actions"><button className="outline-btn" onClick={()=>window.print()}><FileText size={16}/> Export / Print PDF</button></div></div>
           
 
-          {active === "Invoicing" ? <BillingWorkspace token={token} /> : active === "User Management" ? <UserManagement token={token} /> : active === "Finished Goods" ? <FinishedGoodsWorkspace token={token} onNavigate={setActive} /> : active === "Inventory" || active === "Purchase" ? <InventoryWorkspace token={token} mode={active} /> : active === "Production" ? <><PPCWorkspace token={token} initialTab="Production Entry" /><ProductionWorkspace token={token} hideEntry /></> : active === "PPC" ? <PPCWorkspace token={token} /> : ["Dispatch & POD","Daily Tasks","Quality Control","Machines","Sales","Finance & Accounts","Reports","Masters","Company Settings"].includes(active) ? <OperationsWorkspace token={token} mode={active} /> : active === "Dashboard" ? <DashboardWorkspace token={token} onNavigate={setActive} /> : <section className="panel module-placeholder"><div className="placeholder-icon"><Layers3 size={25}/></div><h2>{active}</h2><p>This module is included in the approved ERP scope. Its forms, validations, database connection and workflow are part of the upcoming implementation stages.</p><div className="placeholder-tags"><span>Company scoped</span><span>Role permissions</span><span>Audit trail</span></div></section>}
+          {active === "Invoicing" ? <BillingWorkspace token={token} /> : active === "Approvals & Activity" ? <ApprovalWorkspace token={token} /> : active === "User Management" ? <UserManagement token={token} /> : active === "Finished Goods" ? <FinishedGoodsWorkspace token={token} onNavigate={setActive} /> : active === "Inventory" || active === "Purchase" ? <InventoryWorkspace token={token} mode={active} /> : active === "Production" ? <><PPCWorkspace token={token} initialTab="Production Entry" /><ProductionWorkspace token={token} hideEntry /></> : active === "PPC" ? <PPCWorkspace token={token} /> : ["Dispatch & POD","Daily Tasks","Quality Control","Machines","Sales","Finance & Accounts","Reports","Masters","Company Settings"].includes(active) ? <OperationsWorkspace token={token} mode={active} /> : active === "Dashboard" ? <DashboardWorkspace token={token} onNavigate={setActive} /> : <section className="panel module-placeholder"><div className="placeholder-icon"><Layers3 size={25}/></div><h2>{active}</h2><p>This module is included in the approved ERP scope. Its forms, validations, database connection and workflow are part of the upcoming implementation stages.</p><div className="placeholder-tags"><span>Company scoped</span><span>Role permissions</span><span>Audit trail</span></div></section>}
           <footer>© 2026 AB Software Solution. All rights reserved. <span>ERP V2 · Development preview</span></footer>
         </div>
       </main>
