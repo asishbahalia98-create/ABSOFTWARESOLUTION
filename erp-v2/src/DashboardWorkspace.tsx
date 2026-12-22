@@ -25,7 +25,7 @@ export default function DashboardWorkspace({token,companyName,userName,onNavigat
  const monthly=useMemo(()=>((data?.monthlyPlanVsActual??[]).map((x:any)=>({month:String(x.plan_month).slice(0,7),planned:Number(x.planned),actual:Number(x.actual)}))),[data]);
  const customerMonthly=useMemo(()=>((management?.monthlyCustomerPlanVsActual??[]).map((x:any)=>({...x,planned:Number(x.planned),actual:Number(x.actual),pending:Number(x.pending)}))),[management]);
  const productionPlan=useMemo(()=>((management?.productionPlanVsActual??[]).map((x:any)=>({day:String(x.plan_date).slice(5,10),planned:Number(x.planned),actual:Number(x.actual),good:Number(x.good_quantity),rejected:Number(x.rejected_quantity)}))),[management]);
- const customerMonths=useMemo(()=>Array.from(new Set(customerMonthly.map((x:any)=>String(x.month)))).sort().reverse(),[customerMonthly]);
+ const customerMonths=useMemo<string[]>(()=>Array.from(new Set<string>(customerMonthly.map((x:any)=>String(x.month)))).sort().reverse(),[customerMonthly]);
  const activeMonth=customerMonths.includes(selectedMonth)?selectedMonth:(customerMonths[0]??selectedMonth);
  const selectedCustomerMonthly=useMemo(()=>customerMonthly.filter((x:any)=>String(x.month)===activeMonth),[customerMonthly,activeMonth]);
  const top=(data?.topRmConsumption??[]).map((x:any)=>({...x,quantity:Number(x.quantity)}));
