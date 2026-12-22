@@ -27,7 +27,7 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm ci
       - run: npm install --no-save playwright
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       - run: npm run build
       - name: Mobile and desktop browser smoke tests
         run: node tests/mobile-smoke.mjs
