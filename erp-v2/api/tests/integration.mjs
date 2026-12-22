@@ -251,8 +251,10 @@ try{
  await call("/users/"+subuser.companyUserId+"/status","PATCH",{status:"active"},token);
  const reactivatedLogin=await call("/auth/login","POST",{companyCode:"CITEST",email:"ci-operator@example.test",password:"ChangedPass123!"});
  assert.ok(reactivatedLogin.token,"reactivated user can sign in");
+ await call("/users/"+subuser.companyUserId+"/permissions","PUT",{permissions:[{moduleCode:"inventory",view:true,delete:true}]},token);
  const subModules=await call("/access/modules","GET",undefined,subToken);
  assert.equal(subModules.find(x=>x.module_code==="inventory")?.can_view,true);
+ assert.equal(subModules.find(x=>x.module_code==="inventory")?.can_delete,true,"module delete permission must be returned to the user session");
  assert.equal(subModules.find(x=>x.module_code==="purchase")?.can_view,false);
  const deniedApprovals=await fetch(base+"/api/v1/approvals",{headers:{Authorization:"Bearer "+subToken}});assert.equal(deniedApprovals.status,403,"sub-user without approvals view permission must not read approvals");
  const deniedActivity=await fetch(base+"/api/v1/activity",{headers:{Authorization:"Bearer "+subToken}});assert.equal(deniedActivity.status,403,"sub-user without approvals view permission must not read activity history");
@@ -260,6 +262,9 @@ try{
  assert.equal(deniedUsers.status,403,"sub-user must not access User Master");
  const deniedProduction=await fetch(base+"/api/v1/production",{headers:{Authorization:"Bearer "+subToken}});
  assert.equal(deniedProduction.status,403,"inventory-only sub-user must not access Production");
+ const deleteTestMaterial=await call("/materials","POST",{materialCode:"RM-DELETE-CI",materialName:"Delete Permission Test",category:"raw_material",unit:"KG"},token);
+ const deleteAllowed=await fetch(base+"/api/v1/materials/"+deleteTestMaterial.id,{method:"DELETE",headers:{Authorization:"Bearer "+subToken}});
+ assert.equal(deleteAllowed.status,200,"module delete permission should authorize delete without granting create");
  const deniedCreate=await fetch(base+"/api/v1/materials",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+subToken},body:JSON.stringify({materialCode:"RM-NOPE",materialName:"Should Be Denied",category:"raw_material",unit:"KG"})});
  assert.equal(deniedCreate.status,403,"view-only sub-user must not create materials");
  console.log("ERP integration passed: auth/RBAC, purchase order and GRN approval gates, inward/outward stock adjustment approval gates, material issue, production return, QA, dispatch, FIFO stock, audit, notifications, finance, invoices, dashboard and reports.");
