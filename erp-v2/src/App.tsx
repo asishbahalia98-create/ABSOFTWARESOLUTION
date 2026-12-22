@@ -68,7 +68,28 @@ const moduleCodeByLabel: Record<string, string> = {
 
 export default function App({ allowedModules, onLogout, userName, companyName, token }: { allowedModules: string[]; onLogout: () => void; userName: string; companyName: string; token: string }) {
   const [billingEnabled,setBillingEnabled]=useState(false);
+  const [passwordModal,setPasswordModal]=useState(false);
+  const [currentPassword,setCurrentPassword]=useState("");
+  const [newPassword,setNewPassword]=useState("");
+  const [confirmNewPassword,setConfirmNewPassword]=useState("");
+  const [passwordMessage,setPasswordMessage]=useState("");
+  const [passwordError,setPasswordError]=useState("");
+  const [passwordSaving,setPasswordSaving]=useState(false);
   useEffect(()=>{fetch(API+"/api/v1/billing/features",{headers:{Authorization:"Bearer "+token}}).then(r=>r.ok?r.json():null).then(p=>setBillingEnabled(!!p?.data?.invoice_enabled)).catch(()=>setBillingEnabled(false));},[token]);
+  async function changeOwnPassword(event: React.FormEvent) {
+    event.preventDefault(); setPasswordError(""); setPasswordMessage("");
+    if (newPassword.length < 10) { setPasswordError("Naya password kam se kam 10 characters ka hona chahiye."); return; }
+    if (newPassword !== confirmNewPassword) { setPasswordError("New password aur confirm password match nahi karte."); return; }
+    setPasswordSaving(true);
+    try {
+      const response = await fetch(API + "/api/v1/auth/change-password", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify({ currentPassword, newPassword }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error?.message || "Password change nahi hua.");
+      setPasswordMessage("Password successfully change ho gaya.");
+      setCurrentPassword(""); setNewPassword(""); setConfirmNewPassword("");
+    } catch (e) { setPasswordError(e instanceof Error ? e.message : "Password change failed"); }
+    finally { setPasswordSaving(false); }
+  }
   const visibleModules = modules.filter(m => allowedModules.includes(moduleCodeByLabel[m.label]) && (m.label!=="Invoicing" || billingEnabled));
   const initialModule = visibleModules.some(m => m.label === "Dashboard") ? "Dashboard" : (visibleModules[0]?.label ?? "Dashboard");
   const [active, setActive] = useState(initialModule);
@@ -107,7 +128,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
       <main className="main-area">
         <header className="topbar">
           <div className="top-left"><button className="icon-btn mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Open menu"><Menu/></button><div className="crumb">Workspace <span>/</span> <b>{active}</b></div></div>
-          <div className="top-actions"><div className="search-global"><Search size={16}/><input placeholder="Search anything..."/></div><NotificationCenter token={token}/><button className="language" onClick={() => setLanguage(language === "EN" ? "HI" : "EN")}>{language} <ChevronDown size={13}/></button><button className="outline-btn" onClick={onLogout}>Log out</button></div>
+          <div className="top-actions"><div className="search-global"><Search size={16}/><input placeholder="Search anything..."/></div><NotificationCenter token={token}/><button className="language" onClick={() => setLanguage(language === "EN" ? "HI" : "EN")}>{language} <ChevronDown size={13}/></button><button className="outline-btn" onClick={()=>{setPasswordModal(true);setPasswordError("");setPasswordMessage("");}}>Change password</button><button className="outline-btn" onClick={onLogout}>Log out</button></div>
         </header>
 
         <div className="content">
@@ -119,6 +140,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
         </div>
       </main>
 
+      {passwordModal && <div className="modal-backdrop" onClick={()=>setPasswordModal(false)}><section className="permission-modal" role="dialog" aria-modal="true" aria-labelledby="change-password-title" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><div className="eyebrow">ACCOUNT SECURITY</div><h2 id="change-password-title">Change password</h2><p>Current password verify karke naya password set kijiye.</p></div><button type="button" className="icon-btn" onClick={()=>setPasswordModal(false)}><X/></button></div>{passwordError&&<p role="alert" className="form-error">{passwordError}</p>}{passwordMessage&&<p role="status" className="form-success">{passwordMessage}</p>}<form className="auth-form" onSubmit={changeOwnPassword}><label>Current password<input type="password" autoComplete="current-password" value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)} required/></label><label>New password<input type="password" autoComplete="new-password" minLength={10} value={newPassword} onChange={e=>setNewPassword(e.target.value)} required/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength={10} value={confirmNewPassword} onChange={e=>setConfirmNewPassword(e.target.value)} required/></label><div className="modal-foot"><button type="button" className="outline-btn" onClick={()=>setPasswordModal(false)}>Close</button><button className="primary-btn" disabled={passwordSaving}>{passwordSaving?"Saving…":"Update password"}</button></div></form></section></div>}
       {showPermissionDemo && <div className="modal-backdrop" onClick={()=>setShowPermissionDemo(false)}><div className="permission-modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><div className="eyebrow">ACCESS CONTROL</div><h2>Sub-user module access</h2><p>Illustrative permission setup for a company sub-user.</p></div><button className="icon-btn" onClick={()=>setShowPermissionDemo(false)}><X/></button></div><div className="permission-note">Only selected modules will appear for this user. API-level enforcement is required before production use.</div><div className="permission-list">{modules.filter(m=>m.label!=="User Management"&&m.label!=="Company Settings").map(m=><label key={m.label}><span>{m.label}</span><input type="checkbox" checked={allowed.includes(m.label)} onChange={e=>setAllowed(old=>e.target.checked?[...old,m.label]:old.filter(x=>x!==m.label))}/></label>)}</div><div className="modal-foot"><span>{allowed.length} modules selected</span><button className="primary-btn" onClick={()=>setShowPermissionDemo(false)}>Close preview</button></div></div></div>}
     </div>
   );

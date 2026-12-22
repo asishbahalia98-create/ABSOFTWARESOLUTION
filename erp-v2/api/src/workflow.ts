@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import type { Pool } from "pg";
 
 type AuthRequest = Request & { auth?: { userId:string; companyId:string; roleId:string; roleCode:string } };
-type Gate = { approvalType:string; moduleCode:string; roleCode:string; label:string; referenceNo:string };
+type Gate = { approvalType:string; moduleCode:string; roleCode:string; label:string; referenceNo:string; requestAction?:"create"|"edit" };
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const configs=(req:Request):Gate|null=>{
  const b=req.body??{},path=req.path,method=req.method;
@@ -20,9 +20,11 @@ const configs=(req:Request):Gate|null=>{
   return {approvalType:"production_return",moduleCode:"production",roleCode:"production_manager",label:"Production Return",referenceNo:b.returnNumber};
  if(method==="POST"&&path==="/dispatch"&&typeof b.dispatchNumber==="string"&&typeof b.dispatchDate==="string"&&uuid.test(b.customerId??"")&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&Number(x?.quantity)>0))
   return {approvalType:"dispatch",moduleCode:"dispatch",roleCode:"dispatch_manager",label:"Dispatch",referenceNo:b.dispatchNumber};
- if(method==="POST"&&path==="/quality"&&Number(b.rejectedQuantity)>0&&typeof b.inspectionNumber==="string")
+ if(method==="POST"&&/^\/dispatch\/[0-9a-f-]+\/cancel$/i.test(path)&&typeof b.dispatchNumber==="string"&&typeof b.reason==="string"&&b.reason.trim().length>0)
+  return {approvalType:"dispatch",moduleCode:"dispatch",roleCode:"dispatch_manager",label:"Dispatch Cancellation",referenceNo:b.dispatchNumber,requestAction:"edit"};
+ if(method==="POST"&&path==="/quality"&&(Number(b.rejectedQuantity)>0||Number(b.holdQuantity)>0||Number(b.reworkQuantity)>0||Number(b.scrapQuantity)>0)&&typeof b.inspectionNumber==="string")
   return {approvalType:"qa_rejection",moduleCode:"quality",roleCode:"qa_manager",label:"QA Rejection",referenceNo:b.inspectionNumber};
- if(method==="PATCH"&&/^\/qa\/items\/[0-9a-f-]+\/inspect$/i.test(path)&&Number(b.rejectedQuantity)>0&&typeof b.inspectionNumber==="string")
+ if(method==="PATCH"&&/^\/qa\/items\/[0-9a-f-]+\/inspect$/i.test(path)&&(Number(b.rejectedQuantity)>0||Number(b.holdQuantity)>0||Number(b.reworkQuantity)>0||Number(b.scrapQuantity)>0)&&typeof b.inspectionNumber==="string")
   return {approvalType:"qa_rejection",moduleCode:"quality",roleCode:"qa_manager",label:"QA Rejection",referenceNo:b.inspectionNumber};
  return null;
 };
@@ -55,9 +57,10 @@ export function createWorkflowApprovalGate(pool:Pool){
  return async(req:AuthRequest,res:Response,next:NextFunction)=>{
   const cfg=configs(req),auth=req.auth;if(!cfg||!auth||auth.roleCode==="company_admin")return next();
   try{
-   const allowed=await pool.query("SELECT can_create FROM role_module_permissions p JOIN modules m ON m.id=p.module_id WHERE p.role_id=$1 AND m.module_code=$2",[auth.roleId,cfg.moduleCode]);
-   if(allowed.rows[0]?.can_create!==true)return res.status(403).json({success:false,error:{code:"PERMISSION_DENIED",message:"Create permission is required before submitting this transaction for approval"}});
    const approvalId=String(req.header("x-approval-id")??"");
+   if(!approvalId){const actionColumn=cfg.requestAction==="edit"?"can_edit":"can_create";const allowed=await pool.query(`SELECT ${actionColumn} AS allowed FROM role_module_permissions p JOIN modules m ON m.id=p.module_id WHERE p.role_id=$1 AND m.module_code=$2`,[auth.roleId,cfg.moduleCode]);
+   if(allowed.rows[0]?.allowed!==true)return res.status(403).json({success:false,error:{code:"PERMISSION_DENIED",message:(cfg.requestAction==="edit"?"Edit":"Create")+" permission is required before submitting this transaction for approval"}});
+   }
    if(approvalId){
     if(!uuid.test(approvalId))return res.status(400).json({success:false,error:{code:"INVALID_APPROVAL_ID",message:"Invalid approval reference"}});
     const validation=await companyQuery(pool,auth.companyId,async c=>{
@@ -87,7 +90,8 @@ export function createWorkflowApprovalGate(pool:Pool){
    else if(cfg.approvalType==="material_purchase"&&req.path==="/grns")impact=" · "+lineCount+" lots · "+quantity(b.lines).toLocaleString("en-IN")+" received qty";
    else if(cfg.approvalType==="stock_adjustment"){const inward=quantity((b.lines??[]).filter((x:any)=>x.direction==="in")),outward=quantity((b.lines??[]).filter((x:any)=>x.direction==="out"));impact=" · "+lineCount+" lines · "+inward.toLocaleString("en-IN")+" inward / "+outward.toLocaleString("en-IN")+" outward";}
    else if(Array.isArray(b.lines))impact=" · "+lineCount+" lines · "+quantity(b.lines).toLocaleString("en-IN")+" quantity";
-   else if(cfg.approvalType==="qa_rejection")impact=" · "+Number(b.rejectedQuantity??0).toLocaleString("en-IN")+" rejected qty";
+   else if(cfg.label==="Dispatch Cancellation")impact=" · Stock reversal requested";
+   else if(cfg.approvalType==="qa_rejection")impact=" · "+Number(b.rejectedQuantity??0).toLocaleString("en-IN")+" rejected · "+Number(b.holdQuantity??0).toLocaleString("en-IN")+" hold · "+Number(b.reworkQuantity??0).toLocaleString("en-IN")+" rework · "+Number(b.scrapQuantity??0).toLocaleString("en-IN")+" scrap";
    const summary=cfg.label+" · "+cfg.referenceNo+impact+" requested for approval";
    const row=await companyQuery(pool,auth.companyId,async c=>{
     const a=(await c.query("INSERT INTO approval_requests(company_id,approval_type,module_code,required_role_code,entity_type,reference_no,summary,requested_by,payload,action_path,action_method) VALUES($1,$2,$3,$4,'workflow_transaction',$5,$6,$7,$8::jsonb,$9,$10) RETURNING id",
