@@ -102,7 +102,7 @@ r.patch("/qa/items/:id/inspect",auth,requirePermission(pool,"quality","create"),
   try{
    const cid=who(q).companyId;
    const d=await tx(pool,cid,async c=>{
-    const [stockByMaterial,todayProduction,todayDispatch,monthlyCustomerPlanVsActual,pendingPurchase,pendingRequisitions,pendingApprovals,overduePod,pendingDispatch,openTasks]=await Promise.all([
+    const [stockByMaterial,todayProduction,todayDispatch,productionPlanVsActual,monthlyCustomerPlanVsActual,pendingPurchase,pendingRequisitions,pendingApprovals,overduePod,pendingDispatch,openTasks,machineDowntime,qaPending]=await Promise.all([
      c.query(`SELECT m.id,m.material_code,m.material_name,m.category,m.unit,m.minimum_stock,m.maximum_stock,m.reorder_level,
        COALESCE(SUM(l.quantity_remaining),0) available_stock,COALESCE(SUM(l.quantity_remaining*l.unit_cost),0) stock_value,
        CASE WHEN COALESCE(SUM(l.quantity_remaining),0)<m.minimum_stock THEN 'below_stock'
@@ -129,19 +129,23 @@ r.patch("/qa/items/:id/inspect",auth,requirePermission(pool,"quality","create"),
           AND dl.material_id=p.material_id AND h.status='dispatched') a ON true
       WHERE p.company_id=$1 AND p.plan_date=CURRENT_DATE
       GROUP BY p.plan_date,c.id,m.id ORDER BY c.customer_name,m.material_code`,[cid]),
-     c.query(`WITH p AS (SELECT customer_id,SUM(planned_quantity) planned FROM dispatch_plan_lines
-        WHERE company_id=$1 AND plan_date>=date_trunc('month',CURRENT_DATE)::date
-          AND plan_date<(date_trunc('month',CURRENT_DATE)+interval '1 month')::date GROUP BY customer_id),
-       a AS (SELECT h.customer_id,SUM(dl.quantity_dispatched) actual FROM dispatch_headers h
-        JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
-        WHERE h.company_id=$1 AND h.status='dispatched'
-          AND h.dispatch_date>=date_trunc('month',CURRENT_DATE)::date
-          AND h.dispatch_date<(date_trunc('month',CURRENT_DATE)+interval '1 month')::date GROUP BY h.customer_id)
-      SELECT c.customer_code,c.customer_name,COALESCE(p.planned,0) planned,COALESCE(a.actual,0) actual,
-       GREATEST(0,COALESCE(p.planned,0)-COALESCE(a.actual,0)) pending
-      FROM customers c LEFT JOIN p ON p.customer_id=c.id LEFT JOIN a ON a.customer_id=c.id
-      WHERE c.company_id=$1 AND (COALESCE(p.planned,0)>0 OR COALESCE(a.actual,0)>0)
-      ORDER BY planned DESC,c.customer_name LIMIT 30`,[cid]),
+     c.query(`SELECT p.plan_date,SUM(pl.planned_quantity) planned,SUM(pl.produced_quantity) actual,
+       SUM(pl.ok_quantity) good_quantity,SUM(pl.rejected_quantity) rejected_quantity
+      FROM ppc_plans p JOIN ppc_plan_lines pl ON pl.plan_id=p.id AND pl.company_id=p.company_id
+      WHERE p.company_id=$1 AND p.plan_date>=CURRENT_DATE-30 AND p.status<>'cancelled'
+      GROUP BY p.plan_date ORDER BY p.plan_date`,[cid]),
+     c.query(`WITH p AS (SELECT date_trunc('month',plan_date)::date plan_month,customer_id,SUM(planned_quantity) planned
+        FROM dispatch_plan_lines WHERE company_id=$1 AND plan_date>=CURRENT_DATE-interval '12 months' GROUP BY 1,2),
+       a AS (SELECT date_trunc('month',h.dispatch_date)::date plan_month,h.customer_id,SUM(dl.quantity_dispatched) actual
+        FROM dispatch_headers h JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
+        WHERE h.company_id=$1 AND h.status='dispatched' AND h.dispatch_date>=CURRENT_DATE-interval '12 months' GROUP BY 1,2),
+       combined AS (SELECT COALESCE(p.plan_month,a.plan_month) plan_month,COALESCE(p.customer_id,a.customer_id) customer_id,
+        COALESCE(p.planned,0) planned,COALESCE(a.actual,0) actual FROM p FULL JOIN a
+        ON a.plan_month=p.plan_month AND a.customer_id=p.customer_id)
+      SELECT to_char(x.plan_month,'YYYY-MM') month,c.customer_code,c.customer_name,x.planned,x.actual,
+       GREATEST(0,x.planned-x.actual) pending FROM combined x
+      JOIN customers c ON c.id=x.customer_id AND c.company_id=$1
+      ORDER BY x.plan_month DESC,x.planned DESC,c.customer_name LIMIT 360`,[cid]),
      c.query(`SELECT h.po_number,h.po_date,h.expected_date,s.supplier_code,s.supplier_name,m.material_code,m.material_name,m.unit,
        l.quantity ordered_quantity,COALESCE(r.received_quantity,0) received_quantity,
        GREATEST(0,l.quantity-COALESCE(r.received_quantity,0)) pending_quantity,l.unit_price
@@ -181,9 +185,16 @@ r.patch("/qa/items/:id/inspect",auth,requirePermission(pool,"quality","create"),
       ORDER BY p.plan_date,c.customer_name LIMIT 300`,[cid]),
      c.query(`SELECT id,task_title,due_date,priority,status FROM daily_tasks
       WHERE company_id=$1 AND status IN ('pending','in_progress')
-      ORDER BY due_date NULLS LAST,priority DESC LIMIT 200`,[cid])
+      ORDER BY due_date NULLS LAST,priority DESC LIMIT 200`,[cid]),
+     c.query(`SELECT id,machine_code,machine_name,status FROM machines WHERE company_id=$1 AND status='maintenance' ORDER BY machine_code`,[cid]),
+     c.query(`SELECT w.id,w.source_type,w.quantity,w.hold_quantity,w.rework_quantity,w.scrap_quantity,m.material_code,m.material_name,m.unit,l.lot_number
+      FROM qa_work_items w JOIN materials m ON m.id=w.material_id AND m.company_id=w.company_id
+      JOIN stock_lots l ON l.id=w.lot_id AND l.company_id=w.company_id
+      WHERE w.company_id=$1 AND (w.status='pending' OR COALESCE(w.hold_quantity,0)>0)
+      ORDER BY w.created_at LIMIT 300`,[cid])
     ]);
     return {stockByMaterial:stockByMaterial.rows,todayProduction:todayProduction.rows,todayDispatch:todayDispatch.rows,
+      productionPlanVsActual:productionPlanVsActual.rows,machineDowntime:machineDowntime.rows,qaPending:qaPending.rows,
       monthlyCustomerPlanVsActual:monthlyCustomerPlanVsActual.rows,pendingPurchase:pendingPurchase.rows,
       pendingRequisitions:pendingRequisitions.rows,pendingApprovals:pendingApprovals.rows,overduePod:overduePod.rows,
       pendingDispatch:pendingDispatch.rows,openTasks:openTasks.rows};
