@@ -20,6 +20,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   const [tab,setTab] = useState(mode === "Inventory" ? "Materials" : "GRN Inward");
   const [materials,setMaterials] = useState<Material[]>([]);
   const [suppliers,setSuppliers] = useState<Supplier[]>([]);
+  const [purchaseOrders,setPurchaseOrders] = useState<any[]>([]);
   const [grns,setGrns] = useState<Grn[]>([]);
   const [openingEntries,setOpeningEntries]=useState<OpeningEntry[]>([]);
   const [issues,setIssues] = useState<Issue[]>([]);
@@ -32,8 +33,8 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   const [showForm,setShowForm] = useState(false);
   const [materialForm,setMaterialForm] = useState({ materialCode:"",materialName:"",category:"raw_material",unit:"KG",minimumStock:"0",maximumStock:"",reorderLevel:"0" });
   const [supplierForm,setSupplierForm] = useState({ supplierCode:"",supplierName:"",gstin:"",phone:"",email:"",address:"" });
-  const [grnForm,setGrnForm] = useState({ grnNumber:"",grnDate:new Date().toISOString().slice(0,10),supplierId:"",supplierInvoiceNo:"",supplierInvoiceDate:"",remarks:"" });
-  const [lines,setLines] = useState([{ materialId:"",lotNumber:"",quantity:"",unitCost:"0" }]);
+  const [grnForm,setGrnForm] = useState({ grnNumber:"",grnDate:new Date().toISOString().slice(0,10),purchaseOrderId:"",supplierId:"",supplierInvoiceNo:"",supplierInvoiceDate:"",remarks:"" });
+  const [lines,setLines] = useState([{ materialId:"",purchaseOrderLineId:"",lotNumber:"",quantity:"",unitCost:"0" }]);
   const [issueForm,setIssueForm] = useState({ issueNumber:"",issueDate:new Date().toISOString().slice(0,10),issueTo:"",machineId:"",purpose:"",remarks:"" });
   const [issueLines,setIssueLines] = useState([{ materialId:"",quantity:"" }]);
   const [openingForm,setOpeningForm] = useState({referenceNo:"",stockDate:new Date().toISOString().slice(0,10),remarks:""});
@@ -75,8 +76,9 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
         mode==="Inventory"?request("/ppc/requisitions").catch(()=>[]):Promise.resolve([]),
         mode==="Inventory"?request("/stock/opening").catch(()=>[]):Promise.resolve([])
       ]);
+      const po = mode==="Purchase" ? await request("/purchase/orders").catch(()=>[]) : [];
       const mc = mode==="Inventory" ? await request("/machines").catch(()=>[]) : [];
-      setMaterials(m ?? []); setSuppliers(s ?? []); setGrns(g ?? []); setLots(l ?? []); setIssues(i ?? []); setMachines((mc??[]).filter((x:any)=>x.status!=="inactive"));
+      setMaterials(m ?? []); setSuppliers(s ?? []); setPurchaseOrders(po ?? []); setGrns(g ?? []); setLots(l ?? []); setIssues(i ?? []); setMachines((mc??[]).filter((x:any)=>x.status!=="inactive"));
       setAccess(Object.fromEntries((a ?? []).map((item:ModuleAccess)=>[item.module_code,item])));
       setStoreReturns(store??[]);setWarehouseLocations(locations??[]);setQaQueue(qa??[]);setPpcRequisitions(ppcReqs??[]);setOpeningEntries(opening??[]);
     } catch(e) { setError(e instanceof Error ? e.message : "Data load failed"); }
@@ -171,11 +173,13 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
         ...grnForm,supplierInvoiceNo:grnForm.supplierInvoiceNo||null,supplierInvoiceDate:grnForm.supplierInvoiceDate||null,remarks:grnForm.remarks||null,
         lines:lines.map(x=>({...x,quantity:Number(x.quantity),unitCost:Number(x.unitCost)}))
       })});
-      setGrnForm({grnNumber:"",grnDate:new Date().toISOString().slice(0,10),supplierId:"",supplierInvoiceNo:"",supplierInvoiceDate:"",remarks:""});
-      setLines([{materialId:"",lotNumber:"",quantity:"",unitCost:"0"}]); setShowForm(false); setNotice(result.approvalRequired?"GRN "+grnForm.grnNumber+" purchase approval ke liye submit ho gaya. Abhi GRN/QA stock record post nahi hua.":"GRN saved. Incoming QA inspection is pending; stock will be added only after QA approval."); await load();
+      setGrnForm({grnNumber:"",grnDate:new Date().toISOString().slice(0,10),purchaseOrderId:"",supplierId:"",supplierInvoiceNo:"",supplierInvoiceDate:"",remarks:""});
+      setLines([{materialId:"",purchaseOrderLineId:"",lotNumber:"",quantity:"",unitCost:"0"}]); setShowForm(false); setNotice(result.approvalRequired?"GRN "+grnForm.grnNumber+" purchase approval ke liye submit ho gaya. Abhi GRN/QA stock record post nahi hua.":"GRN saved. Incoming QA inspection is pending; stock will be added only after QA approval."); await load();
     } catch(e) { setError(e instanceof Error?e.message:"Unable to post GRN"); }
   }
 
+  const selectedPurchaseOrder = purchaseOrders.find((x:any)=>x.id===grnForm.purchaseOrderId);
+  const selectedSupplier = suppliers.find(s=>s.id===grnForm.supplierId);
   const tabs = mode==="Inventory" ? ["Materials","Opening Stock","FIFO Stock","Material Issue","QA Inspection","Store Returns","Store Requisitions","Stock Report","Closing Stock"] : ["GRN Inward","Suppliers"];
   return <section className="workspace-panel">
     <div className="workspace-toolbar">
@@ -233,23 +237,25 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
       <button className="primary-btn" type="submit">Post issue & deduct stock</button>
     </form>}
     {showForm && tab==="GRN Inward" && <form className="workspace-form" onSubmit={submitGrn}>
-      <h3>New goods receipt note</h3><p className="workspace-footnote">One supplier invoice = one GRN. Add every material and every lot from this invoice below. Same material with different lot numbers must be entered as separate lines.</p><div className="form-grid">
+      <h3>New goods receipt note · PO-linked receipt</h3><p className="workspace-footnote">Approved Purchase Order select kijiye. Partial GRN allowed hai; received quantity PO balance se zyada nahi ho sakti. QA pass hone tak stock usable inventory mein nahi aayega.</p><div className="form-grid">
         <Field label="GRN number"><input required value={grnForm.grnNumber} onChange={e=>setGrnForm({...grnForm,grnNumber:e.target.value})}/></Field>
         <Field label="GRN date"><input required type="date" value={grnForm.grnDate} onChange={e=>setGrnForm({...grnForm,grnDate:e.target.value})}/></Field>
-        <Field label="Supplier"><select required value={grnForm.supplierId} onChange={e=>setGrnForm({...grnForm,supplierId:e.target.value})}><option value="">Select supplier</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.supplier_code} · {s.supplier_name}</option>)}</select></Field>
+        <Field label="Approved Purchase Order"><select required value={grnForm.purchaseOrderId} onChange={e=>{const po=purchaseOrders.find((x:any)=>x.id===e.target.value);setGrnForm({...grnForm,purchaseOrderId:e.target.value,supplierId:po?.supplier_id??""});setLines([{materialId:"",purchaseOrderLineId:"",lotNumber:"",quantity:"",unitCost:"0"}]);}}><option value="">Select approved PO</option>{purchaseOrders.filter((x:any)=>x.status!=="cancelled"&&x.status!=="received").map((po:any)=><option key={po.id} value={po.id}>{po.po_number} · {po.supplier_code} · Pending ₹{Number(po.total_amount??0).toLocaleString("en-IN")}</option>)}</select></Field>
+        <Field label="Supplier (auto from PO)"><input readOnly value={selectedSupplier?selectedSupplier.supplier_code+" · "+selectedSupplier.supplier_name:"Select a Purchase Order first"}/></Field>
         <Field label="Supplier invoice no."><input value={grnForm.supplierInvoiceNo} onChange={e=>setGrnForm({...grnForm,supplierInvoiceNo:e.target.value})}/></Field>
         <Field label="Invoice date"><input type="date" value={grnForm.supplierInvoiceDate} onChange={e=>setGrnForm({...grnForm,supplierInvoiceDate:e.target.value})}/></Field>
         <Field label="Remarks"><input value={grnForm.remarks} onChange={e=>setGrnForm({...grnForm,remarks:e.target.value})}/></Field>
       </div>
-      <div className="grn-lines-head"><b>Material / lot details · {lines.length} lines</b><button type="button" className="text-link" onClick={()=>setLines(old=>[...old,{materialId:"",lotNumber:"",quantity:"",unitCost:"0"}])}>+ Add material / lot</button></div>
-      {lines.map((line,index)=><div className="grn-line" key={index}>
-        <Field label="Material"><select required value={line.materialId} onChange={e=>setLines(old=>old.map((x,i)=>i===index?{...x,materialId:e.target.value}:x))}><option value="">Select material</option>{materials.map(m=><option key={m.id} value={m.id}>{m.material_code} · {m.material_name}</option>)}</select></Field>
-        <Field label="Lot number"><input required value={line.lotNumber} onChange={e=>setLines(old=>old.map((x,i)=>i===index?{...x,lotNumber:e.target.value}:x))}/></Field>
-        <Field label="Quantity"><input required type="number" min="0.001" step="0.001" value={line.quantity} onChange={e=>setLines(old=>old.map((x,i)=>i===index?{...x,quantity:e.target.value}:x))}/></Field>
-        <Field label="Unit cost"><input required type="number" min="0" step="0.0001" value={line.unitCost} onChange={e=>setLines(old=>old.map((x,i)=>i===index?{...x,unitCost:e.target.value}:x))}/></Field>
+      {selectedPurchaseOrder&&<p className="workspace-footnote">PO {selectedPurchaseOrder.po_number} · Expected delivery: {selectedPurchaseOrder.expected_date??"Not set"} · Supplier: {selectedSupplier?.phone??"No phone"} · GSTIN: {selectedSupplier?.gstin??"Not set"}</p>}
+      <div className="grn-lines-head"><b>PO material / supplier batch details · {lines.length} lines</b><button type="button" className="text-link" disabled={!selectedPurchaseOrder} onClick={()=>setLines(old=>[...old,{materialId:"",purchaseOrderLineId:"",lotNumber:"",quantity:"",unitCost:"0"}])}>+ Add lot line</button></div>
+      {lines.map((line,index)=>{const poLine=selectedPurchaseOrder?.lines?.find((x:any)=>x.id===line.purchaseOrderLineId);return <div className="grn-line" key={index}>
+        <Field label="Purchase Order material"><select required disabled={!selectedPurchaseOrder} value={line.purchaseOrderLineId} onChange={e=>{const item=selectedPurchaseOrder?.lines?.find((x:any)=>x.id===e.target.value);setLines(old=>old.map((x,i)=>i===index?{...x,purchaseOrderLineId:e.target.value,materialId:item?.materialId??"",unitCost:String(item?.unitPrice??0)}:x));}}><option value="">Select PO line</option>{(selectedPurchaseOrder?.lines??[]).filter((x:any)=>Number(x.pendingQuantity)>0).map((x:any)=><option key={x.id} value={x.id}>{x.materialCode} · Balance {Number(x.pendingQuantity).toLocaleString("en-IN")} {x.unit} · ₹{Number(x.unitPrice).toLocaleString("en-IN")}</option>)}</select></Field>
+        <Field label="Supplier batch / lot number"><input required value={line.lotNumber} onChange={e=>setLines(old=>old.map((x,i)=>i===index?{...x,lotNumber:e.target.value}:x))}/></Field>
+        <Field label="Received quantity"><input required type="number" min="0.001" max={poLine?Number(poLine.pendingQuantity):undefined} step="0.001" value={line.quantity} onChange={e=>setLines(old=>old.map((x,i)=>i===index?{...x,quantity:e.target.value}:x))}/><small>PO balance: {poLine?Number(poLine.pendingQuantity).toLocaleString("en-IN")+" "+poLine.unit:"Select PO line"}</small></Field>
+        <Field label="PO unit rate (auto)"><input readOnly value={line.unitCost}/></Field>
         {lines.length>1 && <button type="button" className="remove-line" onClick={()=>setLines(old=>old.filter((_,i)=>i!==index))}>Remove</button>}
-      </div>)}
-      <button className="primary-btn" type="submit">Save one GRN with all lines & send to QA</button>
+      </div>;})}
+      <button className="primary-btn" type="submit" disabled={!selectedPurchaseOrder||!lines.every(x=>x.purchaseOrderLineId&&Number(x.quantity)>0&&Number(x.quantity)<=Number(selectedPurchaseOrder.lines.find((p:any)=>p.id===x.purchaseOrderLineId)?.pendingQuantity??0))}>Submit GRN for separate approval & QA</button>
     </form>}
     {loading && <div className="workspace-empty">Loading company records…</div>}
     {!loading && tab==="Opening Stock" && <div className="workspace-table"><div className="grn-lines-head"><b>Opening stock history</b><span>{openingEntries.length} entries</span></div><table><thead><tr><th>Reference</th><th>Date</th><th>Items</th><th>Status</th><th>Action</th></tr></thead><tbody>{openingEntries.map(x=><tr key={x.id}><td><b>{x.reference_no}</b></td><td>{new Date(x.stock_date).toLocaleDateString("en-IN")}</td><td>{(x.lines??[]).map((l:any)=>l.materialCode+" · "+l.quantity+" "+(l.unit??"")).join(", ")}</td><td>{x.status}</td><td><button className="outline-btn" disabled={x.status==="cancelled"} onClick={()=>void deleteEntry("/stock/opening",x.id,"Opening stock (reversal)")}>Delete / Reverse</button></td></tr>)}</tbody></table>{!openingEntries.length&&<div className="workspace-empty">No opening stock entries yet.</div>}</div>}
