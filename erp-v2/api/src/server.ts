@@ -224,13 +224,12 @@ app.get("/api/v1/search", async (req, res) => {
     };
     const tables = await pool.query(`SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name IN ('company_id','id') GROUP BY table_name HAVING COUNT(DISTINCT column_name)=2 ORDER BY table_name`);
     const excluded = new Set(["app_users","companies","company_users","roles","modules","role_module_permissions","schema_migrations"]);
-    const escaped = query.replace(/[\\%_]/g, "\\app.use("/api/v1", auth, createAuditMiddleware(pool), createWorkflowApprovalGate(pool));");
-    const pattern = "%" + escaped + "%";
+    const pattern = "%" + query + "%";
     const results: Array<{id:string;module:string;moduleLabel:string;label:string;reference:string;status:string|null}> = [];
     for (const item of tables.rows) {
       const table = String(item.table_name), module = moduleForTable(table);
       if (!module || !allowed.has(module) || excluded.has(table) || !/^[a-z][a-z0-9_]{0,62}$/.test(table)) continue;
-      const found = await pool.query(`SELECT to_jsonb(t) AS record FROM public."${table}" t WHERE t.company_id=$1 AND to_jsonb(t)::text ILIKE $2 ESCAPE '\\' ORDER BY t.id DESC LIMIT 3`, [req.auth!.companyId, pattern]);
+      const found = await pool.query(`SELECT to_jsonb(t) AS record FROM public."${table}" t WHERE t.company_id=$1 AND to_jsonb(t)::text ILIKE $2 ORDER BY t.id DESC LIMIT 3`, [req.auth!.companyId, pattern]);
       for (const item of found.rows) {
         const record = item.record as Record<string, unknown>;
         const label = ["material_name","customer_name","supplier_name","machine_name","task_title","dispatch_number","grn_number","issue_number","po_number","inspection_number","invoice_number","document_number","plan_number","name","title","full_name"].map(key => record[key]).find(value => typeof value === "string" && value.trim()) ?? table.replaceAll("_"," ");
