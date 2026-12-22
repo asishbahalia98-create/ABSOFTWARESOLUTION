@@ -8,6 +8,7 @@ type Session = { token: string; companyName: string; fullName: string };
 type Screen = "login" | "create";
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:4000";
 const TOKEN_KEY = "ab_erp_v2_session";
+const REMEMBER_KEY = "ab_erp_v2_remember";
 
 function Mascot() {
   return <div className="mascot-stage" aria-label="Animated AB mascot launching the company logo">
@@ -38,6 +39,7 @@ export default function AuthGate() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const setupMode = screen === "create";
 
   async function loadAccess(token: string) {
@@ -54,7 +56,7 @@ export default function AuthGate() {
   }
 
   useEffect(() => {
-    const token = sessionStorage.getItem(TOKEN_KEY);
+    const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
     if (token) loadAccess(token).catch(() => { sessionStorage.removeItem(TOKEN_KEY); });
     return;
   }, []);
@@ -65,7 +67,8 @@ export default function AuthGate() {
       const response = await fetch(`${API_BASE}/api/v1/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ companyCode: companyCode.trim(), email: email.trim(), password }) });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error?.message || "Login nahi ho paya.");
-      sessionStorage.setItem(TOKEN_KEY, result.data.token);
+      sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY);
+      (rememberMe ? localStorage : sessionStorage).setItem(TOKEN_KEY, result.data.token);
       const access = (result.data.modules as ModuleAccess[]).filter(item => item.can_view).map(item => item.module_code);
       setModules(access);
       setSession({ token: result.data.token, companyName: result.data.company.name, fullName: result.data.user.fullName });
@@ -74,7 +77,7 @@ export default function AuthGate() {
     finally { setBusy(false); }
   }
 
-  function signOut() { sessionStorage.removeItem(TOKEN_KEY); setSession(null); setModules([]); setPassword(""); setScreen("choice"); }
+  function signOut() { sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY); setSession(null); setModules([]); setPassword(""); setScreen("choice"); }
 
   async function createFirstAdmin(event: FormEvent) {
     event.preventDefault();
