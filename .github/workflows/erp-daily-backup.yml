@@ -19,12 +19,16 @@ jobs:
       - name: Create database dump
         env:
           ERP_DATABASE_URL: ${{ secrets.ERP_DATABASE_URL }}
+          ERP_BACKUP_ENCRYPTION_KEY: ${{ secrets.ERP_BACKUP_ENCRYPTION_KEY }}
         run: |
           test -n "$ERP_DATABASE_URL" || { echo "Add ERP_DATABASE_URL as a GitHub Actions secret using the Neon database owner connection string." >&2; exit 1; }
+          test -n "$ERP_BACKUP_ENCRYPTION_KEY" || { echo "Add ERP_BACKUP_ENCRYPTION_KEY as a long random encryption passphrase." >&2; exit 1; }
           mkdir -p "$RUNNER_TEMP/erp-backup"
           stamp="$(date -u +%Y%m%dT%H%M%SZ)"
           pg_dump --format=custom --no-owner --no-acl "$ERP_DATABASE_URL" > "$RUNNER_TEMP/erp-backup/ab-erp-$stamp.dump"
-          sha256sum "$RUNNER_TEMP/erp-backup/ab-erp-$stamp.dump" > "$RUNNER_TEMP/erp-backup/ab-erp-$stamp.dump.sha256"
+          gpg --batch --yes --symmetric --cipher-algo AES256 --pinentry-mode loopback --passphrase "$ERP_BACKUP_ENCRYPTION_KEY" --output "$RUNNER_TEMP/erp-backup/ab-erp-$stamp.dump.gpg" "$RUNNER_TEMP/erp-backup/ab-erp-$stamp.dump"
+          rm -f "$RUNNER_TEMP/erp-backup/ab-erp-$stamp.dump"
+          sha256sum "$RUNNER_TEMP/erp-backup/ab-erp-$stamp.dump.gpg" > "$RUNNER_TEMP/erp-backup/ab-erp-$stamp.dump.gpg.sha256"
       - name: Store backup artifact
         uses: actions/upload-artifact@v4
         with:
