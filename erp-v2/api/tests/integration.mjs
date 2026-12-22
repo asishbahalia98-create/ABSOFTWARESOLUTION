@@ -124,6 +124,7 @@ try{
  assert.equal(approvedIssue.status,"approved");
  const executedIssue=await call("/approvals/"+gatedIssue.approvalId+"/execute","POST",{},approverToken);
  assert.equal(executedIssue.executed,true,"approved material issue must execute through the original endpoint");
+ await new Promise(resolve=>setTimeout(resolve,150));
  const approvedActivity=await call("/activity","GET",undefined,token);assert.ok(approvedActivity.some(x=>x.event_type==="approval.approved"));
  const finalApproval=(await call("/approvals","GET",undefined,token)).find(x=>x.id===gatedIssue.approvalId);
  assert.ok(finalApproval.executed_at);
