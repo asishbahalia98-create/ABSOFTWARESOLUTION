@@ -22,7 +22,12 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
 const passwordOk = (value: unknown): value is string =>
   typeof value === "string" && value.length >= 10 && value.length <= 200;
 
-app.disable("x-powered-by");
+type LoginAttempt = { windowStartedAt: number; failures: number; blockedUntil: number };
+const loginAttempts = new Map<string, LoginAttempt>();
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const MAX_LOGIN_FAILURES = 8;
+
+app.set("trust proxy", 1);\napp.disable("x-powered-by");
 app.use(helmet());
 app.use(cors({ origin: process.env.WEB_ORIGIN?.split(",") ?? false }));
 app.use(express.json({ limit: "1mb" }));
@@ -89,6 +94,19 @@ app.post("/api/v1/auth/login", async (req, res) => {
   if (typeof companyCode !== "string" || typeof email !== "string" || typeof password !== "string") {
     return res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "Company code, email and password are required" } });
   }
+  const attemptKey = [req.ip, companyCode.trim().toUpperCase(), email.trim().toLowerCase()].join("|");
+  const now = Date.now();
+  const previousAttempt = loginAttempts.get(attemptKey);
+  if (previousAttempt && previousAttempt.blockedUntil > now) {
+    const retryAfter = Math.max(1, Math.ceil((previousAttempt.blockedUntil - now) / 1000));
+    res.setHeader("Retry-After", String(retryAfter));
+    return res.status(429).json({ success: false, error: { code: "LOGIN_RATE_LIMITED", message: "Too many unsuccessful sign-in attempts. Please wait 15 minutes before trying again." } });
+  }
+  if (loginAttempts.size > 2000) {
+    for (const [key, value] of loginAttempts) {
+      if (now - value.windowStartedAt > LOGIN_WINDOW_MS && value.blockedUntil <= now) loginAttempts.delete(key);
+    }
+  }
   try {
     const result = await pool.query(
       `SELECT u.id AS user_id,u.full_name,u.email,u.password_hash,
@@ -106,8 +124,16 @@ app.post("/api/v1/auth/login", async (req, res) => {
     );
     const row = result.rows[0];
     if (!row?.password_hash || !(await bcrypt.compare(password, row.password_hash))) {
+      const current = loginAttempts.get(attemptKey);
+      const state = current && now - current.windowStartedAt < LOGIN_WINDOW_MS
+        ? current
+        : { windowStartedAt: now, failures: 0, blockedUntil: 0 };
+      state.failures += 1;
+      if (state.failures >= MAX_LOGIN_FAILURES) state.blockedUntil = now + LOGIN_WINDOW_MS;
+      loginAttempts.set(attemptKey, state);
       return res.status(401).json({ success: false, error: { code: "LOGIN_FAILED", message: "Company code, email or password is incorrect" } });
     }
+    loginAttempts.delete(attemptKey);
     await pool.query("UPDATE app_users SET last_login_at=now() WHERE id=$1", [row.user_id]);
     const moduleResult = await pool.query(
       `SELECT m.module_code,m.module_name,COALESCE(p.can_view,false) AS can_view,
