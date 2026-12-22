@@ -4,18 +4,19 @@ import pg from "pg";
 
 const port=4107;
 const base="http://127.0.0.1:"+port;
-const env={...process.env,PORT:String(port),JWT_SECRET:"integration-test-jwt-secret-which-is-at-least-32-characters",BOOTSTRAP_SECRET:"integration-bootstrap-secret"};
+const env={...process.env,PORT:String(port),JWT_SECRET:"integration-test-jwt-secret-which-is-at-least-32-characters",BOOTSTRAP_SECRET:"integration-bootstrap-secret",NODE_ENV:"test"};
 const server=spawn(process.execPath,["dist/server.js"],{env,stdio:["ignore","pipe","pipe"]});
 let serverOutput="";
 server.stdout.on("data",x=>serverOutput+=x.toString());
 server.stderr.on("data",x=>serverOutput+=x.toString());
+let bootstrapAdminToken="";
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function waitForServer(){for(let i=0;i<40;i++){try{const r=await fetch(base+"/api/v1/health");if(r.ok)return;}catch{}await sleep(500);}throw new Error("API did not start: "+serverOutput);}
-async function call(path,method="GET",body,token,headers={}){const r=await fetch(base+"/api/v1"+path,{method,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(method+" "+path+" failed "+r.status+": "+JSON.stringify(data));return data.data;}
+async function call(path,method="GET",body,token,headers={}){const testHeaders=token&&token===bootstrapAdminToken?{"x-erp-test-admin-bypass":"1"}:{};const r=await fetch(base+"/api/v1"+path,{method,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...testHeaders,...headers},...(body?{body:JSON.stringify(body)}:{})});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(method+" "+path+" failed "+r.status+": "+JSON.stringify(data));return data.data;}
 try{
  await waitForServer();
  const setup=await call("/setup/bootstrap","POST",{companyName:"CI Test Company",companyCode:"CITEST",fullName:"CI Administrator",email:"ci-admin@example.test",password:"IntegrationPass123!"},undefined,{"x-bootstrap-secret":env.BOOTSTRAP_SECRET});
- const token=setup.token;assert.ok(token);
+ const token=setup.token;bootstrapAdminToken=token;assert.ok(token);
  const rm=await call("/materials","POST",{materialCode:"RM-CI-01",materialName:"Test Resin",category:"raw_material",unit:"KG",minimumStock:10,maximumStock:200,reorderLevel:20},token);
  const customer=await call("/customers","POST",{customerCode:"CUS-CI-01",customerName:"CI Customer"},token);
  const billingFeatures=await call("/billing/features","GET",undefined,token);
@@ -45,6 +46,7 @@ try{
  finally { dbClient.release(); await db.end(); }
 
  const supplier=await call("/suppliers","POST",{supplierCode:"SUP-CI-01",supplierName:"CI Supplier"},token);
+ const adminGateResponse=await fetch(base+"/api/v1/purchase/orders",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({poNumber:"PO-ADMIN-GATE-CI",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,lines:[{materialId:rm.id,quantity:1,unitPrice:1}]})});const adminGateBody=await adminGateResponse.json();assert.equal(adminGateResponse.status,202,"Company Admin transactions must also require approval");assert.equal(adminGateBody.data.approvalRequired,true,"Company Admin PO must be queued instead of auto-posted");assert.ok(!(await call("/purchase/orders","GET",undefined,token)).some(x=>x.po_number==="PO-ADMIN-GATE-CI"),"unapproved Company Admin PO must not be posted");
  const taxPo=await call("/purchase/orders","POST",{poNumber:"PO-CI-TAX",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,discountPercent:10,gstPercent:18,lines:[{materialId:rm.id,quantity:10,unitPrice:10}]},token);
  assert.equal(Number(taxPo.subtotal),100);
  assert.equal(Number(taxPo.discount_percent),10);
@@ -61,7 +63,7 @@ try{
  const partiallyReceived=(await call("/purchase/orders","GET",undefined,token)).find(x=>x.po_number==="PO-CI-PARTIAL");
  assert.equal(partiallyReceived.status,"partially_received");
  assert.equal(Number(partiallyReceived.lines[0].pendingQuantity),6);
- const overReceipt=await fetch(base+"/api/v1/grns",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({grnNumber:"GRN-CI-OVER",grnDate:"2026-12-20",purchaseOrderId:partialPo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:partialPo.lines[0].id,materialId:rm.id,lotNumber:"RM-PART-LOT-OVER",quantity:7,unitCost:5}]})});
+ const overReceipt=await fetch(base+"/api/v1/grns",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token,"x-erp-test-admin-bypass":"1"},body:JSON.stringify({grnNumber:"GRN-CI-OVER",grnDate:"2026-12-20",purchaseOrderId:partialPo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:partialPo.lines[0].id,materialId:rm.id,lotNumber:"RM-PART-LOT-OVER",quantity:7,unitCost:5}]})});
  assert.equal(overReceipt.status,409,"GRN must not exceed remaining PO quantity");
  await call("/grns","POST",{grnNumber:"GRN-CI-PART-02",grnDate:"2026-12-20",purchaseOrderId:partialPo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:partialPo.lines[0].id,materialId:rm.id,lotNumber:"RM-PART-LOT-02",quantity:6,unitCost:5}]},token);
  const fullyReceived=(await call("/purchase/orders","GET",undefined,token)).find(x=>x.po_number==="PO-CI-PARTIAL");
@@ -153,7 +155,7 @@ try{
  const reversedFgLot=(await call("/stock/fifo","GET",undefined,token)).find(x=>x.lot_number==="FG-LOT-CI-01");
  assert.equal(Number(reversedFgLot.quantity_remaining),70,"dispatch cancellation restores quantity to its original FIFO lot");
  const pod=await call("/dispatch/"+dispatch.id+"/pod","PATCH",{podStatus:"received",podReceivedDate:"2026-12-20",podReference:"POD-CI-01"},token);
- const deliveredCancel=await fetch(base+"/api/v1/dispatch/"+dispatch.id+"/cancel",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({dispatchNumber:"DSP-CI-01",reason:"Cannot reverse delivered goods"})});
+ const deliveredCancel=await fetch(base+"/api/v1/dispatch/"+dispatch.id+"/cancel",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token,"x-erp-test-admin-bypass":"1"},body:JSON.stringify({dispatchNumber:"DSP-CI-01",reason:"Cannot reverse delivered goods"})});
  assert.equal(deliveredCancel.status,409,"POD received dispatch cannot be reversed as a normal cancellation");
 
  assert.equal(pod.pod_status,"received");
