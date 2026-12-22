@@ -2,7 +2,7 @@ name: ERP v2 build checks
 
 on:
   push:
-    branches: [erp-v2-development]
+    branches: [erp-v2-development, erp-v2-complete-improvements]
     paths:
       - "erp-v2/**"
       - ".github/workflows/erp-v2-ci.yml"
