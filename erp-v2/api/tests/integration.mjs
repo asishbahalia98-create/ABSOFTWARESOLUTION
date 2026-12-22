@@ -45,10 +45,22 @@ try{
  finally { dbClient.release(); await db.end(); }
 
  const supplier=await call("/suppliers","POST",{supplierCode:"SUP-CI-01",supplierName:"CI Supplier"},token);
- const grn=await call("/grns","POST",{grnNumber:"GRN-CI-01",grnDate:"2026-12-20",supplierId:supplier.id,lines:[{materialId:rm.id,lotNumber:"RM-LOT-CI-01",quantity:100,unitCost:5}]},token);
+ const basePo=await call("/purchase/orders","POST",{poNumber:"PO-CI-BASE",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,lines:[{materialId:rm.id,quantity:100,unitPrice:5}]},token);
+ const grn=await call("/grns","POST",{grnNumber:"GRN-CI-01",grnDate:"2026-12-20",purchaseOrderId:basePo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:basePo.lines[0].id,materialId:rm.id,lotNumber:"RM-LOT-CI-01",quantity:100,unitCost:5}]},token);
  assert.equal(grn.status,"posted");
+ const partialPo=await call("/purchase/orders","POST",{poNumber:"PO-CI-PARTIAL",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,lines:[{materialId:rm.id,quantity:10,unitPrice:5}]},token);
+ await call("/grns","POST",{grnNumber:"GRN-CI-PART-01",grnDate:"2026-12-20",purchaseOrderId:partialPo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:partialPo.lines[0].id,materialId:rm.id,lotNumber:"RM-PART-LOT-01",quantity:4,unitCost:5}]},token);
+ const partiallyReceived=(await call("/purchase/orders","GET",undefined,token)).find(x=>x.po_number==="PO-CI-PARTIAL");
+ assert.equal(partiallyReceived.status,"partially_received");
+ assert.equal(Number(partiallyReceived.lines[0].pendingQuantity),6);
+ const overReceipt=await fetch(base+"/api/v1/grns",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({grnNumber:"GRN-CI-OVER",grnDate:"2026-12-20",purchaseOrderId:partialPo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:partialPo.lines[0].id,materialId:rm.id,lotNumber:"RM-PART-LOT-OVER",quantity:7,unitCost:5}]})});
+ assert.equal(overReceipt.status,409,"GRN must not exceed remaining PO quantity");
+ await call("/grns","POST",{grnNumber:"GRN-CI-PART-02",grnDate:"2026-12-20",purchaseOrderId:partialPo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:partialPo.lines[0].id,materialId:rm.id,lotNumber:"RM-PART-LOT-02",quantity:6,unitCost:5}]},token);
+ const fullyReceived=(await call("/purchase/orders","GET",undefined,token)).find(x=>x.po_number==="PO-CI-PARTIAL");
+ assert.equal(fullyReceived.status,"received");
+ assert.equal(Number(fullyReceived.lines[0].pendingQuantity),0);
  const machine=await call("/machines","POST",{machineCode:"M-CI-01",machineName:"Test Press",status:"idle"},token);
- const grnQa=(await call("/qa/queue","GET",undefined,token)).find(x=>x.source_type==="grn_incoming");
+ const grnQa=(await call("/qa/queue","GET",undefined,token)).find(x=>x.source_type==="grn_incoming"&&x.document_number==="GRN-CI-01");
  await call("/qa/items/"+grnQa.id+"/inspect","PATCH",{inspectionNumber:"QA-GRN-CI-01",inspectionDate:"2026-12-20",acceptedQuantity:100,rejectedQuantity:0,result:"pass",locationCode:"RM-WH",inspectorName:"CI QA"},token);
  const issue=await call("/issues","POST",{issueNumber:"ISS-CI-01",issueDate:"2026-12-20",issueTo:"Test production",machineId:machine.id,lines:[{materialId:rm.id,quantity:5}]},token);
  assert.ok(issue.allocations.length);
@@ -137,7 +149,7 @@ try{
  await call("/approvals/"+gatedPo.approvalId+"/decision","POST",{decision:"approved",note:"CI PO approval"},approverToken);
  const postedPo=await call("/approvals/"+gatedPo.approvalId+"/execute","POST",{},approverToken);assert.equal(postedPo.executed,true);
  const poAfter=await call("/purchase/orders","GET",undefined,requesterToken);assert.ok(poAfter.some(x=>x.po_number==="PO-APPROVAL-CI-01"));
- const gatedGrn=await call("/grns","POST",{grnNumber:"GRN-APPROVAL-CI-01",grnDate:"2026-12-20",supplierId:supplier.id,lines:[{materialId:rm.id,lotNumber:"RM-APPROVAL-CI-01",quantity:10,unitCost:6}]},requesterToken);
+ const gatedGrn=await call("/grns","POST",{grnNumber:"GRN-APPROVAL-CI-01",grnDate:"2026-12-20",purchaseOrderId:postedPo.result.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:postedPo.result.lines[0].id,materialId:rm.id,lotNumber:"RM-APPROVAL-CI-01",quantity:10,unitCost:4}]},requesterToken);
  assert.equal(gatedGrn.approvalRequired,true,"GRN receipt posting must wait for purchase approval");
  const grnStillAbsent=await call("/grns","GET",undefined,requesterToken);assert.ok(!grnStillAbsent.some(x=>x.grn_number==="GRN-APPROVAL-CI-01"));
  await call("/approvals/"+gatedGrn.approvalId+"/decision","POST",{decision:"approved",note:"CI GRN approval"},approverToken);
