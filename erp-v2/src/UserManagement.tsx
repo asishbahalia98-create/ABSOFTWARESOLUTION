@@ -32,14 +32,14 @@ export default function UserManagement({ token }: { token: string }) {
       ]);
       const userData = await userResponse.json();
       const moduleData = await moduleResponse.json();
-      if (!userResponse.ok) throw new Error(userData.error?.message || "User list load nahi hui.");
-      if (!moduleResponse.ok) throw new Error(moduleData.error?.message || "Module list load nahi hui.");
+      if (!userResponse.ok) throw new Error(userData.error?.message || "Unable to load the user list.");
+      if (!moduleResponse.ok) throw new Error(moduleData.error?.message || "Unable to load the module list.");
       setUsers(userData.data || []);
       const available = (moduleData.data || []).filter((m: ModuleAccess) => m.module_code !== "user_management" && m.module_code !== "company_settings");
       setModules(available);
       setPermissions(available.map((m: ModuleAccess) => emptyPermission(m.module_code)));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Server se connect nahi ho paya.");
+      setError(err instanceof Error ? err.message : "Unable to connect to the server.");
     } finally { setLoading(false); }
   }
 
@@ -51,18 +51,18 @@ export default function UserManagement({ token }: { token: string }) {
       : item));
   }
 
-  async function deleteUser(user:CompanyUser){if(user.role_code!=="sub_user"||!window.confirm(user.full_name+" ka company access deactivate karna hai?"))return;setError("");setMessage("");try{const response=await fetch(`${API_BASE}/api/v1/users/${user.company_user_id}`,{method:"DELETE",headers});const result=await response.json();if(!response.ok)throw new Error(result.error?.message||"User deactivate nahi hua.");setMessage("Sub-user access deactivate ho gaya.");await load();}catch(e){setError(e instanceof Error?e.message:"User delete failed");}}
+  async function deleteUser(user:CompanyUser){if(user.role_code!=="sub_user"||!window.confirm(user.full_name+" 's company access?"))return;setError("");setMessage("");try{const response=await fetch(`${API_BASE}/api/v1/users/${user.company_user_id}`,{method:"DELETE",headers});const result=await response.json();if(!response.ok)throw new Error(result.error?.message||"Unable to deactivate the user.");setMessage("Sub-user access deactivated.");await load();}catch(e){setError(e instanceof Error?e.message:"User delete failed");}}
   async function editUser(user: CompanyUser) {
     setError(""); setMessage("");
     try {
       const response = await fetch(`${API_BASE}/api/v1/users/${user.company_user_id}/permissions`, { headers });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error?.message || "Permissions load nahi hui.");
+      if (!response.ok) throw new Error(result.error?.message || "Unable to load permissions.");
       setEditingUser(user);
       setName(user.full_name); setEmail(user.email); setPassword("");
       setPermissions((result.data || []).map((item: any) => ({ moduleCode: item.module_code, view: item.can_view === true, create: item.can_create === true, edit: item.can_edit === true, approve: item.can_approve === true, export: item.can_export === true, delete: item.can_delete === true })));
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (err) { setError(err instanceof Error ? err.message : "Permissions load nahi hui."); }
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to load permissions."); }
   }
 
   function cancelEdit() {
@@ -77,37 +77,37 @@ export default function UserManagement({ token }: { token: string }) {
         ? await fetch(`${API_BASE}/api/v1/users/${editingUser.company_user_id}/permissions`, { method: "PUT", headers, body: JSON.stringify({ permissions: permissions.filter(p => p.view) }) })
         : await fetch(`${API_BASE}/api/v1/users`, { method: "POST", headers, body: JSON.stringify({ fullName: name.trim(), email: email.trim(), password, permissions: permissions.filter(p => p.view) }) });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error?.message || (editingUser ? "Permissions update nahi hui." : "Sub-user create nahi hua."));
-      setMessage(editingUser ? "User permissions update ho gayi." : "Sub-user create ho gaya. User company code, email aur diye gaye password se login kar sakta hai.");
+      if (!response.ok) throw new Error(result.error?.message || (editingUser ? "Unable to update permissions." : "Unable to create the sub-user."));
+      setMessage(editingUser ? "User permissions updated." : "Sub-user created. The user can sign in with the company code, email, and assigned password.");
       cancelEdit(); await load();
-    } catch (err) { setError(err instanceof Error ? err.message : "User save nahi hua."); }
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to save the user."); }
     finally { setSaving(false); }
   }
 
   async function resetPassword(user: CompanyUser) {
     if (user.role_code !== "sub_user" || user.status !== "active") return;
-    const next = window.prompt(user.full_name + " ke liye naya password (minimum 10 characters):");
+    const next = window.prompt(user.full_name + " 's new password (minimum 10 characters):");
     if (!next) return;
-    if (next.length < 10) { setError("Password kam se kam 10 characters ka hona chahiye."); return; }
+    if (next.length < 10) { setError("Password must contain at least 10 characters."); return; }
     try {
       const response = await fetch(`${API_BASE}/api/v1/users/${user.company_user_id}/reset-password`, { method: "POST", headers, body: JSON.stringify({ newPassword: next }) });
-      const result = await response.json(); if (!response.ok) throw new Error(result.error?.message || "Password reset nahi hua.");
-      setMessage(user.full_name + " ka password reset ho gaya."); setError("");
+      const result = await response.json(); if (!response.ok) throw new Error(result.error?.message || "Unable to reset the password.");
+      setMessage(user.full_name + " 's password has been reset."); setError("");
     } catch (e) { setError(e instanceof Error ? e.message : "Password reset failed"); }
   }
 
   async function setUserStatus(user: CompanyUser, status: "active" | "inactive") {
-    if (user.role_code !== "sub_user" || !window.confirm(user.full_name + " ka access " + (status === "active" ? "activate" : "deactivate") + " karna hai?")) return;
+    if (user.role_code !== "sub_user" || !window.confirm(user.full_name + " 's access " + (status === "active" ? "activate" : "deactivate") + " karna hai?")) return;
     try {
       const response = await fetch(`${API_BASE}/api/v1/users/${user.company_user_id}/status`, { method: "PATCH", headers, body: JSON.stringify({ status }) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error?.message || "User status update nahi hua.");
-      setMessage(user.full_name + " ka access " + status + " ho gaya."); setError(""); await load();
+      setMessage(user.full_name + " 's access " + status + " updated successfully."); setError(""); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "User status update failed"); }
   }
 
   return <div className="user-management-page">
     <section className="panel" style={{ padding: 24, marginBottom: 20 }}>
-      <div className="panel-head"><div><h3>{editingUser ? `Edit permissions: ${editingUser.full_name}` : "Company User Master"}</h3><p>Apni company ke sub-users create kijiye aur unke module permissions set kijiye.</p></div><button className="outline-btn" onClick={() => void load()}>Refresh</button></div>
+      <div className="panel-head"><div><h3>{editingUser ? `Edit permissions: ${editingUser.full_name}` : "Company User Master"}</h3><p>Create sub-users for your company and configure their module permissions.</p></div><button className="outline-btn" onClick={() => void load()}>Refresh</button></div>
       {error && <p role="alert" style={{ color: "#c0394b" }}>{error}</p>}
       {message && <p role="status" style={{ color: "#16836e" }}>{message}</p>}
       <form onSubmit={createUser} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 14, marginTop: 18 }}>
@@ -116,7 +116,7 @@ export default function UserManagement({ token }: { token: string }) {
         <label>Initial password<input type="password" minLength={10} value={password} onChange={e => setPassword(e.target.value)} required placeholder="At least 10 characters" /></label></>}
         <div style={{ gridColumn: "1 / -1" }}>
           <h4 style={{ marginBottom: 8 }}>Module permissions</h4>
-          <p style={{ marginTop: 0, color: "#718096", fontSize: 13 }}>Har module ke liye View, Create, Edit, Approve aur Export alag select kar sakte hain. User Management access sirf Company Admin ke paas rahega.</p>
+          <p style={{ marginTop: 0, color: "#718096", fontSize: 13 }}>You can configure View, Create, Edit, Approve, and Export permissions separately for each module. Only the Company Administrator can access User Management.</p>
           <div style={{ overflowX: "auto" }}><table><thead><tr><th>Module</th><th>View</th><th>Create</th><th>Edit</th><th>Approve</th><th>Export</th><th>Delete</th></tr></thead><tbody>
             {modules.map(module => {
               const permission = permissions.find(p => p.moduleCode === module.module_code) || emptyPermission(module.module_code);
@@ -131,7 +131,7 @@ export default function UserManagement({ token }: { token: string }) {
       <div className="panel-head"><div><h3>Existing company users</h3><p>Company-wise user list</p></div><span>{users.length} user(s)</span></div>
       {loading ? <p>Loading users...</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>
         {users.map(user => <tr key={user.company_user_id}><td><b>{user.full_name}</b></td><td>{user.email}</td><td>{user.role_code}</td><td>{user.status}</td><td>{new Date(user.created_at).toLocaleDateString("en-IN")}</td><td>{user.role_code === "sub_user" ? <><button type="button" className="outline-btn" onClick={() => void editUser(user)}>Edit access</button> {user.status === "active" && <><button type="button" className="outline-btn" onClick={() => void resetPassword(user)}>Reset password</button><button type="button" className="outline-btn" onClick={() => void setUserStatus(user,"inactive")}>Deactivate</button></>} {user.status !== "active" && <button type="button" className="outline-btn" onClick={() => void setUserStatus(user,"active")}>Reactivate</button>}</> : <span>Admin · Protected</span>}</td></tr>)}
-        {!users.length && <tr><td colSpan={6}>Abhi koi company user record nahi mila.</td></tr>}
+        {!users.length && <tr><td colSpan={6}>No company user records found.</td></tr>}
       </tbody></table></div>}
     </section>
   </div>;
