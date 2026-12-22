@@ -210,3 +210,8 @@ The Compose stack is a self-hosted development deployment baseline, not a produc
 - Production/Dispatch/Finance API coverage, dedicated PDF generation, browser end-to-end coverage, independent security review, and mobile clients must be considered incomplete until separately demonstrated. Do not migrate or connect the legacy Appwrite production database to this V2 schema.
 
 No live service was deployed by this change. Do not treat CI's temporary PostgreSQL container as a persistent database or a recoverable customer-data backup.
+
+
+## Manufacturing approvals, audit and notifications
+
+High-impact Material Issue (including PPC requisition issue), Production Return, QA Rejection, and Dispatch submissions from non-admin users are held as pending approval requests. The approval inbox enforces separation of duties; a different authorized approver executes the original transaction after approval. Successful API mutations are appended to the company-scoped activity log. The notification center surfaces pending approvals, low-stock materials, overdue PPC plans, and aged pending PODs.
