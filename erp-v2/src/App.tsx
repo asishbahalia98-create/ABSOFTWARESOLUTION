@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import UserManagement from "./UserManagement";
-import InventoryWorkspace from "./InventoryWorkspace";
-import { PurchaseOrderWorkspace, StockAdjustmentWorkspace } from "./PurchaseStockWorkspaces";
-import ProductionWorkspace from "./ProductionWorkspace";
-import OperationsWorkspace from "./OperationsWorkspace";
-import DashboardWorkspace from "./DashboardWorkspace";
-import FinishedGoodsWorkspace from "./FinishedGoodsWorkspace";
-import PPCWorkspace from "./PPCWorkspace";
-import BillingWorkspace from "./BillingWorkspace";
-import ApprovalWorkspace from "./ApprovalWorkspace";
-import NotificationCenter from "./NotificationCenter";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+const UserManagement = lazy(() => import("./UserManagement"));
+const InventoryWorkspace = lazy(() => import("./InventoryWorkspace"));
+const PurchaseOrderWorkspace = lazy(() => import("./PurchaseStockWorkspaces").then(m => ({default:m.PurchaseOrderWorkspace})));
+const StockAdjustmentWorkspace = lazy(() => import("./PurchaseStockWorkspaces").then(m => ({default:m.StockAdjustmentWorkspace})));
+const ProductionWorkspace = lazy(() => import("./ProductionWorkspace"));
+const OperationsWorkspace = lazy(() => import("./OperationsWorkspace"));
+const DashboardWorkspace = lazy(() => import("./DashboardWorkspace"));
+const FinishedGoodsWorkspace = lazy(() => import("./FinishedGoodsWorkspace"));
+const PPCWorkspace = lazy(() => import("./PPCWorkspace"));
+const BillingWorkspace = lazy(() => import("./BillingWorkspace"));
+const ApprovalWorkspace = lazy(() => import("./ApprovalWorkspace"));
+const NotificationCenter = lazy(() => import("./NotificationCenter"));
 import BrandLogo from "./BrandLogo";
 const API=(import.meta.env.VITE_API_BASE_URL??"").replace(/\/$/,"");
 import {
@@ -129,14 +130,16 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
         <header className="topbar">
           <div className="top-left"><button className="icon-btn mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Open menu"><Menu/></button><div className="crumb">Workspace <span>/</span> <b>{active}</b></div></div>
           <div className="topbar-company-brand"><BrandLogo size={34}/><div><b>AB SOFTWARE SOLUTION</b><span>{companyName || "Company Workspace"}</span></div></div>
-          <div className="top-actions"><div className="search-global"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter" && globalMatches[0]){setActive(globalMatches[0].label);setSearch("");setSidebarOpen(false);}}} placeholder="Search modules · Enter to open"/></div><NotificationCenter token={token}/><span className="language" title="Application language">EN</span><button className="outline-btn" onClick={()=>{setPasswordModal(true);setPasswordError("");setPasswordMessage("");}}>Change password</button><button className="outline-btn" onClick={onLogout}>Log out</button></div>
+          <div className="top-actions"><div className="search-global"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter" && globalMatches[0]){setActive(globalMatches[0].label);setSearch("");setSidebarOpen(false);}}} placeholder="Search modules · Enter to open"/></div><Suspense fallback={<span className="notification-loading" aria-hidden="true"/>}><NotificationCenter token={token}/></Suspense><span className="language" title="Application language">EN</span><button className="outline-btn" onClick={()=>{setPasswordModal(true);setPasswordError("");setPasswordMessage("");}}>Change password</button><button className="outline-btn" onClick={onLogout}>Log out</button></div>
         </header>
 
         <div className="content">
           <div className="page-heading"><div><div className="eyebrow">MANUFACTURING INTELLIGENCE</div><h1>{active === "Dashboard" ? "Business overview" : active}</h1><p>Monitor inventory, production and dispatch performance.</p></div><div className="heading-actions"><button className="outline-btn" onClick={()=>window.print()}><FileText size={16}/> Export / Print PDF</button></div></div>
           
 
+          <Suspense fallback={<section className="panel workspace-loading" role="status">Loading workspace…</section>}>
           {active === "Purchase Orders" ? <PurchaseOrderWorkspace token={token} /> : active === "Stock Adjustments" ? <StockAdjustmentWorkspace token={token} /> : active === "Invoicing" ? <BillingWorkspace token={token} /> : active === "Approvals & Activity" ? <ApprovalWorkspace token={token} /> : active === "User Management" ? <UserManagement token={token} /> : active === "Finished Goods" ? <FinishedGoodsWorkspace token={token} onNavigate={setActive} /> : active === "Inventory" || active === "Purchase" ? <InventoryWorkspace token={token} mode={active} /> : active === "Production" ? <><PPCWorkspace token={token} initialTab="Production Entry" /><ProductionWorkspace token={token} hideEntry /></> : active === "PPC" ? <PPCWorkspace token={token} /> : ["Dispatch & POD","Daily Tasks","Quality Control","Machines","Sales","Finance & Accounts","Reports","Masters","Company Settings"].includes(active) ? <OperationsWorkspace token={token} mode={active} companyName={companyName} userName={userName} /> : active === "Dashboard" ? <DashboardWorkspace token={token} companyName={companyName} userName={userName} onNavigate={setActive} /> : <section className="panel module-placeholder"><div className="placeholder-icon"><Layers3 size={25}/></div><h2>{active}</h2><p>This module is included in the approved ERP scope. Its forms, validations, database connection and workflow are part of the upcoming implementation stages.</p><div className="placeholder-tags"><span>Company scoped</span><span>Role permissions</span><span>Audit trail</span></div></section>}
+          </Suspense>
           <footer>© 2026 AB Software Solution. All rights reserved. <span>ERP V2 · Company Workspace</span></footer>
         </div>
       </main>
