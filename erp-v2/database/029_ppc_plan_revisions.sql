@@ -13,4 +13,4 @@ ALTER TABLE ppc_plans DROP CONSTRAINT IF EXISTS ppc_plans_status_check;
 ALTER TABLE ppc_plans ADD CONSTRAINT ppc_plans_status_check
  CHECK(status IN ('planned','requisitioned','partially_issued','issued','production_started','qa_pending','completed','cancelled','superseded'));
 CREATE INDEX IF NOT EXISTS ppc_plans_revision_history_idx
- ON ppc_plans(company_id,COALESCE(revision_of_plan_id,id),revision_no DESC);
+ ON ppc_plans(company_id,(COALESCE(revision_of_plan_id,id)),revision_no DESC);
