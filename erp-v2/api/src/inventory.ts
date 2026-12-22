@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import { requirePermission } from "./auth.js";
 
 type AuthMiddleware = (req: Request, res: Response, next: NextFunction) => unknown;
-type InventoryRequest = Request & { auth?: { companyId: string; userId: string } };
+type InventoryRequest = Request & { auth?: { companyId: string; userId: string; roleCode: string } };
 
 async function inCompanyTransaction<T>(pool: Pool, companyId: string, work: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
@@ -145,12 +145,13 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       const companyId = identity(req).companyId;
       const data = await inCompanyTransaction(pool, companyId, async client => {
         const result = await client.query(
-          `SELECT g.id,g.grn_number,g.grn_date,g.supplier_invoice_no,g.supplier_invoice_date,g.status,g.remarks,
+          `SELECT g.id,g.grn_number,g.grn_date,g.purchase_order_id,po.po_number,g.supplier_invoice_no,g.supplier_invoice_date,g.status,g.remarks,
                   s.supplier_code,s.supplier_name,
                   COALESCE(json_agg(json_build_object('lineId',l.id,'materialCode',m.material_code,'materialName',m.material_name,
                     'lotNumber',l.lot_number,'quantity',l.quantity_received,'unitCost',l.unit_cost,'unit',m.unit,'qaStatus',COALESCE(qw.status,'pending'),'warehouseCode',sl.location_code))
                     FILTER (WHERE l.id IS NOT NULL),'[]'::json) AS lines
            FROM grn_headers g JOIN suppliers s ON s.id=g.supplier_id AND s.company_id=g.company_id
+           LEFT JOIN purchase_order_headers po ON po.id=g.purchase_order_id AND po.company_id=g.company_id
            LEFT JOIN grn_lines l ON l.grn_id=g.id AND l.company_id=g.company_id
            LEFT JOIN materials m ON m.id=l.material_id AND m.company_id=l.company_id
             LEFT JOIN qa_work_items qw ON qw.company_id=l.company_id AND qw.source_type='grn_incoming' AND qw.source_line_id=l.id
@@ -165,16 +166,16 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
   });
 
   router.post("/grns", auth, requirePermission(pool, "purchase", "create"), async (req, res) => {
-    const { grnNumber, grnDate, supplierId, supplierInvoiceNo = null, supplierInvoiceDate = null, remarks = null, lines } = req.body ?? {};
+    const { grnNumber, grnDate, purchaseOrderId, supplierId, supplierInvoiceNo = null, supplierInvoiceDate = null, remarks = null, lines } = req.body ?? {};
     if (!textValue(grnNumber, 60) || typeof grnDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(grnDate) ||
-        !uuidPattern.test(supplierId) || !Array.isArray(lines) || lines.length < 1 || lines.length > 100 ||
+        !uuidPattern.test(purchaseOrderId) || !uuidPattern.test(supplierId) || !Array.isArray(lines) || lines.length < 1 || lines.length > 100 ||
         (supplierInvoiceNo !== null && !textValue(supplierInvoiceNo, 80)) ||
         (supplierInvoiceDate !== null && (typeof supplierInvoiceDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(supplierInvoiceDate))) ||
         (remarks !== null && typeof remarks !== "string")) {
       return res.status(400).json({ success: false, error: { code: "INVALID_GRN", message: "Enter GRN number, date, supplier and at least one valid item line" } });
     }
     for (const line of lines) {
-      if (typeof line?.materialId !== "string" || !uuidPattern.test(line.materialId) || !textValue(line?.lotNumber, 80) ||
+      if (typeof line?.materialId !== "string" || !uuidPattern.test(line.materialId) || !uuidPattern.test(line?.purchaseOrderLineId) || !textValue(line?.lotNumber, 80) ||
           !positiveNumber(line?.quantity) || !nonNegativeNumber(line?.unitCost)) {
         return res.status(400).json({ success: false, error: { code: "INVALID_GRN_LINE", message: "Each GRN line needs a material, lot number, positive quantity and non-negative unit cost" } });
       }
@@ -183,6 +184,21 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       const companyId = identity(req).companyId;
       const actorId = identity(req).userId;
       const data = await inCompanyTransaction(pool, companyId, async client => {
+        const po = (await client.query("SELECT id,supplier_id,status FROM purchase_order_headers WHERE company_id=$1 AND id=$2 FOR UPDATE", [companyId, purchaseOrderId])).rows[0];
+        if (!po || po.status === "cancelled" || po.status === "received") { const e:any = new Error("PURCHASE_ORDER_NOT_RECEIVABLE"); e.code = "PURCHASE_ORDER_NOT_RECEIVABLE"; throw e; }
+        if (po.supplier_id !== supplierId) { const e:any = new Error("PURCHASE_ORDER_SUPPLIER_MISMATCH"); e.code = "PURCHASE_ORDER_SUPPLIER_MISMATCH"; throw e; }
+        const requestedByLine = new Map<string, number>();
+        for (const line of lines) requestedByLine.set(line.purchaseOrderLineId, (requestedByLine.get(line.purchaseOrderLineId) ?? 0) + Number(line.quantity));
+        const poLines = (await client.query(`SELECT pol.id,pol.material_id,pol.quantity,pol.unit_price,
+          COALESCE((SELECT SUM(gl.quantity_received) FROM grn_lines gl JOIN grn_headers gh ON gh.id=gl.grn_id AND gh.company_id=gl.company_id WHERE gl.company_id=pol.company_id AND gl.purchase_order_line_id=pol.id AND gh.status<>'cancelled'),0) received_quantity
+          FROM purchase_order_lines pol WHERE pol.company_id=$1 AND pol.purchase_order_id=$2 AND pol.id=ANY($3::uuid[]) FOR UPDATE OF pol`,
+          [companyId,purchaseOrderId,Array.from(requestedByLine.keys())])).rows;
+        if (poLines.length !== requestedByLine.size) { const e:any = new Error("PURCHASE_ORDER_LINE_INVALID"); e.code = "PURCHASE_ORDER_LINE_INVALID"; throw e; }
+        for (const poLine of poLines) {
+          const requested = requestedByLine.get(poLine.id) ?? 0;
+          if (lines.some((line:any)=>line.purchaseOrderLineId===poLine.id && line.materialId!==poLine.material_id)) { const e:any = new Error("PURCHASE_ORDER_MATERIAL_MISMATCH"); e.code = "PURCHASE_ORDER_MATERIAL_MISMATCH"; throw e; }
+          if (Number(poLine.received_quantity) + requested > Number(poLine.quantity) + 0.0005) { const e:any = new Error("PURCHASE_ORDER_OVER_RECEIPT"); e.code = "PURCHASE_ORDER_OVER_RECEIPT"; e.remaining = Math.max(0,Number(poLine.quantity)-Number(poLine.received_quantity)); e.requested = requested; throw e; }
+        }
         if (supplierInvoiceNo) {
           const invoiceKey = String(supplierInvoiceNo).trim().toUpperCase();
           await client.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",[companyId,supplierId+":"+invoiceKey]);
@@ -198,15 +214,15 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
           }
         }
         const header = await client.query(
-          "INSERT INTO grn_headers(company_id,grn_number,grn_date,supplier_id,supplier_invoice_no,supplier_invoice_date,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,'posted',$8) RETURNING id,grn_number,grn_date,status",
-          [companyId, grnNumber.trim().toUpperCase(), grnDate, supplierId, supplierInvoiceNo, supplierInvoiceDate, remarks, actorId]
+          "INSERT INTO grn_headers(company_id,grn_number,grn_date,purchase_order_id,supplier_id,supplier_invoice_no,supplier_invoice_date,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'posted',$9) RETURNING id,grn_number,grn_date,purchase_order_id,status",
+          [companyId, grnNumber.trim().toUpperCase(), grnDate, purchaseOrderId, supplierId, supplierInvoiceNo, supplierInvoiceDate, remarks, actorId]
         );
         const createdLines = [];
         for (let index = 0; index < lines.length; index++) {
           const line = lines[index];
           const inserted = await client.query(
-            "INSERT INTO grn_lines(company_id,grn_id,line_no,material_id,lot_number,quantity_received,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,material_id,lot_number,quantity_received,unit_cost",
-            [companyId, header.rows[0].id, index + 1, line.materialId, line.lotNumber.trim(), line.quantity, line.unitCost]
+            "INSERT INTO grn_lines(company_id,grn_id,line_no,material_id,purchase_order_line_id,lot_number,quantity_received,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,material_id,lot_number,quantity_received,unit_cost",
+            [companyId, header.rows[0].id, index + 1, line.materialId, line.purchaseOrderLineId, line.lotNumber.trim(), line.quantity, line.unitCost]
           );
           const row = inserted.rows[0];
           const lot = await client.query(
@@ -219,11 +235,21 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
           );
           createdLines.push({ id: row.id, lotId: lot.rows[0].id, lotNumber: row.lot_number, quantity: row.quantity_received });
         }
+        await client.query(`UPDATE purchase_order_headers h SET status=CASE
+          WHEN EXISTS(SELECT 1 FROM purchase_order_lines pol WHERE pol.company_id=h.company_id AND pol.purchase_order_id=h.id
+            AND COALESCE((SELECT SUM(gl.quantity_received) FROM grn_lines gl JOIN grn_headers gh ON gh.id=gl.grn_id AND gh.company_id=gl.company_id WHERE gl.company_id=pol.company_id AND gl.purchase_order_line_id=pol.id AND gh.status<>'cancelled'),0) + 0.0005 < pol.quantity)
+          THEN CASE WHEN EXISTS(SELECT 1 FROM grn_lines gl JOIN grn_headers gh ON gh.id=gl.grn_id AND gh.company_id=gl.company_id JOIN purchase_order_lines pol ON pol.id=gl.purchase_order_line_id AND pol.company_id=gl.company_id WHERE gl.company_id=h.company_id AND pol.purchase_order_id=h.id AND gh.status<>'cancelled') THEN 'partially_received' ELSE 'approved' END
+          ELSE 'received' END WHERE h.company_id=$1 AND h.id=$2`,[companyId,purchaseOrderId]);
         return { ...header.rows[0], lines: createdLines };
       });
       return res.status(201).json({ success: true, data });
     } catch (error) {
       const duplicate = error as {code?:string;existingGrnNumber?:string};
+      if (duplicate.code === "PURCHASE_ORDER_NOT_RECEIVABLE") return res.status(409).json({success:false,error:{code:duplicate.code,message:"Purchase Order is not open for receipt"}});
+      if (duplicate.code === "PURCHASE_ORDER_SUPPLIER_MISMATCH") return res.status(400).json({success:false,error:{code:duplicate.code,message:"GRN supplier must match the selected Purchase Order"}});
+      if (duplicate.code === "PURCHASE_ORDER_LINE_INVALID") return res.status(400).json({success:false,error:{code:duplicate.code,message:"One or more selected PO lines do not belong to this Purchase Order"}});
+      if (duplicate.code === "PURCHASE_ORDER_MATERIAL_MISMATCH") return res.status(400).json({success:false,error:{code:duplicate.code,message:"GRN material must match its selected Purchase Order line"}});
+      if (duplicate.code === "PURCHASE_ORDER_OVER_RECEIPT") return res.status(409).json({success:false,error:{code:duplicate.code,message:"GRN quantity exceeds the Purchase Order's remaining quantity",remaining:duplicate.remaining,requested:duplicate.requested}});
       if (duplicate.code === "DUPLICATE_SUPPLIER_INVOICE") {
         return res.status(409).json({success:false,error:{code:duplicate.code,message:"This supplier invoice is already recorded in GRN "+duplicate.existingGrnNumber+". Add all material and lot lines under that single GRN; duplicate invoice GRN is blocked.",existingGrnNumber:duplicate.existingGrnNumber}});
       }
