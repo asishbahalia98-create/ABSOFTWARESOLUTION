@@ -77,7 +77,7 @@ export default function AuthGate() {
     finally { setBusy(false); }
   }
 
-  function signOut() { sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY); setSession(null); setModules([]); setPassword(""); setScreen("choice"); }
+  function signOut() { sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY); setSession(null); setModules([]); setPassword(""); setScreen("login"); }
 
   async function createFirstAdmin(event: FormEvent) {
     event.preventDefault();
