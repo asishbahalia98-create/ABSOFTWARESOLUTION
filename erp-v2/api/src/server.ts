@@ -112,13 +112,14 @@ app.post("/api/v1/auth/login", async (req, res) => {
     const moduleResult = await pool.query(
       `SELECT m.module_code,m.module_name,COALESCE(p.can_view,false) AS can_view,
               COALESCE(p.can_create,false) AS can_create,COALESCE(p.can_edit,false) AS can_edit,
-              COALESCE(p.can_approve,false) AS can_approve,COALESCE(p.can_export,false) AS can_export
+              COALESCE(p.can_approve,false) AS can_approve,COALESCE(p.can_export,false) AS can_export,
+              COALESCE(p.can_delete,false) AS can_delete
        FROM modules m LEFT JOIN role_module_permissions p ON p.module_id=m.id AND p.role_id=$1
        ORDER BY m.module_name`,
       [row.role_id]
     );
     const modules = row.role_code === "company_admin"
-      ? moduleResult.rows.map(item => ({ ...item, can_view: true, can_create: true, can_edit: true, can_approve: true, can_export: true }))
+      ? moduleResult.rows.map(item => ({ ...item, can_view: true, can_create: true, can_edit: true, can_approve: true, can_export: true, can_delete: true }))
       : moduleResult.rows.filter(item => item.module_code !== "user_management" && item.module_code !== "company_settings");
     const token = issueToken({ userId: row.user_id, companyId: row.company_id, companyUserId: row.company_user_id, roleId: row.role_id, roleCode: row.role_code });
     return res.json({ success: true, data: { token, user: { id: row.user_id, fullName: row.full_name, email: row.email, role: row.role_code }, company: { id: row.company_id, code: row.company_code, name: row.company_name }, modules } });
@@ -169,6 +170,21 @@ app.get("/api/v1/access/modules", auth, async (req, res) => {
 
 app.use("/api/v1", auth, createAuditMiddleware(pool), createWorkflowApprovalGate(pool));
 
+
+app.post("/api/v1/auth/change-password",auth,async(req,res)=>{
+ const {currentPassword,newPassword}=req.body??{};
+ if(typeof currentPassword!=="string"||!passwordOk(newPassword))return res.status(400).json({success:false,error:{code:"INVALID_PASSWORD",message:"Current password and a new password of at least 10 characters are required"}});
+ try{const current=await pool.query("SELECT password_hash FROM app_users WHERE id=$1 AND status='active'",[req.auth!.userId]);if(!current.rowCount||!current.rows[0].password_hash||!(await bcrypt.compare(currentPassword,current.rows[0].password_hash)))return res.status(401).json({success:false,error:{code:"CURRENT_PASSWORD_INVALID",message:"Current password is incorrect"}});await pool.query("UPDATE app_users SET password_hash=$1 WHERE id=$2",[await bcrypt.hash(newPassword,12),req.auth!.userId]);return res.json({success:true,data:{changed:true}});}catch{return res.status(500).json({success:false,error:{code:"PASSWORD_CHANGE_FAILED",message:"Unable to change password"}});}
+});
+app.post("/api/v1/users/:companyUserId/reset-password",auth,requirePermission(pool,"user_management","edit"),async(req,res)=>{
+ const {newPassword}=req.body??{};if(!uuidPattern.test(String(req.params.companyUserId))||!passwordOk(newPassword))return res.status(400).json({success:false,error:{code:"INVALID_RESET",message:"Select a valid sub-user and enter a password of at least 10 characters"}});
+ try{const target=await pool.query(`SELECT cu.user_id FROM company_users cu JOIN roles r ON r.id=cu.role_id AND r.company_id=cu.company_id WHERE cu.id=$1 AND cu.company_id=$2 AND cu.status='active' AND r.role_code='sub_user'`,[req.params.companyUserId,req.auth!.companyId]);if(!target.rowCount)return res.status(404).json({success:false,error:{code:"USER_NOT_FOUND",message:"Active sub-user not found in this company"}});await pool.query("UPDATE app_users SET password_hash=$1,status='active' WHERE id=$2",[await bcrypt.hash(newPassword,12),target.rows[0].user_id]);return res.json({success:true,data:{companyUserId:req.params.companyUserId,passwordReset:true}});}catch{return res.status(500).json({success:false,error:{code:"PASSWORD_RESET_FAILED",message:"Unable to reset sub-user password"}});}
+});
+app.patch("/api/v1/users/:companyUserId/status",auth,requirePermission(pool,"user_management","edit"),async(req,res)=>{
+ const status=req.body?.status;if(!uuidPattern.test(String(req.params.companyUserId))||!["active","inactive"].includes(status))return res.status(400).json({success:false,error:{code:"INVALID_USER_STATUS",message:"Choose active or inactive status"}});
+ const client=await pool.connect();try{await client.query("BEGIN");await client.query("SELECT set_config('app.company_id',$1,true)",[req.auth!.companyId]);const target=await client.query(`SELECT cu.user_id,r.role_code FROM company_users cu JOIN roles r ON r.id=cu.role_id AND r.company_id=cu.company_id WHERE cu.id=$1 AND cu.company_id=$2 FOR UPDATE`,[req.params.companyUserId,req.auth!.companyId]);if(!target.rowCount){await client.query("ROLLBACK");return res.status(404).json({success:false,error:{code:"USER_NOT_FOUND",message:"Company user not found"}});}if(target.rows[0].role_code!=="sub_user"){await client.query("ROLLBACK");return res.status(409).json({success:false,error:{code:"ADMIN_LOCKED",message:"Company Admin status cannot be changed here"}});}await client.query("UPDATE company_users SET status=$1 WHERE company_id=$2 AND id=$3",[status,req.auth!.companyId,req.params.companyUserId]);const active=await client.query("SELECT 1 FROM company_users WHERE user_id=$1 AND status='active' LIMIT 1",[target.rows[0].user_id]);await client.query("UPDATE app_users SET status=$1 WHERE id=$2",[active.rowCount?"active":"disabled",target.rows[0].user_id]);await client.query("COMMIT");return res.json({success:true,data:{companyUserId:req.params.companyUserId,status}});}catch{await client.query("ROLLBACK");return res.status(500).json({success:false,error:{code:"USER_STATUS_FAILED",message:"Unable to update company user status"}});}finally{client.release();}
+});
+
 // Company Admin User Master: list only users belonging to the authenticated company.
 app.get("/api/v1/users", auth, requirePermission(pool, "user_management", "view"), async (req, res) => {
   try {
@@ -199,7 +215,7 @@ app.get("/api/v1/users/:companyUserId/permissions", auth, requirePermission(pool
     );
     if (!target.rowCount) return res.status(404).json({ success: false, error: { code: "USER_NOT_FOUND", message: "Sub-user was not found in this company" } });
     const result = await pool.query(
-      `SELECT m.module_code,m.module_name,p.can_view,p.can_create,p.can_edit,p.can_approve,p.can_export
+      `SELECT m.module_code,m.module_name,p.can_view,p.can_create,p.can_edit,p.can_approve,p.can_export,p.can_delete
        FROM modules m LEFT JOIN role_module_permissions p ON p.module_id=m.id AND p.role_id=$1
        WHERE m.module_code NOT IN ('user_management','company_settings')
        ORDER BY m.module_name`,
@@ -212,7 +228,7 @@ app.get("/api/v1/users/:companyUserId/permissions", auth, requirePermission(pool
 });
 
 // Replace a sub-user's module permissions. User Management remains Company Admin only.
-app.delete("/api/v1/users/:companyUserId",auth,requirePermission(pool,"user_management","create"),async(req,res)=>{
+app.delete("/api/v1/users/:companyUserId",auth,requirePermission(pool,"user_management","delete"),async(req,res)=>{
   if(!uuidPattern.test(String(req.params.companyUserId)))return res.status(400).json({success:false,error:{code:"INVALID_USER_ID",message:"Invalid company user id"}});
   const client=await pool.connect();
   try{await client.query("BEGIN");await client.query("SELECT set_config('app.company_id',$1,true)",[req.auth!.companyId]);const target=await client.query(`SELECT cu.id,cu.user_id,r.role_code FROM company_users cu JOIN roles r ON r.id=cu.role_id AND r.company_id=cu.company_id WHERE cu.company_id=$1 AND cu.id=$2 FOR UPDATE`,[req.auth!.companyId,req.params.companyUserId]);if(!target.rowCount){await client.query("ROLLBACK");return res.status(404).json({success:false,error:{code:"USER_NOT_FOUND",message:"Company user not found"}});}if(target.rows[0].role_code!=="sub_user"){await client.query("ROLLBACK");return res.status(409).json({success:false,error:{code:"ADMIN_LOCKED",message:"Company Admin account cannot be deleted from User Master"}});}await client.query("UPDATE company_users SET status='inactive' WHERE company_id=$1 AND id=$2",[req.auth!.companyId,req.params.companyUserId]);const other=await client.query("SELECT 1 FROM company_users WHERE user_id=$1 AND status='active' LIMIT 1",[target.rows[0].user_id]);if(!other.rowCount)await client.query("UPDATE app_users SET status='disabled' WHERE id=$1",[target.rows[0].user_id]);await client.query("COMMIT");return res.json({success:true,data:{companyUserId:req.params.companyUserId,status:"inactive"}});
@@ -223,7 +239,7 @@ app.put("/api/v1/users/:companyUserId/permissions", auth, requirePermission(pool
   if (!Array.isArray(permissions)) {
     return res.status(400).json({ success: false, error: { code: "INVALID_PERMISSION", message: "A permissions array is required" } });
   }
-  const actions = ["view", "create", "edit", "approve", "export"];
+  const actions = ["view", "create", "edit", "approve", "export", "delete"];
   const seen = new Set<string>();
   for (const item of permissions) {
     if (!item || typeof item.moduleCode !== "string" || seen.has(item.moduleCode) ||
@@ -263,9 +279,9 @@ app.put("/api/v1/users/:companyUserId/permissions", auth, requirePermission(pool
     await client.query("DELETE FROM role_module_permissions WHERE role_id=$1", [roleId]);
     for (const item of permissions) {
       await client.query(
-        `INSERT INTO role_module_permissions(role_id,module_id,can_view,can_create,can_edit,can_approve,can_export)
-         SELECT $1,id,$3,$4,$5,$6,$7 FROM modules WHERE module_code=$2`,
-        [roleId, item.moduleCode, item.view === true, item.create === true, item.edit === true, item.approve === true, item.export === true]
+        `INSERT INTO role_module_permissions(role_id,module_id,can_view,can_create,can_edit,can_approve,can_export,can_delete)
+         SELECT $1,id,$3,$4,$5,$6,$7,$8 FROM modules WHERE module_code=$2`,
+        [roleId, item.moduleCode, item.view === true, item.create === true, item.edit === true, item.approve === true, item.export === true, item.delete === true]
       );
     }
     await client.query("COMMIT");
@@ -283,7 +299,7 @@ app.post("/api/v1/users", auth, requirePermission(pool, "user_management", "crea
       !emailPattern.test(email) || !passwordOk(password) || !Array.isArray(permissions)) {
     return res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "Name, valid email, password (minimum 10 characters) and permissions are required" } });
   }
-  const allowedActions = ["view", "create", "edit", "approve", "export"];
+  const allowedActions = ["view", "create", "edit", "approve", "export", "delete"];
   const seen = new Set<string>();
   for (const item of permissions) {
     if (!item || typeof item.moduleCode !== "string" || seen.has(item.moduleCode) ||
@@ -291,7 +307,7 @@ app.post("/api/v1/users", auth, requirePermission(pool, "user_management", "crea
       return res.status(400).json({ success: false, error: { code: "INVALID_PERMISSION", message: "Permission list contains an invalid or duplicate module" } });
     }
     seen.add(item.moduleCode);
-    if (["create", "edit", "approve", "export"].some(action => item[action] === true) && item.view !== true) {
+    if (["create", "edit", "approve", "export", "delete"].some(action => item[action] === true) && item.view !== true) {
       return res.status(400).json({ success: false, error: { code: "VIEW_REQUIRED", message: "View permission is required for other actions" } });
     }
     if (["user_management", "company_settings"].includes(item.moduleCode)) {
@@ -321,9 +337,9 @@ app.post("/api/v1/users", auth, requirePermission(pool, "user_management", "crea
     );
     for (const item of permissions) {
       await client.query(
-        `INSERT INTO role_module_permissions(role_id,module_id,can_view,can_create,can_edit,can_approve,can_export)
-         SELECT $1,id,$3,$4,$5,$6,$7 FROM modules WHERE module_code=$2`,
-        [role.rows[0].id, item.moduleCode, item.view === true, item.create === true, item.edit === true, item.approve === true, item.export === true]
+        `INSERT INTO role_module_permissions(role_id,module_id,can_view,can_create,can_edit,can_approve,can_export,can_delete)
+         SELECT $1,id,$3,$4,$5,$6,$7,$8 FROM modules WHERE module_code=$2`,
+        [role.rows[0].id, item.moduleCode, item.view === true, item.create === true, item.edit === true, item.approve === true, item.export === true, item.delete === true]
       );
     }
     await client.query("COMMIT");
