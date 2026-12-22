@@ -210,6 +210,7 @@ app.get("/api/v1/search", async (req, res) => {
       : await pool.query("SELECT m.module_code FROM modules m JOIN role_module_permissions p ON p.module_id=m.id WHERE p.role_id=$1 AND p.can_view=true", [req.auth!.roleId]);
     const allowed = new Set(permissions.rows.map(row => String(row.module_code)));
     const moduleForTable = (name: string): string | null => {
+      if (name === "customers") return allowed.has("sales") ? "sales" : "dispatch";
       if (/(material|grn|issue|stock|warehouse|lot)/.test(name)) return "inventory";
       if (/(purchase|supplier|requisition)/.test(name)) return "purchase";
       if (/production/.test(name)) return "production";
