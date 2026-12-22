@@ -14,7 +14,7 @@ function fail(res:Response,error:unknown,code:string){const pg=(error as {code?:
 export function createPurchasingRouter(pool:Pool,auth:AuthMiddleware){
  const router=Router();const identity=(req:Request)=>(req as AuthRequest).auth!;
  router.get("/purchase/orders",auth,requirePermission(pool,"purchase","view"),async(req,res)=>{
-  try{const data=await tx(pool,identity(req).companyId,async c=>(await c.query(`SELECT h.id,h.po_number,h.po_date,h.expected_date,h.status,h.total_amount,h.remarks,s.supplier_code,s.supplier_name,
+  try{const data=await tx(pool,identity(req).companyId,async c=>(await c.query(`SELECT h.id,h.po_number,h.po_date,h.expected_date,h.status,h.total_amount,h.remarks,h.supplier_id,s.supplier_code,s.supplier_name,
    COALESCE(json_agg(json_build_object('id',l.id,'materialId',l.material_id,'materialCode',m.material_code,'materialName',m.material_name,'quantity',l.quantity,'receivedQuantity',COALESCE((SELECT SUM(gl.quantity_received) FROM grn_lines gl JOIN grn_headers gh ON gh.id=gl.grn_id AND gh.company_id=gl.company_id WHERE gl.company_id=l.company_id AND gl.purchase_order_line_id=l.id AND gh.status<>'cancelled'),0),'pendingQuantity',GREATEST(0,l.quantity-COALESCE((SELECT SUM(gl.quantity_received) FROM grn_lines gl JOIN grn_headers gh ON gh.id=gl.grn_id AND gh.company_id=gl.company_id WHERE gl.company_id=l.company_id AND gl.purchase_order_line_id=l.id AND gh.status<>'cancelled'),0)),'unitPrice',l.unit_price,'lineTotal',l.line_total,'unit',m.unit)) FILTER(WHERE l.id IS NOT NULL),'[]'::json) lines
    FROM purchase_order_headers h JOIN suppliers s ON s.id=h.supplier_id AND s.company_id=h.company_id
    LEFT JOIN purchase_order_lines l ON l.purchase_order_id=h.id AND l.company_id=h.company_id
