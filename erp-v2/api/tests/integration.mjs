@@ -103,12 +103,12 @@ try{
  assert.ok(report.some(x=>x.dispatch_number==="DSP-CI-01"));
  const approval=await call("/approvals","POST",{approvalType:"stock_adjustment",entityType:"stock_adjustment",referenceNo:"ADJ-CI-01",summary:"CI stock adjustment approval test"},token);
  assert.equal(approval.status,"pending");
- const decided=await call("/approvals/"+approval.id+"/decision","POST",{decision:"approved",note:"CI approved"},token);
- assert.equal(decided.status,"approved");
+ const selfDecision=await fetch(base+"/api/v1/approvals/"+approval.id+"/decision",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({decision:"approved",note:"Self approval must be blocked"})});
+ assert.equal(selfDecision.status,403,"requester must not approve their own request");
  const approvalRows=await call("/approvals","GET",undefined,token);
- assert.ok(approvalRows.some(x=>x.id===approval.id&&x.decision_maker==="CI Administrator"));
+ assert.ok(approvalRows.some(x=>x.id===approval.id&&x.status==="pending"));
  const activity=await call("/activity","GET",undefined,token);
- assert.ok(activity.some(x=>x.event_type==="approval.requested")&&activity.some(x=>x.event_type==="approval.approved"));
+ assert.ok(activity.some(x=>x.event_type==="approval.requested"));
  const workflowRequester=await call("/users","POST",{fullName:"CI Workflow Requester",email:"ci-workflow-requester@example.test",password:"WorkflowPass123!",permissions:[{moduleCode:"inventory",view:true,create:true},{moduleCode:"approvals",view:true}]},token);
  const requesterLogin=await call("/auth/login","POST",{companyCode:"CITEST",email:"ci-workflow-requester@example.test",password:"WorkflowPass123!"});
  const requesterToken=requesterLogin.token;assert.ok(workflowRequester.companyUserId&&requesterToken);
@@ -124,6 +124,7 @@ try{
  assert.equal(approvedIssue.status,"approved");
  const executedIssue=await call("/approvals/"+gatedIssue.approvalId+"/execute","POST",{},approverToken);
  assert.equal(executedIssue.executed,true,"approved material issue must execute through the original endpoint");
+ const approvedActivity=await call("/activity","GET",undefined,token);assert.ok(approvedActivity.some(x=>x.event_type==="approval.approved"));
  const finalApproval=(await call("/approvals","GET",undefined,token)).find(x=>x.id===gatedIssue.approvalId);
  assert.ok(finalApproval.executed_at);
  const requesterNotices=await call("/notifications","GET",undefined,requesterToken);
