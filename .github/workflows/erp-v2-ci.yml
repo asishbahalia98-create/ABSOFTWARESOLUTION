@@ -23,8 +23,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-package-lock
+      - run: npm install --package-lock-only --ignore-scripts
+      - run: npm audit --audit-level=high
+      - run: npm ci
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
       - run: npm run build
+      - name: Mobile and desktop browser smoke tests
+        run: node tests/mobile-smoke.mjs
 
   api-build:
     runs-on: ubuntu-latest
@@ -36,7 +42,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-package-lock
+      - run: npm install --package-lock-only --ignore-scripts
+      - run: npm audit --audit-level=high
+      - run: npm ci
       - run: npm run build
 
   database-migrations:
@@ -62,7 +70,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-package-lock
+      - run: npm install --package-lock-only --ignore-scripts
+      - run: npm ci
       - name: Apply every migration to a clean PostgreSQL database
         env:
           PGHOST: localhost
