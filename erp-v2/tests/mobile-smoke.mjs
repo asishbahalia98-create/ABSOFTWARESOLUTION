@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 
 const server = spawn("npm", ["run", "preview", "--", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], { stdio: "ignore" });
 let browser;
@@ -34,6 +34,17 @@ try {
   if (!sw) throw new Error("Service worker API unavailable in mobile browser context");
   process.stdout.write("PASS PWA manifest and service-worker browser support\n");
   await page.close();
+  const safari = await webkit.launch({ headless: true });
+  const safariPage = await safari.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const safariErrors = [];
+  safariPage.on("pageerror", error => safariErrors.push(error.message));
+  await safariPage.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
+  await safariPage.locator(".login-reference-form").waitFor();
+  const safariLayout = await safariPage.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth, submitHeight: document.querySelector(".login-reference-submit")?.getBoundingClientRect().height ?? 0 }));
+  if (safariLayout.scrollWidth > safariLayout.width + 2 || safariLayout.submitHeight < 40) throw new Error("iPhone Safari/WebKit layout failed: " + JSON.stringify(safariLayout));
+  if (safariErrors.length) throw new Error("iPhone WebKit browser errors: " + safariErrors.join("; "));
+  process.stdout.write("PASS iPhone Safari/WebKit emulation " + JSON.stringify(safariLayout) + "\n");
+  await safari.close();
 } finally {
   if (browser) await browser.close();
   server.kill("SIGTERM");
