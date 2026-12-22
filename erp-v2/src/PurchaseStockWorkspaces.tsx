@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useState,type ReactNode,type FormEvent} from "react";
 import {Plus,RefreshCw,ShoppingCart,Boxes,Trash2} from "lucide-react";
 const API=(import.meta.env.VITE_API_BASE_URL??"").replace(/\/$/,"");
 type Material={id:string;material_code:string;material_name:string;unit:string};
@@ -7,7 +7,7 @@ type Lot={material_id:string;lot_id:string;lot_number:string;quantity_remaining:
 type Line={materialId:string;quantity:string;unitPrice:string};
 type AdjustmentLine={materialId:string;direction:"in"|"out";lotId:string;lotNumber:string;quantity:string;unitCost:string};
 async function api(path:string,token:string,method="GET",body?:unknown){const r=await fetch(API+"/api/v1"+path,{method,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});const p=await r.json().catch(()=>({}));if(!r.ok)throw new Error(p?.error?.message??"Request failed");return p.data;}
-const Field=({label,children}:{label:string;children:React.ReactNode})=><label className="workspace-field"><span>{label}</span>{children}</label>;
+const Field=({label,children}:{label:string;children:ReactNode})=><label className="workspace-field"><span>{label}</span>{children}</label>;
 export function PurchaseOrderWorkspace({token}:{token:string}){
  const [materials,setMaterials]=useState<Material[]>([]),[suppliers,setSuppliers]=useState<Supplier[]>([]),[orders,setOrders]=useState<any[]>([]);
  const [form,setForm]=useState({poNumber:"",poDate:new Date().toISOString().slice(0,10),expectedDate:"",supplierId:"",remarks:""});
@@ -15,7 +15,7 @@ export function PurchaseOrderWorkspace({token}:{token:string}){
  const load=useCallback(async()=>{setLoading(true);setError("");try{const [m,s,o]=await Promise.all([api("/materials",token),api("/suppliers",token),api("/purchase/orders",token)]);setMaterials(m);setSuppliers(s);setOrders(o);}catch(e){setError(e instanceof Error?e.message:"Unable to load purchase data");}finally{setLoading(false);}},[token]);
  useEffect(()=>{void load();},[load]);
  const total=lines.reduce((v,l)=>v+(Number(l.quantity)||0)*(Number(l.unitPrice)||0),0);
- const submit=async(e:React.FormEvent)=>{e.preventDefault();setSaving(true);setError("");setNotice("");try{const p=await api("/purchase/orders",token,"POST",{...form,expectedDate:form.expectedDate||null,remarks:form.remarks||null,lines:lines.map(x=>({materialId:x.materialId,quantity:Number(x.quantity),unitPrice:Number(x.unitPrice)}))});setNotice(p.approvalRequired?"PO "+form.poNumber+" approval ke liye submit ho gaya. Approval se pehle PO final nahi hoga.":"Purchase Order successfully approved and posted.");setForm({poNumber:"",poDate:new Date().toISOString().slice(0,10),expectedDate:"",supplierId:"",remarks:""});setLines([{materialId:"",quantity:"",unitPrice:""}]);await load();}catch(e){setError(e instanceof Error?e.message:"Unable to submit purchase order");}finally{setSaving(false);}};
+ const submit=async(e:FormEvent)=>{e.preventDefault();setSaving(true);setError("");setNotice("");try{const p=await api("/purchase/orders",token,"POST",{...form,expectedDate:form.expectedDate||null,remarks:form.remarks||null,lines:lines.map(x=>({materialId:x.materialId,quantity:Number(x.quantity),unitPrice:Number(x.unitPrice)}))});setNotice(p.approvalRequired?"PO "+form.poNumber+" approval ke liye submit ho gaya. Approval se pehle PO final nahi hoga.":"Purchase Order successfully approved and posted.");setForm({poNumber:"",poDate:new Date().toISOString().slice(0,10),expectedDate:"",supplierId:"",remarks:""});setLines([{materialId:"",quantity:"",unitPrice:""}]);await load();}catch(e){setError(e instanceof Error?e.message:"Unable to submit purchase order");}finally{setSaving(false);}};
  return <section className="workspace-panel"><div className="workspace-toolbar"><div><b><ShoppingCart size={17} style={{verticalAlign:"middle",marginRight:8}}/>Purchase Order Management</b><small style={{display:"block",color:"#8793a5",marginTop:4}}>PO creation is held until a separate approver approves and executes it.</small></div><button className="outline-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
  {error&&<div className="workspace-alert error">{error}</div>}{notice&&<div className="workspace-alert success">{notice}</div>}
  <form className="workspace-form" onSubmit={submit}><h3>Create Purchase Order · Approval Required</h3><div className="form-grid">
