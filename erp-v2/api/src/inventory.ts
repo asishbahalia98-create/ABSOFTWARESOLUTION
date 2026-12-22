@@ -244,7 +244,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       });
       return res.status(201).json({ success: true, data });
     } catch (error) {
-      const duplicate = error as {code?:string;existingGrnNumber?:string};
+      const duplicate = error as {code?:string;existingGrnNumber?:string;remaining?:number;requested?:number};
       if (duplicate.code === "PURCHASE_ORDER_NOT_RECEIVABLE") return res.status(409).json({success:false,error:{code:duplicate.code,message:"Purchase Order is not open for receipt"}});
       if (duplicate.code === "PURCHASE_ORDER_SUPPLIER_MISMATCH") return res.status(400).json({success:false,error:{code:duplicate.code,message:"GRN supplier must match the selected Purchase Order"}});
       if (duplicate.code === "PURCHASE_ORDER_LINE_INVALID") return res.status(400).json({success:false,error:{code:duplicate.code,message:"One or more selected PO lines do not belong to this Purchase Order"}});
