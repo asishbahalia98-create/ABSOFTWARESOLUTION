@@ -196,7 +196,54 @@ app.get("/api/v1/access/modules", auth, async (req, res) => {
   }
 });
 
+
 app.use("/api/v1", auth, createAuditMiddleware(pool), createWorkflowApprovalGate(pool));
+
+// Company-scoped global record search; users only see modules they can view.
+app.get("/api/v1/search", async (req, res) => {
+  const query = typeof req.query.q === "string" ? req.query.q.trim() : "";
+  if (query.length < 2) return res.json({ success: true, data: [] });
+  if (query.length > 80) return res.status(400).json({ success: false, error: { code: "SEARCH_TOO_LONG", message: "Search text must be 80 characters or fewer" } });
+  try {
+    const permissions = req.auth!.roleCode === "company_admin"
+      ? await pool.query("SELECT module_code FROM modules")
+      : await pool.query("SELECT m.module_code FROM modules m JOIN role_module_permissions p ON p.module_id=m.id WHERE p.role_id=$1 AND p.can_view=true", [req.auth!.roleId]);
+    const allowed = new Set(permissions.rows.map(row => String(row.module_code)));
+    const moduleForTable = (name: string): string | null => {
+      if (/(material|grn|issue|stock|warehouse|lot)/.test(name)) return "inventory";
+      if (/(purchase|supplier|requisition)/.test(name)) return "purchase";
+      if (/production/.test(name)) return "production";
+      if (/(ppc|production_plan)/.test(name)) return "ppc";
+      if (/(dispatch|pod|customer|sales)/.test(name)) return "dispatch";
+      if (/(quality|qa)/.test(name)) return "quality";
+      if (/(machine|maintenance)/.test(name)) return "machines";
+      if (/(finance|invoice|payment|account)/.test(name)) return "finance";
+      if (/(daily_task|tasks)/.test(name)) return "tasks";
+      if (/(approval|audit)/.test(name)) return "approvals";
+      return null;
+    };
+    const tables = await pool.query(`SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name IN ('company_id','id') GROUP BY table_name HAVING COUNT(DISTINCT column_name)=2 ORDER BY table_name`);
+    const excluded = new Set(["app_users","companies","company_users","roles","modules","role_module_permissions","schema_migrations"]);
+    const escaped = query.replace(/[\\%_]/g, "\\app.use("/api/v1", auth, createAuditMiddleware(pool), createWorkflowApprovalGate(pool));");
+    const pattern = "%" + escaped + "%";
+    const results: Array<{id:string;module:string;moduleLabel:string;label:string;reference:string;status:string|null}> = [];
+    for (const item of tables.rows) {
+      const table = String(item.table_name), module = moduleForTable(table);
+      if (!module || !allowed.has(module) || excluded.has(table) || !/^[a-z][a-z0-9_]{0,62}$/.test(table)) continue;
+      const found = await pool.query(`SELECT to_jsonb(t) AS record FROM public."${table}" t WHERE t.company_id=$1 AND to_jsonb(t)::text ILIKE $2 ESCAPE '\\' ORDER BY t.id DESC LIMIT 3`, [req.auth!.companyId, pattern]);
+      for (const item of found.rows) {
+        const record = item.record as Record<string, unknown>;
+        const label = ["material_name","customer_name","supplier_name","machine_name","task_title","dispatch_number","grn_number","issue_number","po_number","inspection_number","invoice_number","document_number","plan_number","name","title","full_name"].map(key => record[key]).find(value => typeof value === "string" && value.trim()) ?? table.replaceAll("_"," ");
+        const reference = ["material_code","customer_code","supplier_code","dispatch_number","grn_number","issue_number","po_number","invoice_number","document_number","inspection_number","employee_code","reference_number"].map(key => record[key]).find(value => typeof value === "string" && value.trim()) ?? String(record.id ?? "");
+        results.push({id:String(record.id ?? ""),module,moduleLabel:module.replaceAll("_"," "),label:String(label),reference:String(reference),status:typeof record.status==="string"?record.status:null});
+      }
+      if (results.length >= 30) break;
+    }
+    return res.json({success:true,data:results.slice(0,30)});
+  } catch {
+    return res.status(500).json({success:false,error:{code:"SEARCH_FAILED",message:"Unable to search company records right now"}});
+  }
+});
 
 
 app.post("/api/v1/auth/change-password",auth,async(req,res)=>{
