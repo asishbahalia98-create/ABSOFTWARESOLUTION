@@ -406,6 +406,35 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
   });
 
 
+
+  router.get("/stock/ledger",auth,requirePermission(pool,"inventory","view"),async(req,res)=>{
+    try{
+      const companyId=identity(req).companyId;
+      const materialId=typeof req.query.materialId==="string"&&req.query.materialId?req.query.materialId:null;
+      const fromDate=typeof req.query.from==="string"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(req.query.from)?req.query.from:null;
+      const toDate=typeof req.query.to==="string"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(req.query.to)?req.query.to:null;
+      if(materialId&&!uuidPattern.test(materialId))return res.status(400).json({success:false,error:{code:"INVALID_MATERIAL_ID",message:"Material ID must be a valid UUID"}});
+      if(req.query.from&&!fromDate||req.query.to&&!toDate)return res.status(400).json({success:false,error:{code:"INVALID_LEDGER_DATE",message:"Use YYYY-MM-DD for ledger date filters"}});
+      const data=await inCompanyTransaction(pool,companyId,async client=>{
+        const result=await client.query(`WITH ledger AS (
+          SELECT sl.id,sl.occurred_at,sl.transaction_type,sl.reference_type,sl.reference_id,
+            m.id material_id,m.material_code,m.material_name,m.category,m.unit,
+            l.lot_number,sl.quantity_in,sl.quantity_out,sl.unit_cost,u.full_name created_by_name,
+            SUM(sl.quantity_in-sl.quantity_out) OVER(PARTITION BY sl.material_id ORDER BY sl.occurred_at,sl.id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) running_balance
+          FROM stock_ledger sl JOIN materials m ON m.id=sl.material_id AND m.company_id=sl.company_id
+          LEFT JOIN stock_lots l ON l.id=sl.lot_id AND l.company_id=sl.company_id
+          LEFT JOIN app_users u ON u.id=sl.created_by
+          WHERE sl.company_id=$1 AND ($2::uuid IS NULL OR sl.material_id=$2)
+        )
+        SELECT * FROM ledger WHERE ($3::date IS NULL OR occurred_at::date >= $3)
+          AND ($4::date IS NULL OR occurred_at::date <= $4)
+        ORDER BY occurred_at DESC,id DESC LIMIT 2000`,[companyId,materialId,fromDate,toDate]);
+        return result.rows;
+      });
+      return res.json({success:true,data});
+    }catch(error){return sendError(res,error,"STOCK_LEDGER_FAILED");}
+  });
+
   router.get("/stock/closing", auth, requirePermission(pool, "inventory", "view"), async (req, res) => {
     try {
       const companyId = identity(req).companyId;
