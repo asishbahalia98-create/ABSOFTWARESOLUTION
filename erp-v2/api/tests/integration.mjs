@@ -45,9 +45,17 @@ try{
  finally { dbClient.release(); await db.end(); }
 
  const supplier=await call("/suppliers","POST",{supplierCode:"SUP-CI-01",supplierName:"CI Supplier"},token);
+ const taxPo=await call("/purchase/orders","POST",{poNumber:"PO-CI-TAX",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,discountPercent:10,gstPercent:18,lines:[{materialId:rm.id,quantity:10,unitPrice:10}]},token);
+ assert.equal(Number(taxPo.subtotal),100);
+ assert.equal(Number(taxPo.discount_percent),10);
+ assert.equal(Number(taxPo.discount_amount),10);
+ assert.equal(Number(taxPo.gst_amount),16.2);
+ assert.equal(Number(taxPo.total_amount),106.2);
  const basePo=await call("/purchase/orders","POST",{poNumber:"PO-CI-BASE",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,lines:[{materialId:rm.id,quantity:100,unitPrice:5}]},token);
  const grn=await call("/grns","POST",{grnNumber:"GRN-CI-01",grnDate:"2026-12-20",purchaseOrderId:basePo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:basePo.lines[0].id,materialId:rm.id,lotNumber:"RM-LOT-CI-01",quantity:100,unitCost:5}]},token);
  assert.equal(grn.status,"posted");
+ const materialRate=(await call("/materials","GET",undefined,token)).find(x=>x.id===rm.id);
+ assert.equal(Number(materialRate.latest_grn_unit_cost),5,"material master should expose latest GRN rate");
  const partialPo=await call("/purchase/orders","POST",{poNumber:"PO-CI-PARTIAL",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,lines:[{materialId:rm.id,quantity:10,unitPrice:5}]},token);
  await call("/grns","POST",{grnNumber:"GRN-CI-PART-01",grnDate:"2026-12-20",purchaseOrderId:partialPo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:partialPo.lines[0].id,materialId:rm.id,lotNumber:"RM-PART-LOT-01",quantity:4,unitCost:5}]},token);
  const partiallyReceived=(await call("/purchase/orders","GET",undefined,token)).find(x=>x.po_number==="PO-CI-PARTIAL");
@@ -164,8 +172,10 @@ try{
  const executedIssue=await call("/approvals/"+gatedIssue.approvalId+"/execute","POST",{},approverToken);
  assert.equal(executedIssue.executed,true,"approved material issue must execute through the original endpoint");
  const purchaseBefore=await call("/purchase/orders","GET",undefined,requesterToken);assert.ok(!purchaseBefore.some(x=>x.po_number==="PO-APPROVAL-CI-01"));
- const gatedPo=await call("/purchase/orders","POST",{poNumber:"PO-APPROVAL-CI-01",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,lines:[{materialId:rm.id,quantity:10,unitPrice:4}]},requesterToken);
+ const gatedPo=await call("/purchase/orders","POST",{poNumber:"PO-APPROVAL-CI-01",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,discountPercent:10,gstPercent:18,lines:[{materialId:rm.id,quantity:10,unitPrice:4}]},requesterToken);
  assert.equal(gatedPo.approvalRequired,true,"purchase order must wait for approval");
+ const poApprovalImpact=(await call("/approvals","GET",undefined,approverToken)).find(x=>x.id===gatedPo.approvalId);
+ assert.ok(poApprovalImpact.summary.includes("1 materials")&&poApprovalImpact.summary.includes("₹42.48"),"approval should show material count and net PO value");
  const poStillAbsent=await call("/purchase/orders","GET",undefined,requesterToken);assert.ok(!poStillAbsent.some(x=>x.po_number==="PO-APPROVAL-CI-01"),"unapproved PO must not be posted");
  await call("/approvals/"+gatedPo.approvalId+"/decision","POST",{decision:"approved",note:"CI PO approval"},approverToken);
  const postedPo=await call("/approvals/"+gatedPo.approvalId+"/execute","POST",{},approverToken);assert.equal(postedPo.executed,true);

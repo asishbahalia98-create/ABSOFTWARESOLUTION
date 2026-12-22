@@ -14,7 +14,7 @@ function fail(res:Response,error:unknown,code:string){const pg=(error as {code?:
 export function createPurchasingRouter(pool:Pool,auth:AuthMiddleware){
  const router=Router();const identity=(req:Request)=>(req as AuthRequest).auth!;
  router.get("/purchase/orders",auth,requirePermission(pool,"purchase","view"),async(req,res)=>{
-  try{const data=await tx(pool,identity(req).companyId,async c=>(await c.query(`SELECT h.id,h.po_number,h.po_date,h.expected_date,h.status,h.total_amount,h.remarks,h.supplier_id,s.supplier_code,s.supplier_name,
+  try{const data=await tx(pool,identity(req).companyId,async c=>(await c.query(`SELECT h.id,h.po_number,h.po_date,h.expected_date,h.status,h.subtotal,h.discount_percent,h.discount_amount,h.gst_percent,h.gst_amount,h.total_amount,h.remarks,h.supplier_id,s.supplier_code,s.supplier_name,
    COALESCE(json_agg(json_build_object('id',l.id,'materialId',l.material_id,'materialCode',m.material_code,'materialName',m.material_name,'quantity',l.quantity,'receivedQuantity',COALESCE((SELECT SUM(gl.quantity_received) FROM grn_lines gl JOIN grn_headers gh ON gh.id=gl.grn_id AND gh.company_id=gl.company_id WHERE gl.company_id=l.company_id AND gl.purchase_order_line_id=l.id AND gh.status<>'cancelled'),0),'pendingQuantity',GREATEST(0,l.quantity-COALESCE((SELECT SUM(gl.quantity_received) FROM grn_lines gl JOIN grn_headers gh ON gh.id=gl.grn_id AND gh.company_id=gl.company_id WHERE gl.company_id=l.company_id AND gl.purchase_order_line_id=l.id AND gh.status<>'cancelled'),0)),'unitPrice',l.unit_price,'lineTotal',l.line_total,'unit',m.unit)) FILTER(WHERE l.id IS NOT NULL),'[]'::json) lines
    FROM purchase_order_headers h JOIN suppliers s ON s.id=h.supplier_id AND s.company_id=h.company_id
    LEFT JOIN purchase_order_lines l ON l.purchase_order_id=h.id AND l.company_id=h.company_id
@@ -23,12 +23,17 @@ export function createPurchasingRouter(pool:Pool,auth:AuthMiddleware){
  });
  router.post("/purchase/orders",auth,requirePermission(pool,"purchase","create"),async(req,res)=>{
   const b=req.body??{},lines=b.lines;
-  if(!text(b.poNumber,60)||!date(b.poDate)||!uuid.test(b.supplierId??"")||(b.expectedDate!==null&&b.expectedDate!==undefined&&!date(b.expectedDate))||(b.remarks!==undefined&&b.remarks!==null&&typeof b.remarks!=="string")||!Array.isArray(lines)||lines.length<1||lines.length>100||lines.some((x:any)=>!uuid.test(x?.materialId??"")||!positive(x?.quantity)||!nonnegative(x?.unitPrice))){return res.status(400).json({success:false,error:{code:"INVALID_PURCHASE_ORDER",message:"Enter PO number, date, supplier and at least one valid material line"}});}
+  if(!text(b.poNumber,60)||!date(b.poDate)||!uuid.test(b.supplierId??"")||(b.expectedDate!==null&&b.expectedDate!==undefined&&!date(b.expectedDate))||(b.remarks!==undefined&&b.remarks!==null&&typeof b.remarks!=="string")||!Number.isFinite(Number(b.discountPercent??0))||Number(b.discountPercent??0)<0||Number(b.discountPercent??0)>100||!Number.isFinite(Number(b.gstPercent??0))||Number(b.gstPercent??0)<0||Number(b.gstPercent??0)>100||!Array.isArray(lines)||lines.length<1||lines.length>100||lines.some((x:any)=>!uuid.test(x?.materialId??"")||!positive(x?.quantity)||!nonnegative(x?.unitPrice))){return res.status(400).json({success:false,error:{code:"INVALID_PURCHASE_ORDER",message:"Enter PO number, date, supplier and at least one valid material line"}});}
   try{const cid=identity(req).companyId,actor=identity(req).userId;const data=await tx(pool,cid,async c=>{
    const supplier=await c.query("SELECT id FROM suppliers WHERE company_id=$1 AND id=$2 AND status='active' FOR SHARE",[cid,b.supplierId]);if(!supplier.rowCount)throw Object.assign(new Error("SUPPLIER_NOT_FOUND"),{code:"23503"});
-   const total=lines.reduce((sum:number,l:any)=>sum+Number(l.quantity)*Number(l.unitPrice),0);
-   const h=(await c.query("INSERT INTO purchase_order_headers(company_id,po_number,po_date,expected_date,supplier_id,remarks,status,total_amount,created_by) VALUES($1,$2,$3,$4,$5,$6,'approved',$7,$8) RETURNING id,po_number,po_date,expected_date,status,total_amount",
-    [cid,b.poNumber.trim().toUpperCase(),b.poDate,b.expectedDate||null,b.supplierId,b.remarks||null,total,actor])).rows[0];
+   const subtotal=Number(lines.reduce((sum:number,l:any)=>sum+Number(l.quantity)*Number(l.unitPrice),0).toFixed(2));
+   const discountPercent=Number(b.discountPercent??0),gstPercent=Number(b.gstPercent??0);
+   const discountAmount=Number((subtotal*discountPercent/100).toFixed(2));
+   const taxableAmount=Number((subtotal-discountAmount).toFixed(2));
+   const gstAmount=Number((taxableAmount*gstPercent/100).toFixed(2));
+   const total=Number((taxableAmount+gstAmount).toFixed(2));
+   const h=(await c.query("INSERT INTO purchase_order_headers(company_id,po_number,po_date,expected_date,supplier_id,remarks,status,subtotal,discount_percent,discount_amount,gst_percent,gst_amount,total_amount,created_by) VALUES($1,$2,$3,$4,$5,$6,'approved',$7,$8,$9,$10,$11,$12,$13) RETURNING id,po_number,po_date,expected_date,status,subtotal,discount_percent,discount_amount,gst_percent,gst_amount,total_amount",
+    [cid,b.poNumber.trim().toUpperCase(),b.poDate,b.expectedDate||null,b.supplierId,b.remarks||null,subtotal,discountPercent,discountAmount,gstPercent,gstAmount,total,actor])).rows[0];
    const created=[];for(let i=0;i<lines.length;i++){const l=lines[i];const m=await c.query("SELECT id FROM materials WHERE company_id=$1 AND id=$2 AND status='active' FOR SHARE",[cid,l.materialId]);if(!m.rowCount)throw Object.assign(new Error("MATERIAL_NOT_FOUND"),{code:"23503"});const row=(await c.query("INSERT INTO purchase_order_lines(company_id,purchase_order_id,line_no,material_id,quantity,unit_price,line_total) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,material_id,quantity,unit_price,line_total",[cid,h.id,i+1,l.materialId,l.quantity,l.unitPrice,Number(l.quantity)*Number(l.unitPrice)])).rows[0];created.push(row);}
    return {...h,lines:created};
   });return res.status(201).json({success:true,data});}catch(e){return fail(res,e,"PURCHASE_ORDER_CREATE_FAILED");}

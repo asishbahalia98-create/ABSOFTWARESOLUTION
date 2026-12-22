@@ -62,7 +62,11 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       const companyId = identity(req).companyId;
       const data = await inCompanyTransaction(pool, companyId, async client => {
         const result = await client.query(
-          "SELECT id,material_code,material_name,category,unit,minimum_stock,maximum_stock,reorder_level,status,created_at FROM materials WHERE company_id=$1 ORDER BY material_name",
+          `SELECT m.id,m.material_code,m.material_name,m.category,m.unit,m.minimum_stock,m.maximum_stock,m.reorder_level,m.status,m.created_at,
+       (SELECT gl.unit_cost FROM grn_lines gl JOIN grn_headers gh ON gh.id=gl.grn_id AND gh.company_id=gl.company_id
+        WHERE gl.company_id=m.company_id AND gl.material_id=m.id AND gh.status IN ('posted','qa_reviewed')
+        ORDER BY gh.grn_date DESC,gh.created_at DESC,gl.line_no DESC LIMIT 1) latest_grn_unit_cost
+       FROM materials m WHERE m.company_id=$1 ORDER BY m.material_name`,
           [companyId]
         );
         return result.rows;

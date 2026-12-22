@@ -6,9 +6,9 @@ type Gate = { approvalType:string; moduleCode:string; roleCode:string; label:str
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const configs=(req:Request):Gate|null=>{
  const b=req.body??{},path=req.path,method=req.method;
- if(method==="POST"&&path==="/purchase/orders"&&typeof b.poNumber==="string"&&typeof b.poDate==="string"&&uuid.test(b.supplierId??"")&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&Number(x?.quantity)>0&&Number.isFinite(Number(x?.unitPrice))&&Number(x?.unitPrice)>=0))
+ if(method==="POST"&&path==="/purchase/orders"&&typeof b.poNumber==="string"&&typeof b.poDate==="string"&&uuid.test(b.supplierId??"")&&Number(b.discountPercent??0)>=0&&Number(b.discountPercent??0)<=100&&Number(b.gstPercent??0)>=0&&Number(b.gstPercent??0)<=100&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&Number(x?.quantity)>0&&Number.isFinite(Number(x?.unitPrice))&&Number(x?.unitPrice)>=0))
   return {approvalType:"material_purchase",moduleCode:"purchase",roleCode:"purchase_manager",label:"Purchase Order",referenceNo:b.poNumber};
- if(method==="POST"&&path==="/grns"&&typeof b.grnNumber==="string"&&typeof b.grnDate==="string"&&uuid.test(b.supplierId??"")&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&typeof x?.lotNumber==="string"&&Number(x?.quantity)>0&&Number.isFinite(Number(x?.unitCost))&&Number(x?.unitCost)>=0))
+ if(method==="POST"&&path==="/grns"&&typeof b.grnNumber==="string"&&typeof b.grnDate==="string"&&uuid.test(b.purchaseOrderId??"")&&uuid.test(b.supplierId??"")&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.purchaseOrderLineId??"")&&uuid.test(x?.materialId??"")&&typeof x?.lotNumber==="string"&&Number(x?.quantity)>0&&Number.isFinite(Number(x?.unitCost))&&Number(x?.unitCost)>=0))
   return {approvalType:"material_purchase",moduleCode:"purchase",roleCode:"purchase_manager",label:"GRN Inward",referenceNo:b.grnNumber};
  if(method==="POST"&&path==="/stock/adjustments"&&typeof b.adjustmentNumber==="string"&&typeof b.adjustmentDate==="string"&&typeof b.reason==="string"&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&["in","out"].includes(x?.direction)&&Number(x?.quantity)>0&&(x.direction==="in"?typeof x?.lotNumber==="string"&&x.lotNumber.trim().length>0:uuid.test(x?.lotId??""))))
   return {approvalType:"stock_adjustment",moduleCode:"inventory",roleCode:"store_manager",label:"Stock Adjustment",referenceNo:b.adjustmentNumber};
@@ -76,7 +76,19 @@ export function createWorkflowApprovalGate(pool:Pool){
     }).catch(()=>undefined);});
     return next();
    }
-   const b=req.body??{},summary=cfg.label+" requested for approval";
+   const b=req.body??{};
+   const quantity=(rows:any[])=>rows.reduce((n:number,x:any)=>n+Number(x?.quantity??0),0);
+   const lineCount=Array.isArray(b.lines)?b.lines.length:0;
+   const subtotal=Array.isArray(b.lines)?b.lines.reduce((n:number,x:any)=>n+Number(x?.quantity??0)*Number(x?.unitPrice??0),0):0;
+   const discount=Number(b.discountPercent??0),gst=Number(b.gstPercent??0);
+   const purchaseTotal=Number((subtotal-subtotal*discount/100+(subtotal-subtotal*discount/100)*gst/100).toFixed(2));
+   let impact="";
+   if(cfg.approvalType==="material_purchase"&&req.path==="/purchase/orders")impact=" · "+lineCount+" materials · ₹"+purchaseTotal.toLocaleString("en-IN",{maximumFractionDigits:2});
+   else if(cfg.approvalType==="material_purchase"&&req.path==="/grns")impact=" · "+lineCount+" lots · "+quantity(b.lines).toLocaleString("en-IN")+" received qty";
+   else if(cfg.approvalType==="stock_adjustment"){const inward=quantity((b.lines??[]).filter((x:any)=>x.direction==="in")),outward=quantity((b.lines??[]).filter((x:any)=>x.direction==="out"));impact=" · "+lineCount+" lines · "+inward.toLocaleString("en-IN")+" inward / "+outward.toLocaleString("en-IN")+" outward";}
+   else if(Array.isArray(b.lines))impact=" · "+lineCount+" lines · "+quantity(b.lines).toLocaleString("en-IN")+" quantity";
+   else if(cfg.approvalType==="qa_rejection")impact=" · "+Number(b.rejectedQuantity??0).toLocaleString("en-IN")+" rejected qty";
+   const summary=cfg.label+" · "+cfg.referenceNo+impact+" requested for approval";
    const row=await companyQuery(pool,auth.companyId,async c=>{
     const a=(await c.query("INSERT INTO approval_requests(company_id,approval_type,module_code,required_role_code,entity_type,reference_no,summary,requested_by,payload,action_path,action_method) VALUES($1,$2,$3,$4,'workflow_transaction',$5,$6,$7,$8::jsonb,$9,$10) RETURNING id",
      [auth.companyId,cfg.approvalType,cfg.moduleCode,cfg.roleCode,String(cfg.referenceNo).slice(0,80),summary,auth.userId,JSON.stringify(b),req.path,req.method])).rows[0];
