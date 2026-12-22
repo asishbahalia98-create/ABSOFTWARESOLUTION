@@ -295,7 +295,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
 
   router.post("/issues", auth, requirePermission(pool, "inventory", "create"), async (req, res) => {
     const { issueNumber, issueDate, issueTo, machineId, purpose = null, remarks = null, lines } = req.body ?? {};
-    if (!textValue(issueNumber, 60) || !validDate(issueDate) || !textValue(issueTo, 160) || !uuidPattern.test(machineId ?? "") ||
+    if ((issueNumber != null && issueNumber !== "" && !textValue(issueNumber, 60)) || !validDate(issueDate) || !textValue(issueTo, 160) || !uuidPattern.test(machineId ?? "") ||
         (purpose !== null && !textValue(purpose, 160)) ||
         (remarks !== null && typeof remarks !== "string") ||
         !Array.isArray(lines) || lines.length < 1 || lines.length > 100) {
@@ -318,7 +318,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
         }
         const header = await client.query(
           "INSERT INTO issue_headers(company_id,issue_number,issue_date,issue_to,machine_id,purpose,remarks,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,issue_number,issue_date,status",
-          [companyId, issueNumber.trim().toUpperCase(), issueDate, issueTo.trim(), machineId, purpose, remarks, actorId]
+          [companyId, typeof issueNumber === "string" ? issueNumber.trim().toUpperCase() : "", issueDate, issueTo.trim(), machineId, purpose, remarks, actorId]
         );
         const allocations: Array<{ materialId: string; lotId: string; lotNumber: string; quantity: number; unitCost: number }> = [];
         let lineNo = 0;

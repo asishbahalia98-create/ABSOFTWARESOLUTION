@@ -42,27 +42,14 @@ const modules: Module[] = [
   { label: "Invoicing", icon: FileText, group: "Finance" },
   { label: "Reports", icon: FileBarChart, group: "Insights" },
   { label: "Daily Tasks", icon: ClipboardList, group: "Workspace" },
+  { label: "Masters", icon: ClipboardList, group: "Administration" },
   { label: "Approvals & Activity", icon: ShieldCheck, group: "Workspace" },
   { label: "User Management", icon: Users, group: "Administration" },
   { label: "Company Settings", icon: Building2, group: "Administration" }
 ];
-const trend = [
-  { day: "Mon", production: 820, dispatch: 680 },
-  { day: "Tue", production: 940, dispatch: 760 },
-  { day: "Wed", production: 880, dispatch: 810 },
-  { day: "Thu", production: 1120, dispatch: 920 },
-  { day: "Fri", production: 1050, dispatch: 980 },
-  { day: "Sat", production: 1240, dispatch: 1080 },
-  { day: "Sun", production: 990, dispatch: 900 }
-];
-const stock = [
-  { name: "Raw material", value: 58, color: "#3678d8" },
-  { name: "Finished goods", value: 27, color: "#20a58a" },
-  { name: "Bought-out", value: 15, color: "#f0b44d" }
-];
 
 const moduleCodeByLabel: Record<string, string> = {
-  "Dashboard":"dashboard","Inventory":"inventory","Finished Goods":"inventory","Stock Adjustments":"inventory","Purchase":"purchase","Purchase Orders":"purchase","Production":"production","PPC":"ppc",
+  "Dashboard":"dashboard","Inventory":"inventory","Finished Goods":"inventory","Stock Adjustments":"inventory","Purchase":"purchase","Purchase Orders":"purchase","Production":"production","PPC":"ppc","Masters":"masters",
   "Sales":"sales","Dispatch & POD":"dispatch","Quality Control":"quality","Machines":"machines",
   "Finance & Accounts":"finance","Invoicing":"finance","Reports":"reports","Daily Tasks":"tasks","Approvals & Activity":"approvals",
   "User Management":"user_management","Company Settings":"company_settings"
