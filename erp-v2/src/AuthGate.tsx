@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { ShieldCheck, Eye, EyeOff } from "lucide-react";
 import App from "./App";
 import BrandLogo from "./BrandLogo";
+import logoBase64 from "./assets/ab-logo-13.jpg.b64?raw";
 
 type ModuleAccess = { module_code: string; can_view: boolean };
 type Session = { token: string; companyName: string; fullName: string };
@@ -10,7 +11,6 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:4000";
 const TOKEN_KEY = "ab_erp_v2_session";
 const REMEMBER_KEY = "ab_erp_v2_remember";
 
-import logoBase64 from "./assets/ab-logo-13.jpg.b64?raw";
 const companyLogoSrc = `data:image/jpeg;base64,${logoBase64.trim()}`;
 
 function Mascot() {
