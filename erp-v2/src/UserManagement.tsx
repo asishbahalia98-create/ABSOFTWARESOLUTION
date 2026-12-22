@@ -97,10 +97,10 @@ export default function UserManagement({ token }: { token: string }) {
   }
 
   async function setUserStatus(user: CompanyUser, status: "active" | "inactive") {
-    if (user.role_code !== "sub_user" || !window.confirm(user.full_name + " 's access " + (status === "active" ? "activate" : "deactivate") + " karna hai?")) return;
+    if (user.role_code !== "sub_user" || !window.confirm(user.full_name + " 's access " + (status === "active" ? "activate" : "deactivate") + " ?")) return;
     try {
       const response = await fetch(`${API_BASE}/api/v1/users/${user.company_user_id}/status`, { method: "PATCH", headers, body: JSON.stringify({ status }) });
-      const result = await response.json(); if (!response.ok) throw new Error(result.error?.message || "User status update nahi hua.");
+      const result = await response.json(); if (!response.ok) throw new Error(result.error?.message || "Unable to update user status.");
       setMessage(user.full_name + " 's access " + status + " updated successfully."); setError(""); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "User status update failed"); }
   }
