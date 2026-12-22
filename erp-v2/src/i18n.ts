@@ -21,14 +21,21 @@ function translateNode(node: Node) {
   for (const child of Array.from(element.childNodes)) translateNode(child);
 }
 export function installLanguageSupport(root: HTMLElement) {
-  const apply = () => {
-    const language = localStorage.getItem(languageKey) || "en";
-    document.documentElement.lang = language === "hi" ? "hi-Latn" : "en";
-    if (language === "hi") translateNode(root);
+  const language = () => localStorage.getItem(languageKey) || "en";
+  const applyInitial = () => {
+    document.documentElement.lang = language() === "hi" ? "hi-Latn" : "en";
+    if (language() === "hi") translateNode(root);
   };
-  apply();
-  const observer = new MutationObserver(() => apply());
-  observer.observe(root, { childList: true, subtree: true, characterData: true });
+  applyInitial();
+  const observer = new MutationObserver(records => {
+    if (language() !== "hi") return;
+    for (const record of records) {
+      if (record.type === "characterData") translateNode(record.target);
+      else if (record.type === "attributes") translateNode(record.target);
+      else for (const node of Array.from(record.addedNodes)) translateNode(node);
+    }
+  });
+  observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["placeholder","aria-label","title"] });
   return () => observer.disconnect();
 }
 export function toggleLanguage() {
