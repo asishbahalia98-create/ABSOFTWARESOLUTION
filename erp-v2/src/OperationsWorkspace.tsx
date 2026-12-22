@@ -100,7 +100,7 @@ export default function OperationsWorkspace({token,mode,companyName,userName}:{t
     const finalY=(doc as typeof doc & {lastAutoTable?:{finalY:number}}).lastAutoTable?.finalY??y+12;
     y=finalY+10;
    }
-   const pages=doc.internal.getNumberOfPages();
+   const pages=doc.getNumberOfPages();
    for(let page=1;page<=pages;page++){doc.setPage(page);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(125,135,150);doc.text("AB Software Solution ERP · Confidential · Page "+page+" of "+pages,pageWidth/2,doc.internal.pageSize.getHeight()-7,{align:"center"});}
    doc.save("AB-ERP-MIS-"+generated.toISOString().slice(0,10)+".pdf");
   }catch(e){setError(e instanceof Error?e.message:"Unable to generate the PDF report.");}
