@@ -742,3 +742,48 @@ td{border-bottom-color:rgba(221,231,244,.72)}
 @media(prefers-reduced-motion:reduce){
  .industrial-stage *{animation:none!important}
 }
+
+
+/* AB Software Solution headquarters hero scene */
+.company-hq-scene{position:relative;isolation:isolate;overflow:hidden;min-height:340px;width:100%;display:block}
+.hq-sky-glow{position:absolute;inset:5% 12% 10%;background:radial-gradient(ellipse,rgba(0,174,232,.23),rgba(11,54,94,.12) 48%,transparent 72%);filter:blur(9px)}
+.hq-blueprint-grid{position:absolute;inset:0;opacity:.24;background-image:linear-gradient(rgba(70,180,230,.2) 1px,transparent 1px),linear-gradient(90deg,rgba(70,180,230,.2) 1px,transparent 1px);background-size:24px 24px;mask-image:radial-gradient(ellipse,black 20%,transparent 76%)}
+.hq-building{position:absolute;left:50%;top:9%;width:min(72%,390px);height:76%;transform:translateX(-50%);filter:drop-shadow(0 22px 24px rgba(0,0,0,.42));animation:hqRise 1.2s ease-out both}
+.hq-roof{position:absolute;top:0;left:7%;right:7%;height:13%;background:linear-gradient(135deg,#a9d8e9,#315d83 52%,#183650);clip-path:polygon(8% 0,92% 0,100% 100%,0 100%);border-top:3px solid #d3f4ff}
+.hq-roof span{position:absolute;bottom:0;width:10%;height:52%;background:#e6a14a;opacity:.9}
+.hq-roof span:nth-child(1){left:18%}.hq-roof span:nth-child(2){left:45%}.hq-roof span:nth-child(3){left:72%}
+.hq-facade{position:absolute;top:12%;left:7%;right:7%;height:70%;padding:12px 12px 0;background:linear-gradient(110deg,#183d5d,#0b2037 55%,#163b59);border:2px solid rgba(151,221,247,.55);border-bottom:0;clip-path:polygon(7% 0,93% 0,100% 100%,0 100%);box-shadow:inset 0 0 24px rgba(47,175,222,.16)}
+.hq-facade-sign{position:relative;z-index:2;margin:0 auto 12px;width:164px;min-height:74px;display:flex;align-items:center;justify-content:center;padding:4px 10px;border:1px solid rgba(255,255,255,.65);border-radius:8px;background:linear-gradient(145deg,#f8fbff,#c8d9e8);box-shadow:0 4px 20px rgba(0,0,0,.35),0 0 24px rgba(79,203,244,.3)}
+.hq-facade-sign .ab-brand-lockup{gap:1px}
+.hq-facade-sign .ab-brand-symbol{width:48px!important;height:37px!important}
+.hq-facade-sign .ab-brand-lockup span{font-size:6px;color:#142d43;letter-spacing:.55px}
+.hq-facade-sign .ab-brand-lockup small{font-size:4px;color:#365a78;letter-spacing:.35px}
+.hq-glass-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;height:45%;padding:0 3px}
+.hq-glass-grid i{display:block;border:1px solid rgba(124,220,248,.34);background:linear-gradient(145deg,rgba(94,196,235,.42),rgba(9,37,62,.75));box-shadow:inset 0 0 12px rgba(83,194,238,.13);animation:hqWindowGlow 4s ease-in-out infinite}
+.hq-glass-grid i:nth-child(3n){animation-delay:-1.4s}.hq-glass-grid i:nth-child(4n){animation-delay:-2.5s}
+.hq-entrance{position:absolute;bottom:0;left:37%;width:26%;height:26%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid rgba(127,218,245,.5);background:linear-gradient(90deg,#071827,#1b4968,#071827);color:#c9f5ff}
+.hq-entrance span{font-size:6px;letter-spacing:2px}.hq-entrance b{font-size:4px;letter-spacing:.4px}
+.hq-side-wall{position:absolute;right:-3%;top:13%;width:10%;height:67%;background:linear-gradient(90deg,#244f6e,#07182a);transform:skewY(22deg);transform-origin:left top;border-right:2px solid rgba(122,213,241,.3)}
+.hq-base{position:absolute;bottom:5%;left:0;right:0;height:10%;display:flex;align-items:center;justify-content:center;background:linear-gradient(90deg,#102b43,#315d79,#102b43);border-bottom:3px solid #4dc9e9;color:#bdefff;font:800 6px/1 Manrope;letter-spacing:1.1px}
+.hq-ground{position:absolute;left:6%;right:6%;bottom:6%;height:10%;background:radial-gradient(ellipse,rgba(42,177,226,.28),transparent 68%);border-bottom:1px solid rgba(77,201,233,.4)}
+.hq-orbit{position:absolute;left:50%;top:45%;width:88%;height:36%;border:1px solid rgba(66,196,238,.22);border-radius:50%;transform:translate(-50%,-50%) rotate(-13deg)}
+.orbit-b{width:98%;height:44%;transform:translate(-50%,-50%) rotate(16deg);border-color:rgba(237,16,25,.17)}
+.hq-floating-chip{position:absolute;z-index:3;display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:9px;border:1px solid rgba(115,217,246,.4);background:rgba(5,25,44,.88);color:#d8f7ff;font:800 7px/1 Manrope;letter-spacing:.7px;box-shadow:0 8px 20px rgba(0,0,0,.3);animation:hqChipFloat 4.5s ease-in-out infinite}
+.chip-one{left:1%;top:17%}.chip-two{right:0;top:42%;animation-delay:-1.5s}.chip-three{left:6%;bottom:9%;animation-delay:-3s}
+.hq-light-beam{position:absolute;left:9%;right:9%;top:4%;height:2px;background:linear-gradient(90deg,transparent,#68e2ff,transparent);box-shadow:0 0 18px #52dfff;animation:hqScan 6s ease-in-out infinite}
+@keyframes hqRise{from{opacity:0;transform:translate(-50%,18px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+@keyframes hqWindowGlow{0%,100%{filter:brightness(.75)}50%{filter:brightness(1.45)}}
+@keyframes hqChipFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@keyframes hqScan{0%,100%{top:4%;opacity:.25}50%{top:87%;opacity:.9}}
+@media(max-width:700px){
+ .company-hq-scene{min-height:220px;height:220px}
+ .hq-building{width:72%;height:78%;top:7%}
+ .hq-facade-sign{width:124px;min-height:57px;margin-bottom:7px}
+ .hq-facade-sign .ab-brand-symbol{width:38px!important;height:29px!important}
+ .hq-facade-sign .ab-brand-lockup span{font-size:5px}
+ .hq-facade-sign .ab-brand-lockup small{font-size:3.5px}
+ .hq-glass-grid{gap:4px;height:43%}
+ .hq-floating-chip{padding:5px 6px;font-size:5px;gap:4px}
+ .hq-floating-chip svg{width:12px;height:12px}
+}
+@media(prefers-reduced-motion:reduce){.company-hq-scene *{animation:none!important}}
