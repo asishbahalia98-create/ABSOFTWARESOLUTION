@@ -106,6 +106,17 @@ try{
  assert.ok(bom.id);
  const ppcPlan=await call("/ppc/plans","POST",{planNumber:"PPC-CI-01",planDate:"2026-12-20",lines:[{partId:fg.id,plannedQuantity:10}]},token);
  const cancelPlan=await call("/ppc/plans","POST",{planNumber:"PPC-CI-CANCEL",planDate:"2026-12-20",lines:[{partId:fg.id,plannedQuantity:1}]},token);const cancelReq=await call("/ppc/plans/"+cancelPlan.id+"/requisition","POST",{},token);const cancelledPlan=await call("/ppc/plans/"+cancelPlan.id+"/cancel","POST",{reason:"CI cancellation test"},token);assert.equal(cancelledPlan.status,"cancelled");const cancelledReqRows=await call("/ppc/requisitions","GET",undefined,token);assert.equal(cancelledReqRows.find(x=>x.id===cancelReq.id).status,"cancelled");
+ const revisionBase=await call("/ppc/plans","POST",{planNumber:"PPC-CI-REV",planDate:"2026-12-20",lines:[{partId:fg.id,plannedQuantity:2}]},token);
+ const revisionReq=await call("/ppc/plans/"+revisionBase.id+"/requisition","POST",{},token);
+ const revisedPlan=await call("/ppc/plans/"+revisionBase.id+"/revise","POST",{reason:"CI revision quantity update",planDate:"2026-12-21",lines:[{partId:fg.id,plannedQuantity:3}]},token);
+ assert.equal(revisedPlan.plan_number,"PPC-CI-REV-R2","revision number should increment from original plan");
+ assert.equal(revisedPlan.revision_no,2);
+ const revisionHistory=await call("/ppc/plans","GET",undefined,token);
+ assert.equal(revisionHistory.find(x=>x.id===revisionBase.id).status,"superseded","old plan must remain in history as superseded");
+ assert.equal(revisionHistory.find(x=>x.id===revisionReq.id)?.status,undefined);
+ assert.equal(revisionHistory.find(x=>x.id===revisedPlan.id).lines[0].plannedQuantity,3);
+ const revisionReqHistory=await call("/ppc/requisitions","GET",undefined,token);
+ assert.equal(revisionReqHistory.find(x=>x.id===revisionReq.id).status,"cancelled","old pending requisition must be cancelled on revision");
  const ppcReq=await call("/ppc/plans/"+ppcPlan.id+"/requisition","POST",{},token);
  const duplicatePpcReq=await call("/ppc/plans/"+ppcPlan.id+"/requisition","POST",{},token);assert.equal(duplicatePpcReq.id,ppcReq.id,"duplicate requisition request must return existing request, not create another");
  assert.equal(ppcReq.status,"pending");
