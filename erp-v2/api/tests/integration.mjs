@@ -116,7 +116,15 @@ try{
  await call("/qa/items/"+ppcQa.id+"/inspect","PATCH",{inspectionNumber:"QA-PPC-CI-01",inspectionDate:"2026-12-20",acceptedQuantity:9,rejectedQuantity:0,result:"pass",locationCode:"FG-WH",inspectorName:"CI QA"},token);
  const ppcCompleted=(await call("/ppc/plans","GET",undefined,token)).find(x=>x.id===ppcPlan.id);
  assert.equal(ppcCompleted.status,"completed");
+ const cancelDispatch=await call("/dispatch","POST",{dispatchNumber:"DSP-CI-CANCEL-01",dispatchDate:"2026-12-20",customerId:customer.id,lines:[{materialId:fg.id,quantity:5,unitPrice:100}]},token);
+ const cancelResult=await call("/dispatch/"+cancelDispatch.id+"/cancel","POST",{dispatchNumber:"DSP-CI-CANCEL-01",reason:"CI reversal validation"},token);
+ assert.equal(cancelResult.status,"cancelled");assert.equal(Number(cancelResult.reversedQuantity),5);
+ const reversedFgLot=(await call("/stock/fifo","GET",undefined,token)).find(x=>x.lot_number==="FG-LOT-CI-01");
+ assert.equal(Number(reversedFgLot.quantity_remaining),70,"dispatch cancellation restores quantity to its original FIFO lot");
  const pod=await call("/dispatch/"+dispatch.id+"/pod","PATCH",{podStatus:"received",podReceivedDate:"2026-12-20",podReference:"POD-CI-01"},token);
+ const deliveredCancel=await fetch(base+"/api/v1/dispatch/"+dispatch.id+"/cancel",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({dispatchNumber:"DSP-CI-01",reason:"Cannot reverse delivered goods"})});
+ assert.equal(deliveredCancel.status,409,"POD received dispatch cannot be reversed as a normal cancellation");
+
  assert.equal(pod.pod_status,"received");
  const task=await call("/tasks","POST",{taskTitle:"CI test follow-up",dueDate:"2026-12-21",priority:"high"},token);
  const taskUpdated=await call("/tasks/"+task.id,"PATCH",{status:"completed"},token);
