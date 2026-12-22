@@ -93,7 +93,7 @@ r.patch("/qa/items/:id/inspect",auth,requirePermission(pool,"quality","create"),
  c.query("SELECT m.material_code,m.material_name,SUM(pc.quantity_consumed) quantity,m.unit FROM production_consumptions pc JOIN materials m ON m.id=pc.material_id AND m.company_id=pc.company_id WHERE pc.company_id=$1 GROUP BY m.id ORDER BY quantity DESC LIMIT 10",[cid]),
  c.query("SELECT c.customer_code,c.customer_name,COALESCE(SUM(h.invoice_amount),0) sales_value,COUNT(h.id)::int dispatches FROM customers c LEFT JOIN dispatch_headers h ON h.customer_id=c.id AND h.company_id=c.company_id AND h.status='dispatched' WHERE c.company_id=$1 GROUP BY c.id ORDER BY sales_value DESC LIMIT 10",[cid]),
  c.query("SELECT COUNT(*)::int total_materials,COUNT(*) FILTER(WHERE available<minimum_stock)::int below_minimum,COUNT(*) FILTER(WHERE available>=minimum_stock AND available<=reorder_level)::int at_reorder FROM (SELECT m.minimum_stock,m.reorder_level,COALESCE(SUM(l.quantity_remaining),0) available FROM materials m LEFT JOIN stock_lots l ON l.company_id=m.company_id AND l.material_id=m.id AND l.qa_status='approved' WHERE m.company_id=$1 GROUP BY m.id) x",[cid]),
- c.query("SELECT p.plan_month,SUM(p.planned) planned,SUM(COALESCE(a.actual,0)) actual FROM (SELECT date_trunc('month',plan_date) plan_month,customer_id,material_id,SUM(planned_quantity) planned FROM dispatch_plan_lines WHERE company_id=$1 AND plan_date>=CURRENT_DATE-interval '12 months' GROUP BY 1,2,3) p LEFT JOIN (SELECT date_trunc('month',h.dispatch_date) plan_month,h.customer_id,dl.material_id,SUM(dl.quantity_dispatched) actual FROM dispatch_headers h JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id WHERE h.company_id=$1 AND h.status='dispatched' AND h.dispatch_date>=CURRENT_DATE-interval '12 months' GROUP BY 1,2,3) a ON a.plan_month=p.plan_month AND a.customer_id=p.customer_id AND a.material_id=p.material_id GROUP BY p.plan_month ORDER BY p.plan_month",[cid])
+ c.query("WITH p AS (SELECT date_trunc('month',plan_date) plan_month,SUM(planned_quantity) planned FROM dispatch_plan_lines WHERE company_id=$1 AND plan_date>=CURRENT_DATE-interval '12 months' GROUP BY 1), h AS (SELECT x.plan_month,SUM(x.quantity) actual,SUM(x.invoice_amount) invoice_value FROM (SELECT date_trunc('month',dh.dispatch_date) plan_month,dh.id,dh.invoice_amount,SUM(dl.quantity_dispatched) quantity FROM dispatch_headers dh JOIN dispatch_lines dl ON dl.dispatch_id=dh.id AND dl.company_id=dh.company_id WHERE dh.company_id=$1 AND dh.status='dispatched' AND dh.dispatch_date>=CURRENT_DATE-interval '12 months' GROUP BY 1,2,3) x GROUP BY x.plan_month), combined AS (SELECT COALESCE(p.plan_month,h.plan_month) plan_month,COALESCE(p.planned,0) planned,COALESCE(h.actual,0) actual,COALESCE(h.invoice_value,0) invoice_value FROM p FULL JOIN h ON h.plan_month=p.plan_month) SELECT to_char(plan_month,'YYYY-MM') plan_month,planned,actual,invoice_value FROM combined ORDER BY plan_month",[cid])
  ]);return {stock:stock.rows,warehouseStock:warehouseStock.rows,production:production.rows[0],dispatch:dispatch.rows[0],pendingPod:pod.rows[0].pending,pendingTasks:tasks.rows[0].pending,planVsActual:plan.rows,topRmConsumption:top.rows,topSales:topSales.rows,stockHealth:health.rows[0],monthlyPlanVsActual:monthly.rows};});return s.json({success:true,data:d});}catch(e){return error(s,e,"DASHBOARD_SUMMARY_FAILED");}});
 
  // Management dashboard: company-scoped drill-down rows are returned with the summary
@@ -142,13 +142,15 @@ r.patch("/qa/items/:id/inspect",auth,requirePermission(pool,"quality","create"),
       GROUP BY date_trunc('month',p.plan_date) ORDER BY date_trunc('month',p.plan_date)`,[cid]),
      c.query(`WITH p AS (SELECT date_trunc('month',plan_date)::date plan_month,customer_id,SUM(planned_quantity) planned
         FROM dispatch_plan_lines WHERE company_id=$1 AND plan_date>=CURRENT_DATE-interval '12 months' GROUP BY 1,2),
-       a AS (SELECT date_trunc('month',h.dispatch_date)::date plan_month,h.customer_id,SUM(dl.quantity_dispatched) actual
-        FROM dispatch_headers h JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
-        WHERE h.company_id=$1 AND h.status='dispatched' AND h.dispatch_date>=CURRENT_DATE-interval '12 months' GROUP BY 1,2),
+       h AS (SELECT dh.id, date_trunc('month',dh.dispatch_date)::date plan_month,dh.customer_id,dh.invoice_amount,
+          SUM(dl.quantity_dispatched) actual FROM dispatch_headers dh JOIN dispatch_lines dl ON dl.dispatch_id=dh.id AND dl.company_id=dh.company_id
+        WHERE dh.company_id=$1 AND dh.status='dispatched' AND dh.dispatch_date>=CURRENT_DATE-interval '12 months'
+        GROUP BY dh.id,dh.dispatch_date,dh.customer_id,dh.invoice_amount),
+       a AS (SELECT plan_month,customer_id,SUM(actual) actual,SUM(invoice_amount) invoice_value FROM h GROUP BY 1,2),
        combined AS (SELECT COALESCE(p.plan_month,a.plan_month) plan_month,COALESCE(p.customer_id,a.customer_id) customer_id,
-        COALESCE(p.planned,0) planned,COALESCE(a.actual,0) actual FROM p FULL JOIN a
+        COALESCE(p.planned,0) planned,COALESCE(a.actual,0) actual,COALESCE(a.invoice_value,0) invoice_value FROM p FULL JOIN a
         ON a.plan_month=p.plan_month AND a.customer_id=p.customer_id)
-      SELECT to_char(x.plan_month,'YYYY-MM') AS month_key,c.customer_code,c.customer_name,x.planned,x.actual,
+      SELECT to_char(x.plan_month,'YYYY-MM') AS month_key,c.customer_code,c.customer_name,x.planned,x.actual,x.invoice_value,
        GREATEST(0,x.planned-x.actual) pending FROM combined x
       JOIN customers c ON c.id=x.customer_id AND c.company_id=$1
       ORDER BY x.plan_month DESC,x.planned DESC,c.customer_name LIMIT 360`,[cid]),
