@@ -869,3 +869,58 @@ footer{color:#7d91a8!important}
  .login-hero-visual{min-height:235px!important}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Memoji-inspired AB login animation: one walk-in, laptop opens, then the scene rests. */
+.memoji-login-scene{position:relative;width:min(560px,100%);height:clamp(300px,43vh,420px);overflow:hidden;isolation:isolate}
+.memoji-login-scene .scene-glow{position:absolute;width:72%;height:70%;left:14%;top:8%;border-radius:50%;background:radial-gradient(ellipse,rgba(28,158,220,.22),transparent 70%);filter:blur(8px)}
+.memoji-login-scene .scene-floor{position:absolute;left:5%;right:5%;bottom:11%;height:24px;border-radius:50%;background:rgba(27,130,182,.12);filter:blur(12px)}
+.memoji-login-scene .desk{position:absolute;z-index:2;left:34%;right:7%;bottom:22%;height:13px}
+.memoji-login-scene .desk-top{height:10px;border-radius:7px;background:linear-gradient(180deg,#d6e6f4,#668ba9 45%,#284762);box-shadow:0 8px 18px #0005}
+.memoji-login-scene .desk-leg{position:absolute;top:8px;width:8px;height:80px;background:linear-gradient(90deg,#27415b,#7894aa,#1c344d)}
+.memoji-login-scene .desk-leg-left{left:12%}.memoji-login-scene .desk-leg-right{right:12%}
+.memoji-login-scene .login-laptop{position:absolute;z-index:4;left:46%;bottom:26%;width:43%;height:42%;perspective:700px}
+.memoji-login-scene .laptop-lid{position:absolute;left:10%;bottom:12%;width:78%;height:88%;padding:7px;border:2px solid #9cb6ca;border-bottom:4px solid #58738c;border-radius:9px 9px 3px 3px;background:linear-gradient(145deg,#d5e2ed,#526f88);transform-origin:bottom center;transform:rotateX(-88deg);animation:laptopOpen 1.05s 2.45s cubic-bezier(.2,.8,.2,1) forwards}
+.memoji-login-scene .laptop-screen{height:100%;border-radius:3px;background:linear-gradient(145deg,#07182c,#0c2945);padding:8% 9%;opacity:0;animation:screenWake .55s 3.15s ease forwards;overflow:hidden}
+.memoji-login-scene .mini-login-brand{height:23%;display:flex;align-items:center;justify-content:center;border-bottom:1px solid #365a77;margin-bottom:5%}
+.memoji-login-scene .mini-login-brand img{max-width:65%;max-height:100%;object-fit:contain}
+.memoji-login-scene .mini-login-title{font:700 clamp(7px,.8vw,10px) Manrope;color:#f4f9ff;margin-bottom:5%}
+.memoji-login-scene .mini-login-line,.memoji-login-scene .mini-login-field{height:9%;border:1px solid #58728a;border-radius:3px;margin:3% 0;color:#9db7cb;font:5px Manrope;padding:2px 5px}
+.memoji-login-scene .mini-login-field.short{width:75%}
+.memoji-login-scene .mini-login-button{height:10%;margin-top:5%;border-radius:3px;background:linear-gradient(90deg,#087fb6,#e04443);color:#fff;text-align:center;font:700 5px/2.6 Manrope}
+.memoji-login-scene .laptop-base{position:absolute;left:0;right:0;bottom:7%;height:8%;border-radius:2px 2px 9px 9px;background:linear-gradient(180deg,#dce7ef,#8199ab 65%,#405b72);clip-path:polygon(10% 0,90% 0,100% 100%,0 100%)}
+.memoji-login-scene .laptop-base span{position:absolute;left:42%;top:0;width:16%;height:30%;border-radius:0 0 4px 4px;background:#4a6378}
+.memoji-login-scene .memoji-person{position:absolute;z-index:3;left:4%;bottom:17%;width:43%;height:76%;animation:characterWalkIn 2.2s cubic-bezier(.2,.75,.25,1) forwards}
+.memoji-login-scene .memoji-head{position:absolute;z-index:4;left:28%;top:2%;width:42%;height:37%;border-radius:44% 44% 46% 46%;background:linear-gradient(135deg,#ffd9b8,#eeb78e 75%);box-shadow:inset -7px -7px 0 rgba(147,83,53,.09),0 7px 14px #0003}
+.memoji-login-scene .memoji-hair{position:absolute;left:0;top:-3%;width:100%;height:39%;border-radius:55% 55% 28% 25%;background:linear-gradient(145deg,#283342,#101b29);clip-path:polygon(0 100%,3% 36%,19% 4%,44% 0,68% 5%,91% 24%,100% 75%,88% 56%,73% 48%,57% 59%,39% 48%,20% 61%,10% 100%)}
+.memoji-login-scene .memoji-ear{position:absolute;top:42%;width:12%;height:22%;border-radius:50%;background:#eab18a}.memoji-login-scene .memoji-ear.left{left:-7%}.memoji-login-scene .memoji-ear.right{right:-7%}
+.memoji-login-scene .memoji-brow{position:absolute;top:43%;width:17%;height:4%;border-radius:9px;background:#634533}.memoji-login-scene .memoji-brow.left{left:22%}.memoji-login-scene .memoji-brow.right{right:22%}
+.memoji-login-scene .memoji-eye{position:absolute;top:51%;width:5%;height:8%;border-radius:50%;background:#263342}.memoji-login-scene .memoji-eye.left{left:29%}.memoji-login-scene .memoji-eye.right{right:29%}
+.memoji-login-scene .memoji-nose{position:absolute;left:47%;top:54%;width:7%;height:13%;border-radius:50%;border-right:2px solid #cf956f}
+.memoji-login-scene .memoji-smile{position:absolute;left:39%;top:72%;width:23%;height:9%;border-bottom:2px solid #a95752;border-radius:0 0 50% 50%}
+.memoji-login-scene .memoji-neck{position:absolute;z-index:2;left:43%;top:34%;width:15%;height:12%;background:#eab18a}
+.memoji-login-scene .memoji-shirt{position:absolute;left:17%;top:40%;width:66%;height:40%;border-radius:22px 22px 12px 12px;background:linear-gradient(120deg,#f7fbff,#b7d1e4 70%,#7698b3);box-shadow:inset -8px 0 0 #52728d,0 9px 18px #0003}
+.memoji-login-scene .memoji-collar{position:absolute;left:39%;top:0;width:22%;height:17%;background:#fff;clip-path:polygon(0 0,100% 0,50% 100%)}
+.memoji-login-scene .memoji-shirt img{position:absolute;left:12%;top:24%;width:24%;height:19%;object-fit:contain;background:#fff;border-radius:3px;padding:2px}
+.memoji-login-scene .memoji-arm{position:absolute;z-index:2;top:46%;width:16%;height:34%;border-radius:20px;background:linear-gradient(90deg,#eebc99,#ffd9b8);transform-origin:top center}
+.memoji-login-scene .memoji-arm.left{left:10%;transform:rotate(17deg)}.memoji-login-scene .memoji-arm.right{right:9%;transform:rotate(-24deg);animation:armSettle .6s 2.1s ease forwards}
+.memoji-login-scene .memoji-trouser{position:absolute;left:25%;top:75%;width:51%;height:13%;background:#253d59;border-radius:5px}
+.memoji-login-scene .memoji-leg{position:absolute;top:83%;width:17%;height:17%;background:linear-gradient(90deg,#20354e,#3e5c78);border-radius:5px 5px 8px 8px;transform-origin:top center}
+.memoji-login-scene .memoji-leg.left{left:31%;animation:walkLegA .38s 6 ease-in-out}
+.memoji-login-scene .memoji-leg.right{right:31%;animation:walkLegB .38s 6 ease-in-out}
+.memoji-login-scene .memoji-leg i{position:absolute;bottom:-3px;left:-18%;width:145%;height:18%;border-radius:50% 50% 25% 25%;background:#e7edf4}
+.memoji-login-scene .memoji-shadow{position:absolute;bottom:0;left:13%;width:70%;height:8%;border-radius:50%;background:#0005;filter:blur(7px)}
+.memoji-login-scene .scene-caption{position:absolute;left:5%;bottom:3%;display:grid;gap:4px;color:#79a9c9;font:800 7px Manrope;letter-spacing:1.6px}
+.memoji-login-scene .scene-caption b{color:#e9f5ff;font-size:9px}
+@keyframes characterWalkIn{0%{transform:translateX(-115%) translateY(5%)}65%{transform:translateX(0) translateY(0)}82%{transform:translateX(0) translateY(-2%)}100%{transform:translateX(0) translateY(0)}}
+@keyframes walkLegA{0%,100%{transform:rotate(0)}50%{transform:rotate(25deg)}}
+@keyframes walkLegB{0%,100%{transform:rotate(0)}50%{transform:rotate(-25deg)}}
+@keyframes laptopOpen{0%{transform:rotateX(-88deg)}100%{transform:rotateX(0deg)}}
+@keyframes screenWake{to{opacity:1}}
+@keyframes armSettle{to{transform:rotate(-52deg)}}
+.ab-brand-symbol{filter:none!important;object-fit:contain}
+.ab-brand-lockup{gap:0!important}
+.login-form-brand .ab-brand-lockup{width:88px;flex:none}
+.login-form-brand .ab-brand-symbol{width:88px;height:84px;max-height:84px}
+.memoji-login-scene .memoji-shirt img{object-fit:contain}
+@media(prefers-reduced-motion:reduce){.memoji-login-scene *{animation:none!important;transform:none!important}.memoji-login-scene .laptop-lid{transform:rotateX(0deg)}.memoji-login-scene .laptop-screen{opacity:1}}
+@media(max-width:700px){.memoji-login-scene{height:225px;width:300px;max-width:100%;margin:auto}.memoji-login-scene .memoji-person{width:42%;height:75%}.login-form-brand .ab-brand-symbol{width:70px;height:68px}}
