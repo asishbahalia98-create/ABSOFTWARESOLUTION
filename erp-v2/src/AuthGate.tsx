@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { LockKeyhole, ShieldCheck, UserRoundPlus, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { LockKeyhole, ShieldCheck, UserRoundPlus, ArrowRight, Eye, EyeOff, Factory, Cog, PackageCheck, Truck } from "lucide-react";
 import App from "./App";
 import BrandLogo from "./BrandLogo";
 
@@ -21,8 +21,9 @@ function Mascot() {
       <div className="mascot-leg leg-left"/><div className="mascot-leg leg-right"/>
       <div className="mascot-shoe shoe-left"/><div className="mascot-shoe shoe-right"/>
     </div>
-    <div className="mascot-logo-flight"><BrandLogo size={86}/></div>
-    <div className="mascot-spark spark-a">✦</div><div className="mascot-spark spark-b">✧</div>
+    <div className="mascot-holo" aria-hidden="true"><span className="holo-card holo-factory"><Factory size={20}/><small>PRODUCTION</small></span><span className="holo-card holo-quality"><PackageCheck size={19}/><small>QUALITY</small></span><span className="holo-card holo-dispatch"><Truck size={19}/><small>DISPATCH</small></span><span className="holo-gear"><Cog size={34}/></span></div>
+    <div className="mascot-logo-flight"><BrandLogo size={72}/></div>
+    <div className="mascot-spark spark-a">✦</div><div className="mascot-spark spark-b">✧</div><div className="mascot-spark spark-c">✧</div>
   </div>;
 }
 
