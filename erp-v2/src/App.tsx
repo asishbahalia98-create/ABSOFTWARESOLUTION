@@ -8,6 +8,7 @@ import FinishedGoodsWorkspace from "./FinishedGoodsWorkspace";
 import PPCWorkspace from "./PPCWorkspace";
 import BillingWorkspace from "./BillingWorkspace";
 import ApprovalWorkspace from "./ApprovalWorkspace";
+import NotificationCenter from "./NotificationCenter";
 import BrandLogo from "./BrandLogo";
 const API=(import.meta.env.VITE_API_BASE_URL??"").replace(/\/$/,"");
 import {
@@ -103,7 +104,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
       <main className="main-area">
         <header className="topbar">
           <div className="top-left"><button className="icon-btn mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Open menu"><Menu/></button><div className="crumb">Workspace <span>/</span> <b>{active}</b></div></div>
-          <div className="top-actions"><div className="search-global"><Search size={16}/><input placeholder="Search anything..."/></div><button className="language" onClick={() => setLanguage(language === "EN" ? "HI" : "EN")}>{language} <ChevronDown size={13}/></button><button className="outline-btn" onClick={onLogout}>Log out</button></div>
+          <div className="top-actions"><div className="search-global"><Search size={16}/><input placeholder="Search anything..."/></div><NotificationCenter token={token}/><button className="language" onClick={() => setLanguage(language === "EN" ? "HI" : "EN")}>{language} <ChevronDown size={13}/></button><button className="outline-btn" onClick={onLogout}>Log out</button></div>
         </header>
 
         <div className="content">
