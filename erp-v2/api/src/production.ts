@@ -58,7 +58,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
   if((productionNumber != null && productionNumber !== "" && !textValue(productionNumber,60))||!validDate(productionDate)||(shift!==null&&!textValue(shift,30))||(machineName!==null&&!textValue(machineName,100))||(supervisorName!==null&&!textValue(supervisorName,120))||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(consumptions)||consumptions.length<1||consumptions.length>100||!Array.isArray(outputs)||outputs.length<1||outputs.length>50)
    return res.status(400).json({success:false,error:{code:"INVALID_PRODUCTION",message:"Enter production number/date, at least one RM consumption and one FG output"}});
   if(consumptions.some((x:any)=>!uuidPattern.test(x?.materialId??"")||!positive(x?.quantity))||outputs.some((x:any)=>!uuidPattern.test(x?.materialId??"")||(x?.lotNumber != null && x.lotNumber !== "" && !textValue(x?.lotNumber,80))||!positive(x?.quantity)))
-   return res.status(400).json({success:false,error:{code:"INVALID_PRODUCTION_LINES",message:"Each RM/FG line needs a valid material, positive quantity and FG lot number"}});
+   return res.status(400).json({success:false,error:{code:"INVALID_PRODUCTION_LINES",message:"Each RM/FG line needs a valid material and positive quantity; FG lot numbers are generated automatically"}});
   try{
    const companyId=identity(req).companyId,actorId=identity(req).userId;
    const data=await tx(pool,companyId,async c=>{
