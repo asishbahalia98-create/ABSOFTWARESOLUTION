@@ -35,6 +35,8 @@ try {
   await page.waitForTimeout(500);
   const sw = await page.evaluate(() => "serviceWorker" in navigator);
   if (!sw) throw new Error("Service worker API unavailable in mobile browser context");
+  const registrations = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length);
+  if (registrations < 1) throw new Error("ERP service worker did not register in mobile browser");
   await page.locator(".auth-language-row .language-toggle").click();
   await page.waitForFunction(() => document.querySelector(".login-form-heading h2")?.textContent === "Chaliye shuru karte hain!", null, { timeout: 5000 });
   process.stdout.write("PASS English / Roman Hindi language switch\n");
