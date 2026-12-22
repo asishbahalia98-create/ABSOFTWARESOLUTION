@@ -6,11 +6,11 @@ type Gate = { approvalType:string; moduleCode:string; roleCode:string; label:str
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const configs=(req:Request):Gate|null=>{
  const b=req.body??{},path=req.path,method=req.method;
- if(method==="POST"&&path==="/issues"&&typeof b.issueNumber==="string"&&Array.isArray(b.lines)&&b.lines.length)
+ if(method==="POST"&&path==="/issues"&&typeof b.issueNumber==="string"&&typeof b.issueDate==="string"&&typeof b.issueTo==="string"&&uuid.test(b.machineId??"")&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&Number(x?.quantity)>0)
   return {approvalType:"material_issue",moduleCode:"inventory",roleCode:"store_manager",label:"Material Issue",referenceNo:b.issueNumber};
- if(method==="POST"&&path==="/production/returns"&&typeof b.returnNumber==="string"&&Array.isArray(b.lines)&&b.lines.length)
+ if(method==="POST"&&path==="/production/returns"&&typeof b.returnNumber==="string"&&typeof b.returnDate==="string"&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>Number(x?.quantity)>0)
   return {approvalType:"production_return",moduleCode:"production",roleCode:"production_manager",label:"Production Return",referenceNo:b.returnNumber};
- if(method==="POST"&&path==="/dispatch"&&typeof b.dispatchNumber==="string"&&Array.isArray(b.lines)&&b.lines.length)
+ if(method==="POST"&&path==="/dispatch"&&typeof b.dispatchNumber==="string"&&typeof b.dispatchDate==="string"&&uuid.test(b.customerId??"")&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&Number(x?.quantity)>0)
   return {approvalType:"dispatch",moduleCode:"dispatch",roleCode:"dispatch_manager",label:"Dispatch",referenceNo:b.dispatchNumber};
  if(method==="POST"&&path==="/quality"&&Number(b.rejectedQuantity)>0&&typeof b.inspectionNumber==="string")
   return {approvalType:"qa_rejection",moduleCode:"quality",roleCode:"qa_manager",label:"QA Rejection",referenceNo:b.inspectionNumber};
@@ -34,7 +34,7 @@ function safeBody(value:unknown):unknown{
 export function createAuditMiddleware(pool:Pool){
  return (req:AuthRequest,res:Response,next:NextFunction)=>{
   if(!req.auth||!["POST","PUT","PATCH","DELETE"].includes(req.method))return next();
-  const auth={...req.auth},method=req.method,path=req.originalUrl.split("?")[0],body=JSON.stringify(safeBody(req.body??{})).slice(0,12000);
+  const auth={...req.auth},method=req.method,path=req.originalUrl.split("?")[0],serialized=JSON.stringify(safeBody(req.body??{})),body=serialized.length<=12000?serialized:JSON.stringify({truncated:true,preview:serialized.slice(0,11000)});
   res.once("finish",()=>{if(res.statusCode<200||res.statusCode>=400)return;void companyQuery(pool,auth.companyId,async c=>{
    const match=path.match(/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
    await c.query("INSERT INTO audit_events(company_id,actor_user_id,event_type,entity_type,entity_id,details) VALUES($1,$2,$3,$4,$5,$6::jsonb)",
