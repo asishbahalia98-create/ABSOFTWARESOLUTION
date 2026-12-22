@@ -1,6 +1,7 @@
 -- Formal, auditable workflows for QA rework and scrap disposal.
 ALTER TABLE qa_work_items DROP CONSTRAINT IF EXISTS qa_work_items_source_type_check;
-ALTER TABLE qa_work_items ADD CONSTRAINT qa_work_items_company_id_id_key UNIQUE(company_id,id);\nALTER TABLE qa_work_items ADD CONSTRAINT qa_work_items_source_type_check
+ALTER TABLE qa_work_items ADD CONSTRAINT qa_work_items_company_id_id_key UNIQUE(company_id,id);
+ALTER TABLE qa_work_items ADD CONSTRAINT qa_work_items_source_type_check
  CHECK(source_type IN ('grn_incoming','production_fg','production_return','qa_rework'));
 
 CREATE TABLE qa_disposition_actions (
