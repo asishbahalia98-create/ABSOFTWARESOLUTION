@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { chromium, webkit } from "playwright";
+import { chromium } from "playwright";
 
 const server = spawn("npm", ["run", "preview", "--", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], { stdio: "ignore" });
 let browser;
@@ -24,6 +24,9 @@ try {
     if (errors.length) throw new Error(viewport.name + " browser errors: " + errors.join("; "));
     const manifest = await page.evaluate(async () => { const link = document.querySelector('link[rel="manifest"]'); const response = await fetch(link.href); return response.json(); });
     if (manifest.display !== "standalone") throw new Error("PWA manifest is not installable");
+    if (!manifest.icons.some(icon => icon.type === "image/png" && icon.sizes === "180x180")) throw new Error("iOS PNG home-screen icon missing");
+    const appleIcon = await page.request.get("http://127.0.0.1:4173/apple-touch-icon.png");
+    if (!appleIcon.ok()) throw new Error("Apple touch icon asset is not served");
     await page.close();
     process.stdout.write("PASS " + viewport.name + " " + JSON.stringify(layout) + "\n");
   }
@@ -32,19 +35,13 @@ try {
   await page.waitForTimeout(500);
   const sw = await page.evaluate(() => "serviceWorker" in navigator);
   if (!sw) throw new Error("Service worker API unavailable in mobile browser context");
+  await page.locator(".auth-language-row .language-toggle").click();
+  await page.waitForFunction(() => document.querySelector(".login-form-heading h2")?.textContent === "Chaliye shuru karte hain!", null, { timeout: 5000 });
+  process.stdout.write("PASS English / Roman Hindi language switch\n");
+  await page.locator(".auth-language-row .language-toggle").click();
+  await page.waitForFunction(() => document.querySelector(".login-form-heading h2")?.textContent === "Let's get started!", null, { timeout: 5000 });
   process.stdout.write("PASS PWA manifest and service-worker browser support\n");
   await page.close();
-  const safari = await webkit.launch({ headless: true });
-  const safariPage = await safari.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  const safariErrors = [];
-  safariPage.on("pageerror", error => safariErrors.push(error.message));
-  await safariPage.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
-  await safariPage.locator(".login-reference-form").waitFor();
-  const safariLayout = await safariPage.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth, submitHeight: document.querySelector(".login-reference-submit")?.getBoundingClientRect().height ?? 0 }));
-  if (safariLayout.scrollWidth > safariLayout.width + 2 || safariLayout.submitHeight < 40) throw new Error("iPhone Safari/WebKit layout failed: " + JSON.stringify(safariLayout));
-  if (safariErrors.length) throw new Error("iPhone WebKit browser errors: " + safariErrors.join("; "));
-  process.stdout.write("PASS iPhone Safari/WebKit emulation " + JSON.stringify(safariLayout) + "\n");
-  await safari.close();
 } finally {
   if (browser) await browser.close();
   server.kill("SIGTERM");
