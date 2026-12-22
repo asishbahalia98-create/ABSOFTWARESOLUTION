@@ -109,10 +109,10 @@ try{
  assert.ok(approvalRows.some(x=>x.id===approval.id&&x.status==="pending"));
  const activity=await call("/activity","GET",undefined,token);
  assert.ok(activity.some(x=>x.event_type==="approval.requested"));
- const workflowRequester=await call("/users","POST",{fullName:"CI Workflow Requester",email:"ci-workflow-requester@example.test",password:"WorkflowPass123!",permissions:[{moduleCode:"inventory",view:true,create:true},{moduleCode:"approvals",view:true}]},token);
+ const workflowRequester=await call("/users","POST",{fullName:"CI Workflow Requester",email:"ci-workflow-requester@example.test",password:"WorkflowPass123!",permissions:[{moduleCode:"inventory",view:true,create:true},{moduleCode:"purchase",view:true,create:true},{moduleCode:"approvals",view:true}]},token);
  const requesterLogin=await call("/auth/login","POST",{companyCode:"CITEST",email:"ci-workflow-requester@example.test",password:"WorkflowPass123!"});
  const requesterToken=requesterLogin.token;assert.ok(workflowRequester.companyUserId&&requesterToken);
- const workflowApprover=await call("/users","POST",{fullName:"CI Store Approver",email:"ci-store-approver@example.test",password:"ApproverPass123!",permissions:[{moduleCode:"inventory",view:true,approve:true},{moduleCode:"production",view:true,approve:true},{moduleCode:"ppc",view:true,approve:true},{moduleCode:"dispatch",view:true,approve:true},{moduleCode:"approvals",view:true}]},token);
+ const workflowApprover=await call("/users","POST",{fullName:"CI Store Approver",email:"ci-store-approver@example.test",password:"ApproverPass123!",permissions:[{moduleCode:"inventory",view:true,approve:true},{moduleCode:"purchase",view:true,approve:true},{moduleCode:"production",view:true,approve:true},{moduleCode:"ppc",view:true,approve:true},{moduleCode:"dispatch",view:true,approve:true},{moduleCode:"approvals",view:true}]},token);
  const approverLogin=await call("/auth/login","POST",{companyCode:"CITEST",email:"ci-store-approver@example.test",password:"ApproverPass123!"});
  const approverToken=approverLogin.token;assert.ok(workflowApprover.companyUserId&&approverToken);
  const gatedIssue=await call("/issues","POST",{issueNumber:"ISS-APPROVAL-CI-01",issueDate:"2026-12-20",issueTo:"Approval-gated production",machineId:machine.id,lines:[{materialId:rm.id,quantity:1}]},requesterToken);
@@ -130,6 +130,32 @@ try{
  assert.equal(approvedIssue.status,"approved");
  const executedIssue=await call("/approvals/"+gatedIssue.approvalId+"/execute","POST",{},approverToken);
  assert.equal(executedIssue.executed,true,"approved material issue must execute through the original endpoint");
+ const purchaseBefore=await call("/purchase/orders","GET",undefined,requesterToken);assert.ok(!purchaseBefore.some(x=>x.po_number==="PO-APPROVAL-CI-01"));
+ const gatedPo=await call("/purchase/orders","POST",{poNumber:"PO-APPROVAL-CI-01",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,lines:[{materialId:rm.id,quantity:10,unitPrice:4}]},requesterToken);
+ assert.equal(gatedPo.approvalRequired,true,"purchase order must wait for approval");
+ const poStillAbsent=await call("/purchase/orders","GET",undefined,requesterToken);assert.ok(!poStillAbsent.some(x=>x.po_number==="PO-APPROVAL-CI-01"),"unapproved PO must not be posted");
+ await call("/approvals/"+gatedPo.approvalId+"/decision","POST",{decision:"approved",note:"CI PO approval"},approverToken);
+ const postedPo=await call("/approvals/"+gatedPo.approvalId+"/execute","POST",{},approverToken);assert.equal(postedPo.executed,true);
+ const poAfter=await call("/purchase/orders","GET",undefined,requesterToken);assert.ok(poAfter.some(x=>x.po_number==="PO-APPROVAL-CI-01"));
+ const gatedGrn=await call("/grns","POST",{grnNumber:"GRN-APPROVAL-CI-01",grnDate:"2026-12-20",supplierId:supplier.id,lines:[{materialId:rm.id,lotNumber:"RM-APPROVAL-CI-01",quantity:10,unitCost:6}]},requesterToken);
+ assert.equal(gatedGrn.approvalRequired,true,"GRN receipt posting must wait for purchase approval");
+ const grnStillAbsent=await call("/grns","GET",undefined,requesterToken);assert.ok(!grnStillAbsent.some(x=>x.grn_number==="GRN-APPROVAL-CI-01"));
+ await call("/approvals/"+gatedGrn.approvalId+"/decision","POST",{decision:"approved",note:"CI GRN approval"},approverToken);
+ const postedGrn=await call("/approvals/"+gatedGrn.approvalId+"/execute","POST",{},approverToken);assert.equal(postedGrn.executed,true);
+ const grnAfter=await call("/grns","GET",undefined,requesterToken);assert.ok(grnAfter.some(x=>x.grn_number==="GRN-APPROVAL-CI-01"));
+ const gatedAdjustmentIn=await call("/stock/adjustments","POST",{adjustmentNumber:"ADJ-IN-APPROVAL-CI-01",adjustmentDate:"2026-12-20",reason:"Physical stock correction",lines:[{materialId:rm.id,direction:"in",lotNumber:"ADJ-LOT-CI-01",quantity:5,unitCost:4}]},requesterToken);
+ assert.equal(gatedAdjustmentIn.approvalRequired,true,"stock increase must wait for approval");
+ const fifoBeforeAdj=await call("/stock/fifo","GET",undefined,requesterToken);assert.ok(!fifoBeforeAdj.some(x=>x.lot_number==="ADJ-LOT-CI-01"),"unapproved adjustment must not create stock");
+ await call("/approvals/"+gatedAdjustmentIn.approvalId+"/decision","POST",{decision:"approved",note:"CI stock-in approval"},approverToken);
+ const executedAdjustmentIn=await call("/approvals/"+gatedAdjustmentIn.approvalId+"/execute","POST",{},approverToken);assert.equal(executedAdjustmentIn.executed,true);
+ const fifoAfterAdj=await call("/stock/fifo","GET",undefined,requesterToken);const adjustmentLot=fifoAfterAdj.find(x=>x.lot_number==="ADJ-LOT-CI-01");assert.equal(Number(adjustmentLot.quantity_remaining),5);
+ const gatedAdjustmentOut=await call("/stock/adjustments","POST",{adjustmentNumber:"ADJ-OUT-APPROVAL-CI-01",adjustmentDate:"2026-12-20",reason:"Counting variance",lines:[{materialId:rm.id,direction:"out",lotId:adjustmentLot.lot_id,quantity:2}]},requesterToken);
+ assert.equal(gatedAdjustmentOut.approvalRequired,true,"stock decrease must wait for approval");
+ const fifoBeforeOut=await call("/stock/fifo","GET",undefined,requesterToken);assert.equal(Number(fifoBeforeOut.find(x=>x.lot_number==="ADJ-LOT-CI-01").quantity_remaining),5,"unapproved decrease must not deduct stock");
+ await call("/approvals/"+gatedAdjustmentOut.approvalId+"/decision","POST",{decision:"approved",note:"CI stock-out approval"},approverToken);
+ const executedAdjustmentOut=await call("/approvals/"+gatedAdjustmentOut.approvalId+"/execute","POST",{},approverToken);assert.equal(executedAdjustmentOut.executed,true);
+ const fifoAfterOut=await call("/stock/fifo","GET",undefined,requesterToken);assert.equal(Number(fifoAfterOut.find(x=>x.lot_number==="ADJ-LOT-CI-01").quantity_remaining),3);
+
  await new Promise(resolve=>setTimeout(resolve,150));
  const approvedActivity=await call("/activity","GET",undefined,token);assert.ok(approvedActivity.some(x=>x.event_type==="approval.approved"));
  const finalApproval=(await call("/approvals","GET",undefined,token)).find(x=>x.id===gatedIssue.approvalId);
@@ -157,7 +183,7 @@ try{
  assert.equal(deniedProduction.status,403,"inventory-only sub-user must not access Production");
  const deniedCreate=await fetch(base+"/api/v1/materials",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+subToken},body:JSON.stringify({materialCode:"RM-NOPE",materialName:"Should Be Denied",category:"raw_material",unit:"KG"})});
  assert.equal(deniedCreate.status,403,"view-only sub-user must not create materials");
- console.log("ERP integration passed: auth/bootstrap, role/module/action permission enforcement, material, supplier, GRN, FIFO issue, production, RM return, customer, dispatch plan, FIFO dispatch, POD, tasks, quality, machines, maintenance, approvals, audit history, finance, GST invoicing and invoice detail, dashboard, reports, masters and company settings.");
+ console.log("ERP integration passed: auth/RBAC, purchase order and GRN approval gates, inward/outward stock adjustment approval gates, material issue, production return, QA, dispatch, FIFO stock, audit, notifications, finance, invoices, dashboard and reports.");
 }finally{
  server.kill("SIGTERM");
  await sleep(300);

@@ -6,6 +6,12 @@ type Gate = { approvalType:string; moduleCode:string; roleCode:string; label:str
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const configs=(req:Request):Gate|null=>{
  const b=req.body??{},path=req.path,method=req.method;
+ if(method==="POST"&&path==="/purchase/orders"&&typeof b.poNumber==="string"&&typeof b.poDate==="string"&&uuid.test(b.supplierId??"")&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&Number(x?.quantity)>0&&Number.isFinite(Number(x?.unitPrice))&&Number(x?.unitPrice)>=0))
+  return {approvalType:"material_purchase",moduleCode:"purchase",roleCode:"purchase_manager",label:"Purchase Order",referenceNo:b.poNumber};
+ if(method==="POST"&&path==="/grns"&&typeof b.grnNumber==="string"&&typeof b.grnDate==="string"&&uuid.test(b.supplierId??"")&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&typeof x?.lotNumber==="string"&&Number(x?.quantity)>0&&Number.isFinite(Number(x?.unitCost))&&Number(x?.unitCost)>=0))
+  return {approvalType:"material_purchase",moduleCode:"purchase",roleCode:"purchase_manager",label:"GRN Inward",referenceNo:b.grnNumber};
+ if(method==="POST"&&path==="/stock/adjustments"&&typeof b.adjustmentNumber==="string"&&typeof b.adjustmentDate==="string"&&typeof b.reason==="string"&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&["in","out"].includes(x?.direction)&&Number(x?.quantity)>0&&(x.direction==="in"?typeof x?.lotNumber==="string"&&x.lotNumber.trim().length>0:uuid.test(x?.lotId??""))))
+  return {approvalType:"stock_adjustment",moduleCode:"inventory",roleCode:"store_manager",label:"Stock Adjustment",referenceNo:b.adjustmentNumber};
  if(method==="POST"&&path==="/issues"&&typeof b.issueNumber==="string"&&typeof b.issueDate==="string"&&typeof b.issueTo==="string"&&uuid.test(b.machineId??"")&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&Number(x?.quantity)>0))
   return {approvalType:"material_issue",moduleCode:"inventory",roleCode:"store_manager",label:"Material Issue",referenceNo:b.issueNumber};
  if(method==="POST"&&/^\/ppc\/requisitions\/[0-9a-f-]+\/issue$/i.test(path)&&typeof b.issueNumber==="string"&&typeof b.issueDate==="string"&&uuid.test(b.machineId??"")&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&Number(x?.quantity)>0))
