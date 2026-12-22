@@ -6,7 +6,7 @@ type ApprovalExecutor=(approval:any)=>Promise<{status:number;body:any}>;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const workflows:Record<string,{module:string;role:string;label:string}>={
  material_purchase:{module:"purchase",role:"purchase_manager",label:"Material purchase"},
- stock_adjustment:{module:"inventory",role:"company_admin",label:"Stock adjustment"},
+ stock_adjustment:{module:"inventory",role:"store_manager",label:"Stock adjustment"},\n qa_rework:{module:"quality",role:"qa_manager",label:"QA rework"},\n qa_scrap_disposal:{module:"quality",role:"qa_manager",label:"QA scrap disposal"},
  material_issue:{module:"inventory",role:"store_manager",label:"Material issue"},
  production_return:{module:"production",role:"production_manager",label:"Production return"},
  qa_rejection:{module:"quality",role:"qa_manager",label:"QA rejection"},
