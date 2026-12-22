@@ -120,6 +120,8 @@ try{
  const subModules=await call("/access/modules","GET",undefined,subToken);
  assert.equal(subModules.find(x=>x.module_code==="inventory")?.can_view,true);
  assert.equal(subModules.find(x=>x.module_code==="purchase")?.can_view,false);
+ const deniedApprovals=await fetch(base+"/api/v1/approvals",{headers:{Authorization:"Bearer "+subToken}});assert.equal(deniedApprovals.status,403,"sub-user without approvals view permission must not read approvals");
+ const deniedActivity=await fetch(base+"/api/v1/activity",{headers:{Authorization:"Bearer "+subToken}});assert.equal(deniedActivity.status,403,"sub-user without approvals view permission must not read activity history");
  const deniedUsers=await fetch(base+"/api/v1/users",{headers:{Authorization:"Bearer "+subToken}});
  assert.equal(deniedUsers.status,403,"sub-user must not access User Master");
  const deniedProduction=await fetch(base+"/api/v1/production",{headers:{Authorization:"Bearer "+subToken}});
