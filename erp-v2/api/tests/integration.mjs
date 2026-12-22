@@ -81,6 +81,22 @@ try{
  const verifyDb=new pg.Pool({connectionString:process.env.DATABASE_URL});const verifyClient=await verifyDb.connect();await verifyClient.query("BEGIN");await verifyClient.query("SELECT set_config('app.company_id',$1,true)",[setup.company.id]);const dispositionAudit=await verifyClient.query("SELECT accepted_quantity,rejected_quantity,hold_quantity,rework_quantity,scrap_quantity,disposition FROM qa_work_items WHERE company_id=$1 AND id=$2",[setup.company.id,dispositionItem.id]);await verifyClient.query("COMMIT");verifyClient.release();await verifyDb.end();
  assert.deepEqual([Number(dispositionAudit.rows[0].accepted_quantity),Number(dispositionAudit.rows[0].rejected_quantity),Number(dispositionAudit.rows[0].hold_quantity),Number(dispositionAudit.rows[0].rework_quantity),Number(dispositionAudit.rows[0].scrap_quantity)],[5,3,4,4,4]);
  assert.equal(dispositionAudit.rows[0].disposition,"mixed");
+ const reworkAction=await call("/qa/dispositions","POST",{actionNumber:"RW-CI-01",qaWorkItemId:dispositionItem.id,actionType:"rework",quantity:4,machineId:machine.id,plannedDate:"2026-12-21",reason:"CI rework verification"},token);
+ assert.equal(reworkAction.status,"approved");
+ const scrapAction=await call("/qa/dispositions","POST",{actionNumber:"SCR-CI-01",qaWorkItemId:dispositionItem.id,actionType:"scrap_disposal",quantity:4,disposalMethod:"authorised_recycler",disposalReference:"SCR-CHALLAN-CI-01",reason:"CI scrap disposal verification"},token);
+ assert.equal(scrapAction.status,"disposed");
+ const stockBeforeRework=(await call("/stock/fifo","GET",undefined,token)).find(x=>x.lot_number==="RM-QA-DISP-01");
+ const reworkCompleted=await call("/qa/dispositions/"+reworkAction.id+"/complete","POST",{remarks:"CI rework completed"},token);
+ assert.equal(reworkCompleted.status,"awaiting_qa");
+ const reworkQa=(await call("/qa/queue","GET",undefined,token)).find(x=>x.source_type==="qa_rework"&&x.document_number==="RW-CI-01");
+ assert.ok(reworkQa,"completed rework must return to QA queue");
+ await call("/qa/items/"+reworkQa.id+"/inspect","PATCH",{inspectionNumber:"QA-RW-CI-01",inspectionDate:"2026-12-21",acceptedQuantity:4,rejectedQuantity:0,result:"pass",locationCode:"RM-WH",inspectorName:"CI QA"},token);
+ const stockAfterRework=(await call("/stock/fifo","GET",undefined,token)).find(x=>x.lot_number==="RM-QA-DISP-01");
+ assert.equal(Number(stockAfterRework.quantity_remaining),Number(stockBeforeRework.quantity_remaining)+4,"rework release must add quantity without overwriting already accepted stock");
+ const qaActionHistory=(await call("/qa/dispositions","GET",undefined,token)).actions;
+ assert.equal(qaActionHistory.find(x=>x.id===reworkAction.id).status,"completed");
+ assert.equal(qaActionHistory.find(x=>x.id===scrapAction.id).status,"disposed");
+
  const issue=await call("/issues","POST",{issueNumber:"ISS-CI-01",issueDate:"2026-12-20",issueTo:"Test production",machineId:machine.id,lines:[{materialId:rm.id,quantity:5}]},token);
  assert.ok(issue.allocations.length);
  const production=await call("/production","POST",{productionNumber:"PROD-CI-01",productionDate:"2026-12-20",consumptions:[{materialId:rm.id,quantity:20}],outputs:[{materialId:fg.id,lotNumber:"FG-LOT-CI-01",quantity:80}]},token);
