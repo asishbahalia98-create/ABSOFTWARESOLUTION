@@ -73,6 +73,102 @@ r.patch("/qa/items/:id/inspect",auth,requirePermission(pool,"quality","create"),
  c.query("SELECT COUNT(*)::int total_materials,COUNT(*) FILTER(WHERE available<minimum_stock)::int below_minimum,COUNT(*) FILTER(WHERE available>=minimum_stock AND available<=reorder_level)::int at_reorder FROM (SELECT m.minimum_stock,m.reorder_level,COALESCE(SUM(l.quantity_remaining),0) available FROM materials m LEFT JOIN stock_lots l ON l.company_id=m.company_id AND l.material_id=m.id AND l.qa_status='approved' WHERE m.company_id=$1 GROUP BY m.id) x",[cid]),
  c.query("SELECT p.plan_month,SUM(p.planned) planned,SUM(COALESCE(a.actual,0)) actual FROM (SELECT date_trunc('month',plan_date) plan_month,customer_id,material_id,SUM(planned_quantity) planned FROM dispatch_plan_lines WHERE company_id=$1 AND plan_date>=CURRENT_DATE-interval '12 months' GROUP BY 1,2,3) p LEFT JOIN (SELECT date_trunc('month',h.dispatch_date) plan_month,h.customer_id,dl.material_id,SUM(dl.quantity_dispatched) actual FROM dispatch_headers h JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id WHERE h.company_id=$1 AND h.status='dispatched' AND h.dispatch_date>=CURRENT_DATE-interval '12 months' GROUP BY 1,2,3) a ON a.plan_month=p.plan_month AND a.customer_id=p.customer_id AND a.material_id=p.material_id GROUP BY p.plan_month ORDER BY p.plan_month",[cid])
  ]);return {stock:stock.rows,warehouseStock:warehouseStock.rows,production:production.rows[0],dispatch:dispatch.rows[0],pendingPod:pod.rows[0].pending,pendingTasks:tasks.rows[0].pending,planVsActual:plan.rows,topRmConsumption:top.rows,topSales:topSales.rows,stockHealth:health.rows[0],monthlyPlanVsActual:monthly.rows};});return s.json({success:true,data:d});}catch(e){return error(s,e,"DASHBOARD_SUMMARY_FAILED");}});
+
+ // Management dashboard: company-scoped drill-down rows are returned with the summary
+ // so KPI cards and charts can open their exact source records without widening module APIs.
+ r.get("/dashboard/management",auth,requirePermission(pool,"dashboard","view"),async(q,s)=>{
+  try{
+   const cid=who(q).companyId;
+   const d=await tx(pool,cid,async c=>{
+    const [stockByMaterial,todayProduction,todayDispatch,monthlyCustomerPlanVsActual,pendingPurchase,pendingRequisitions,pendingApprovals,overduePod,pendingDispatch,openTasks]=await Promise.all([
+     c.query(`SELECT m.id,m.material_code,m.material_name,m.category,m.unit,m.minimum_stock,m.maximum_stock,m.reorder_level,
+       COALESCE(SUM(l.quantity_remaining),0) available_stock,COALESCE(SUM(l.quantity_remaining*l.unit_cost),0) stock_value,
+       CASE WHEN COALESCE(SUM(l.quantity_remaining),0)<m.minimum_stock THEN 'below_stock'
+            WHEN m.maximum_stock IS NOT NULL AND COALESCE(SUM(l.quantity_remaining),0)>m.maximum_stock THEN 'overstock'
+            WHEN COALESCE(SUM(l.quantity_remaining),0)<=m.reorder_level THEN 'reorder' ELSE 'healthy' END stock_status
+      FROM materials m LEFT JOIN stock_lots l ON l.company_id=m.company_id AND l.material_id=m.id AND l.qa_status='approved'
+      WHERE m.company_id=$1 AND m.status='active' GROUP BY m.id ORDER BY m.material_code`,[cid]),
+     c.query(`SELECT p.plan_number,p.plan_date,m.material_code part_number,m.material_name part_name,
+       ma.machine_code,ma.machine_name,SUM(pl.planned_quantity) planned_quantity,SUM(pl.produced_quantity) actual_quantity,
+       SUM(pl.ok_quantity) good_quantity,SUM(pl.rejected_quantity) rejected_quantity
+      FROM ppc_plans p JOIN ppc_plan_lines pl ON pl.plan_id=p.id AND pl.company_id=p.company_id
+      JOIN materials m ON m.id=pl.part_id AND m.company_id=pl.company_id
+      LEFT JOIN machines ma ON ma.id=pl.machine_id AND ma.company_id=pl.company_id
+      WHERE p.company_id=$1 AND p.plan_date=CURRENT_DATE AND p.status<>'cancelled'
+      GROUP BY p.id,m.id,ma.id ORDER BY p.plan_number,m.material_code`,[cid]),
+     c.query(`SELECT p.plan_date,c.customer_code,c.customer_name,m.material_code,m.material_name,m.unit,
+       SUM(p.planned_quantity) planned_quantity,COALESCE(SUM(a.actual_quantity),0) actual_quantity,
+       GREATEST(0,SUM(p.planned_quantity)-COALESCE(MAX(a.actual_quantity),0)) pending_quantity
+      FROM dispatch_plan_lines p JOIN customers c ON c.id=p.customer_id AND c.company_id=p.company_id
+      JOIN materials m ON m.id=p.material_id AND m.company_id=p.company_id
+      LEFT JOIN LATERAL (SELECT SUM(dl.quantity_dispatched) actual_quantity FROM dispatch_headers h
+        JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
+        WHERE h.company_id=p.company_id AND h.dispatch_date=p.plan_date AND h.customer_id=p.customer_id
+          AND dl.material_id=p.material_id AND h.status='dispatched') a ON true
+      WHERE p.company_id=$1 AND p.plan_date=CURRENT_DATE
+      GROUP BY p.plan_date,c.id,m.id ORDER BY c.customer_name,m.material_code`,[cid]),
+     c.query(`WITH p AS (SELECT customer_id,SUM(planned_quantity) planned FROM dispatch_plan_lines
+        WHERE company_id=$1 AND plan_date>=date_trunc('month',CURRENT_DATE)::date
+          AND plan_date<(date_trunc('month',CURRENT_DATE)+interval '1 month')::date GROUP BY customer_id),
+       a AS (SELECT h.customer_id,SUM(dl.quantity_dispatched) actual FROM dispatch_headers h
+        JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
+        WHERE h.company_id=$1 AND h.status='dispatched'
+          AND h.dispatch_date>=date_trunc('month',CURRENT_DATE)::date
+          AND h.dispatch_date<(date_trunc('month',CURRENT_DATE)+interval '1 month')::date GROUP BY h.customer_id)
+      SELECT c.customer_code,c.customer_name,COALESCE(p.planned,0) planned,COALESCE(a.actual,0) actual,
+       GREATEST(0,COALESCE(p.planned,0)-COALESCE(a.actual,0)) pending
+      FROM customers c LEFT JOIN p ON p.customer_id=c.id LEFT JOIN a ON a.customer_id=c.id
+      WHERE c.company_id=$1 AND (COALESCE(p.planned,0)>0 OR COALESCE(a.actual,0)>0)
+      ORDER BY planned DESC,c.customer_name LIMIT 30`,[cid]),
+     c.query(`SELECT h.po_number,h.po_date,h.expected_date,s.supplier_code,s.supplier_name,m.material_code,m.material_name,m.unit,
+       l.quantity ordered_quantity,COALESCE(r.received_quantity,0) received_quantity,
+       GREATEST(0,l.quantity-COALESCE(r.received_quantity,0)) pending_quantity,l.unit_price
+      FROM purchase_order_headers h JOIN suppliers s ON s.id=h.supplier_id AND s.company_id=h.company_id
+      JOIN purchase_order_lines l ON l.purchase_order_id=h.id AND l.company_id=h.company_id
+      JOIN materials m ON m.id=l.material_id AND m.company_id=l.company_id
+      LEFT JOIN LATERAL (SELECT SUM(gl.quantity_received) received_quantity FROM grn_lines gl
+        JOIN grn_headers gh ON gh.id=gl.grn_id AND gh.company_id=gl.company_id
+        WHERE gl.company_id=l.company_id AND gl.purchase_order_line_id=l.id AND gh.status<>'cancelled') r ON true
+      WHERE h.company_id=$1 AND h.status<>'cancelled' AND l.quantity-COALESCE(r.received_quantity,0)>0.0005
+      ORDER BY h.expected_date NULLS LAST,h.po_date,h.po_number LIMIT 300`,[cid]),
+     c.query(`SELECT r.id,r.requisition_number,r.status,r.created_at,p.plan_number,
+       COUNT(l.id)::int line_count,COALESCE(SUM(l.required_quantity),0) required_quantity
+      FROM ppc_requisitions r JOIN ppc_plans p ON p.id=r.plan_id AND p.company_id=r.company_id
+      LEFT JOIN ppc_requisition_lines l ON l.requisition_id=r.id AND l.company_id=r.company_id
+      WHERE r.company_id=$1 AND r.status='pending' GROUP BY r.id,p.id ORDER BY r.created_at LIMIT 200`,[cid]),
+     c.query(`SELECT a.id,a.approval_type,a.reference_no,a.summary,a.requested_at,u.full_name requester_name
+      FROM approval_requests a JOIN app_users u ON u.id=a.requested_by
+      WHERE a.company_id=$1 AND a.status='pending' ORDER BY a.requested_at LIMIT 300`,[cid]),
+     c.query(`SELECT h.id,h.dispatch_number,h.dispatch_date,c.customer_code,c.customer_name,h.invoice_number,
+       h.vehicle_number,h.transporter,(CURRENT_DATE-h.dispatch_date)::int overdue_days
+      FROM dispatch_headers h JOIN customers c ON c.id=h.customer_id AND c.company_id=h.company_id
+      WHERE h.company_id=$1 AND h.status='dispatched' AND h.pod_status='pending' AND h.dispatch_date<=CURRENT_DATE-2
+      ORDER BY h.dispatch_date LIMIT 200`,[cid]),
+     c.query(`SELECT p.plan_date,c.customer_code,c.customer_name,m.material_code,m.material_name,m.unit,
+       SUM(p.planned_quantity) planned_quantity,COALESCE(a.actual_quantity,0) actual_quantity,
+       GREATEST(0,SUM(p.planned_quantity)-COALESCE(a.actual_quantity,0)) pending_quantity
+      FROM dispatch_plan_lines p JOIN customers c ON c.id=p.customer_id AND c.company_id=p.company_id
+      JOIN materials m ON m.id=p.material_id AND m.company_id=p.company_id
+      LEFT JOIN LATERAL (SELECT SUM(dl.quantity_dispatched) actual_quantity FROM dispatch_headers h
+        JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
+        WHERE h.company_id=p.company_id AND h.dispatch_date=p.plan_date AND h.customer_id=p.customer_id
+          AND dl.material_id=p.material_id AND h.status='dispatched') a ON true
+      WHERE p.company_id=$1 AND p.plan_date<=CURRENT_DATE
+      GROUP BY p.plan_date,c.id,m.id,a.actual_quantity
+      HAVING SUM(p.planned_quantity)-COALESCE(a.actual_quantity,0)>0.0005
+      ORDER BY p.plan_date,c.customer_name LIMIT 300`,[cid]),
+     c.query(`SELECT id,task_title,due_date,priority,status FROM daily_tasks
+      WHERE company_id=$1 AND status IN ('pending','in_progress')
+      ORDER BY due_date NULLS LAST,priority DESC LIMIT 200`,[cid])
+    ]);
+    return {stockByMaterial:stockByMaterial.rows,todayProduction:todayProduction.rows,todayDispatch:todayDispatch.rows,
+      monthlyCustomerPlanVsActual:monthlyCustomerPlanVsActual.rows,pendingPurchase:pendingPurchase.rows,
+      pendingRequisitions:pendingRequisitions.rows,pendingApprovals:pendingApprovals.rows,overduePod:overduePod.rows,
+      pendingDispatch:pendingDispatch.rows,openTasks:openTasks.rows};
+   });
+   return s.json({success:true,data:d});
+  }catch(e){return error(s,e,"DASHBOARD_MANAGEMENT_FAILED");}
+ });
  // Company-scoped dashboard and report data, no hard-coded sample values.
  r.get("/reports/dashboard",auth,requirePermission(pool,"reports","view"),async(q,s)=>{try{const cid=who(q).companyId;const d=await tx(pool,cid,async c=>{const [stock,warehouseStock,production,dispatch,pod,tasks,plan,top,topSales,health,monthly]=await Promise.all([
  c.query("SELECT m.category,COALESCE(SUM(l.quantity_remaining*l.unit_cost),0) value,COALESCE(SUM(l.quantity_remaining),0) quantity FROM materials m LEFT JOIN stock_lots l ON l.company_id=m.company_id AND l.material_id=m.id AND l.qa_status='approved' WHERE m.company_id=$1 GROUP BY m.category",[cid]),
