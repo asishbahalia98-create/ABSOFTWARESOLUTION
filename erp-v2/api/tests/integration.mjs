@@ -105,6 +105,16 @@ try{
  const dashboard=await call("/dashboard/summary","GET",undefined,token);
  assert.equal(Number(dashboard.pendingPod),0);
  assert.ok(dashboard.topSales.length);
+ const managementDashboard=await call("/dashboard/management","GET",undefined,token);
+ assert.ok(Array.isArray(managementDashboard.stockByMaterial));
+ assert.ok(Array.isArray(managementDashboard.todayProduction));
+ assert.ok(Array.isArray(managementDashboard.todayDispatch));
+ assert.ok(Array.isArray(managementDashboard.monthlyCustomerPlanVsActual));
+ assert.ok(Array.isArray(managementDashboard.pendingPurchase));
+ assert.ok(Array.isArray(managementDashboard.pendingRequisitions));
+ assert.ok(Array.isArray(managementDashboard.pendingApprovals));
+ assert.ok(Array.isArray(managementDashboard.overduePod));
+ assert.ok(Array.isArray(managementDashboard.pendingDispatch));
  const reportDashboard=await call("/reports/dashboard","GET",undefined,token);
  assert.ok(Array.isArray(reportDashboard.planVsActual));
  assert.ok(reportDashboard.planVsActual.some(x=>String(x.plan_day).startsWith("2026-12-20")));
