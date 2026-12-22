@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import AuthGate from "./AuthGate";
 import "./styles.css";
+import { installLanguageSupport } from "./i18n";
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
@@ -11,6 +12,8 @@ if ("serviceWorker" in navigator) {
   });
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+const root = document.getElementById("root")!;
+ReactDOM.createRoot(root).render(
   <React.StrictMode><AuthGate /></React.StrictMode>
 );
+installLanguageSupport(root);
