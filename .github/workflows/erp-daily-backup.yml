@@ -1,0 +1,34 @@
+name: ERP daily database backup
+
+on:
+  schedule:
+    - cron: "15 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Create encrypted-transport database dump
+        env:
+          ERP_DATABASE_URL: ${{ secrets.ERP_DATABASE_URL }}
+        run: |
+          test -n "$ERP_DATABASE_URL" || { echo "Add ERP_DATABASE_URL as a GitHub Actions secret using the Neon database owner connection string." >&2; exit 1; }
+          mkdir -p "$RUNNER_TEMP/erp-backup"
+          stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          pg_dump --format=custom --no-owner --no-acl "$ERP_DATABASE_URL" > "$RUNNER_TEMP/erp-backup/ab-erp-$stamp.dump"
+          sha256sum "$RUNNER_TEMP/erp-backup/ab-erp-$stamp.dump" > "$RUNNER_TEMP/erp-backup/ab-erp-$stamp.dump.sha256"
+      - name: Store backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ab-erp-database-backup-${{ github.run_id }}
+          path: ${{ runner.temp }}/erp-backup/
+          if-no-files-found: error
+          retention-days: 30
