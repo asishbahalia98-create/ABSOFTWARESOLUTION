@@ -98,7 +98,7 @@ r.patch("/qa/items/:id/inspect",auth,requirePermission(pool,"quality","create"),
       GROUP BY p.id,m.id,ma.id ORDER BY p.plan_number,m.material_code`,[cid]),
      c.query(`SELECT p.plan_date,c.customer_code,c.customer_name,m.material_code,m.material_name,m.unit,
        SUM(p.planned_quantity) planned_quantity,COALESCE(SUM(a.actual_quantity),0) actual_quantity,
-       GREATEST(0,SUM(p.planned_quantity)-COALESCE(SUM(a.actual_quantity),0)) pending_quantity
+       GREATEST(0,SUM(p.planned_quantity)-COALESCE(MAX(a.actual_quantity),0)) pending_quantity
       FROM dispatch_plan_lines p JOIN customers c ON c.id=p.customer_id AND c.company_id=p.company_id
       JOIN materials m ON m.id=p.material_id AND m.company_id=p.company_id
       LEFT JOIN LATERAL (SELECT SUM(dl.quantity_dispatched) actual_quantity FROM dispatch_headers h
