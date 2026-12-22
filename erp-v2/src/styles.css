@@ -309,3 +309,24 @@ footer{color:#708ba9}
 @media(max-width:760px){.intro-scene{min-height:calc(100svh - 28px);padding-inline:8px}.intro-brand{top:18px}.mascot-stage{margin-top:44px;height:245px}.mascot-boy{transform:translateX(-50%) scale(.88);transform-origin:bottom center}.mascot-logo-flight{transform-origin:center}.intro-copy{margin-top:0}.choice-actions{grid-template-columns:1fr}.choice-card{min-height:128px}.app-shell .content:before{inset:58px 0 0}.app-shell .content .panel,.app-shell .content .kpi-card{border-radius:14px}.app-shell .content .workspace-form{padding:14px}}
 @media(max-width:420px){.intro-brand strong{font-size:11px}.intro-brand span{font-size:7px;letter-spacing:1px}.mascot-stage{height:220px}.intro-copy h1{font-size:30px}.intro-copy p{font-size:11px}.intro-skip{right:12px;bottom:14px}.auth-choice{padding:22px 17px}.choice-card{padding:16px}}
 @media(prefers-reduced-motion:reduce){.mascot-stage *,.intro-scene *,.app-shell .brand-mark-svg{animation:none!important;transition:none!important}.mascot-logo-flight{opacity:1;transform:translate(0,-100%) scale(1)}}
+
+/* Management control room — glass command center */
+.management-control-room{padding:20px!important;background:linear-gradient(135deg,rgba(18,52,82,.88),rgba(5,21,40,.86))!important;border-color:rgba(95,190,255,.36)!important;box-shadow:0 22px 55px rgba(0,8,22,.34),inset 0 1px 0 rgba(255,255,255,.16)!important}
+.management-control-room .panel-head{align-items:flex-start}
+.control-live{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;border:1px solid rgba(67,211,165,.35);border-radius:30px;padding:7px 11px;color:#8cf0c9;background:rgba(26,142,104,.12);font-size:9px;font-weight:800;letter-spacing:1px}
+.control-live i{width:7px;height:7px;border-radius:50%;background:#48e2a8;box-shadow:0 0 12px #48e2a8;animation:controlPulse 1.8s infinite}
+.control-room-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;margin-top:17px}
+.control-tile{position:relative;display:flex;min-width:0;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:15px;border:1px solid rgba(125,190,235,.22);border-radius:14px;background:linear-gradient(145deg,rgba(35,77,112,.55),rgba(8,29,51,.58));color:#eaf6ff;box-shadow:0 8px 18px rgba(0,0,0,.18),inset 0 1px rgba(255,255,255,.08);transition:transform .22s,border-color .22s,box-shadow .22s}
+.control-tile:hover{transform:translateY(-3px);border-color:rgba(90,203,255,.58);box-shadow:0 14px 28px rgba(0,0,0,.25),0 0 18px rgba(48,168,255,.12)}
+.control-tile small{font-size:11px;color:#a9c4dc}
+.control-tile strong{font-size:clamp(18px,2vw,24px);letter-spacing:-.5px;color:#fff}
+.control-tile em{font-size:10px;font-style:normal;color:#89a9c5;line-height:1.45}
+.control-icon{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;font-weight:900;font-size:16px;background:rgba(255,255,255,.08)}
+.control-icon.blue{color:#80baff;background:rgba(54,120,216,.18)}.control-icon.cyan{color:#7be7f1;background:rgba(32,169,190,.16)}.control-icon.red{color:#ff929b;background:rgba(228,107,114,.16)}.control-icon.amber{color:#ffd17a;background:rgba(240,180,77,.16)}.control-icon.violet{color:#c3a5ff;background:rgba(139,107,214,.18)}
+.control-room-footer{margin-top:17px;padding:15px;border:1px solid rgba(117,182,226,.18);border-radius:13px;background:rgba(4,18,34,.32)}
+.control-room-footer>div:first-child{display:flex;justify-content:space-between;gap:12px;color:#dceeff;font-size:11px}.control-room-footer>div:first-child span{color:#92b9d8}
+.control-progress{height:8px;margin-top:11px;border-radius:30px;background:rgba(166,204,235,.14);overflow:hidden}.control-progress i{display:block;height:100%;border-radius:30px;background:linear-gradient(90deg,#3678d8,#20a58a);box-shadow:0 0 14px rgba(54,169,210,.4)}
+.control-shortcuts{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px}
+@keyframes controlPulse{50%{opacity:.45;box-shadow:0 0 3px #48e2a8}}
+@media(max-width:900px){.control-room-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.management-control-room{padding:13px!important}.control-room-grid{grid-template-columns:1fr 1fr;gap:8px}.control-tile{padding:11px}.control-tile em{font-size:9px}.control-room-footer>div:first-child{flex-direction:column;gap:5px}.control-shortcuts{gap:10px}}
