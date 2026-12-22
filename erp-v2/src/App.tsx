@@ -96,6 +96,27 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
   const [active, setActive] = useState(initialModule);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [globalQuery, setGlobalQuery] = useState("");
+  const [globalResults, setGlobalResults] = useState<Array<{id:string;module:string;moduleLabel:string;label:string;reference:string;status:string|null}>>([]);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [globalSearchLoading, setGlobalSearchLoading] = useState(false);
+  useEffect(() => {
+    const query = globalQuery.trim();
+    if (query.length < 2) { setGlobalResults([]); setGlobalSearchLoading(false); return; }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setGlobalSearchLoading(true);
+      try {
+        const response = await fetch(API + "/api/v1/search?q=" + encodeURIComponent(query), { headers: { Authorization: "Bearer " + token }, signal: controller.signal });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload?.error?.message || "Search unavailable");
+        setGlobalResults(Array.isArray(payload.data) ? payload.data : []);
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) setGlobalResults([]);
+      } finally { if (!controller.signal.aborted) setGlobalSearchLoading(false); }
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [globalQuery, token]);
   const globalMatches = useMemo(() => visibleModules.filter(m => m.label.toLowerCase().includes(search.toLowerCase())), [search, allowedModules.join("|")]);
   const [showPermissionDemo, setShowPermissionDemo] = useState(false);
   const [allowed, setAllowed] = useState<string[]>(["Dashboard", "Inventory", "Production", "Reports"]);
@@ -130,7 +151,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
         <header className="topbar">
           <div className="top-left"><button className="icon-btn mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Open menu"><Menu/></button><div className="crumb">Workspace <span>/</span> <b>{active}</b></div></div>
           <div className="topbar-company-brand"><BrandLogo size={34}/><div><b>AB SOFTWARE SOLUTION</b><span>{companyName || "Company Workspace"}</span></div></div>
-          <div className="top-actions"><div className="search-global"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter" && globalMatches[0]){setActive(globalMatches[0].label);setSearch("");setSidebarOpen(false);}}} placeholder="Search modules · Enter to open"/></div><Suspense fallback={<span className="notification-loading" aria-hidden="true"/>}><NotificationCenter token={token}/></Suspense><span className="language" title="Application language">EN</span><button className="outline-btn" onClick={()=>{setPasswordModal(true);setPasswordError("");setPasswordMessage("");}}>Change password</button><button className="outline-btn" onClick={onLogout}>Log out</button></div>
+          <div className="top-actions"><div className="global-search-wrap"><div className="search-global"><Search size={16}/><input value={globalQuery} onFocus={()=>setGlobalSearchOpen(true)} onChange={e=>{setGlobalQuery(e.target.value);setGlobalSearchOpen(true);}} onKeyDown={e=>{if(e.key==="Escape")setGlobalSearchOpen(false);if(e.key==="Enter"&&globalResults[0]){const match=globalResults[0];const moduleLabel=modules.find(m=>moduleCodeByLabel[m.label]===match.module)?.label;if(moduleLabel)setActive(moduleLabel);setGlobalSearchOpen(false);setGlobalQuery("");setSidebarOpen(false);}}} placeholder="Search all company records…"/></div>{globalSearchOpen&&globalQuery.trim().length>=2&&<div className="global-search-results" role="listbox">{globalSearchLoading?<div className="global-search-empty">Searching company records…</div>:globalResults.length?globalResults.map((item,index)=><button type="button" className="global-search-result" key={item.module+":"+item.id+":"+index} onMouseDown={e=>e.preventDefault()} onClick={()=>{const moduleLabel=modules.find(m=>moduleCodeByLabel[m.label]===item.module)?.label;if(moduleLabel)setActive(moduleLabel);setGlobalSearchOpen(false);setGlobalQuery("");setSidebarOpen(false);}}><span><b>{item.label}</b><small>{item.moduleLabel} · {item.reference}</small></span>{item.status&&<i>{item.status}</i>}</button>):<div className="global-search-empty">No matching records found.</div>}</div>}</div><Suspense fallback={<span className="notification-loading" aria-hidden="true"/>}><NotificationCenter token={token}/></Suspense><span className="language" title="Application language">EN</span><button className="outline-btn" onClick={()=>{setPasswordModal(true);setPasswordError("");setPasswordMessage("");}}>Change password</button><button className="outline-btn" onClick={onLogout}>Log out</button></div>
         </header>
 
         <div className="content">
