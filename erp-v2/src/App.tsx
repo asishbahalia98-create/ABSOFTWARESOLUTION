@@ -95,7 +95,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
   const [active, setActive] = useState(initialModule);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [language, setLanguage] = useState("EN");
+  const globalMatches = useMemo(() => visibleModules.filter(m => m.label.toLowerCase().includes(search.toLowerCase())), [search, allowedModules.join("|")]);
   const [showPermissionDemo, setShowPermissionDemo] = useState(false);
   const [allowed, setAllowed] = useState<string[]>(["Dashboard", "Inventory", "Production", "Reports"]);
   const filtered = useMemo(() => visibleModules.filter(m => m.label.toLowerCase().includes(search.toLowerCase())), [search, allowedModules.join("|")]);
@@ -128,7 +128,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
       <main className="main-area">
         <header className="topbar">
           <div className="top-left"><button className="icon-btn mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Open menu"><Menu/></button><div className="crumb">Workspace <span>/</span> <b>{active}</b></div></div>
-          <div className="top-actions"><div className="search-global"><Search size={16}/><input placeholder="Search anything..."/></div><NotificationCenter token={token}/><button className="language" onClick={() => setLanguage(language === "EN" ? "HI" : "EN")}>{language} <ChevronDown size={13}/></button><button className="outline-btn" onClick={()=>{setPasswordModal(true);setPasswordError("");setPasswordMessage("");}}>Change password</button><button className="outline-btn" onClick={onLogout}>Log out</button></div>
+          <div className="top-actions"><div className="search-global"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter" && globalMatches[0]){setActive(globalMatches[0].label);setSearch("");setSidebarOpen(false);}}} placeholder="Search modules · Enter to open"/></div><NotificationCenter token={token}/><span className="language" title="Application language">EN</span><button className="outline-btn" onClick={()=>{setPasswordModal(true);setPasswordError("");setPasswordMessage("");}}>Change password</button><button className="outline-btn" onClick={onLogout}>Log out</button></div>
         </header>
 
         <div className="content">
