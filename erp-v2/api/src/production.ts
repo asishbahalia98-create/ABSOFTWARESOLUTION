@@ -81,7 +81,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
     const outputRows:any[]=[];let outputLine=0;const totalOutputQuantity=outputs.reduce((sum:number,line:any)=>sum+line.quantity,0);const outputCost=totalOutputQuantity>0?totalCost/totalOutputQuantity:0;
     for(const output of outputs){
      const fg=await c.query("SELECT id,category FROM materials WHERE id=$1 AND company_id=$2 AND status='active' FOR SHARE",[output.materialId,companyId]);
-     if(!fg.rowCount||fg.rows[0].category!=="finished_good"){const e:any=new Error("INVALID_FG");e.code="INVALID_FG";throw e;}
+     if(!fg.rowCount||!['finished_good','work_in_progress'].includes(fg.rows[0].category)){const e:any=new Error("INVALID_FG");e.code="INVALID_FG";throw e;}
      const inserted=await c.query("INSERT INTO production_outputs(company_id,production_id,line_no,material_id,lot_number,quantity_produced,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,material_id,lot_number,quantity_produced,unit_cost",[companyId,productionId,++outputLine,output.materialId,output.lotNumber.trim(),output.quantity,outputCost]);
      const row=inserted.rows[0];
      const lot=await c.query("INSERT INTO stock_lots(company_id,material_id,production_output_line_id,lot_number,quantity_received,quantity_remaining,unit_cost,qa_status,location_code) VALUES($1,$2,$3,$4,$5,0,$6,'pending','QA-HOLD') RETURNING id",[companyId,row.material_id,row.id,row.lot_number,row.quantity_produced,row.unit_cost]);
