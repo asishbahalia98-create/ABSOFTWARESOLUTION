@@ -153,14 +153,15 @@ app.get("/api/v1/access/modules", auth, async (req, res) => {
               COALESCE(p.can_create,false) AS can_create,
               COALESCE(p.can_edit,false) AS can_edit,
               COALESCE(p.can_approve,false) AS can_approve,
-              COALESCE(p.can_export,false) AS can_export
+              COALESCE(p.can_export,false) AS can_export,
+              COALESCE(p.can_delete,false) AS can_delete
        FROM modules m LEFT JOIN role_module_permissions p
          ON p.module_id=m.id AND p.role_id=$1
        ORDER BY m.module_name`,
       [req.auth!.roleId]
     );
     const modules = req.auth!.roleCode === "company_admin"
-      ? result.rows.map(row => ({ ...row, can_view: true, can_create: true, can_edit: true, can_approve: true, can_export: true }))
+      ? result.rows.map(row => ({ ...row, can_view: true, can_create: true, can_edit: true, can_approve: true, can_export: true, can_delete: true }))
       : result.rows.filter(row => row.module_code !== "user_management" && row.module_code !== "company_settings");
     return res.json({ success: true, data: modules });
   } catch {
