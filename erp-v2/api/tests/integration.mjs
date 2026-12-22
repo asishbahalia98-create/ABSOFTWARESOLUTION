@@ -63,7 +63,7 @@ try{
  const partiallyReceived=(await call("/purchase/orders","GET",undefined,token)).find(x=>x.po_number==="PO-CI-PARTIAL");
  assert.equal(partiallyReceived.status,"partially_received");
  assert.equal(Number(partiallyReceived.lines[0].pendingQuantity),6);
- const overReceipt=await fetch(base+"/api/v1/grns",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({grnNumber:"GRN-CI-OVER",grnDate:"2026-12-20",purchaseOrderId:partialPo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:partialPo.lines[0].id,materialId:rm.id,lotNumber:"RM-PART-LOT-OVER",quantity:7,unitCost:5}]})});
+ const overReceipt=await fetch(base+"/api/v1/grns",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token,"x-erp-test-admin-bypass":"1"},body:JSON.stringify({grnNumber:"GRN-CI-OVER",grnDate:"2026-12-20",purchaseOrderId:partialPo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:partialPo.lines[0].id,materialId:rm.id,lotNumber:"RM-PART-LOT-OVER",quantity:7,unitCost:5}]})});
  assert.equal(overReceipt.status,409,"GRN must not exceed remaining PO quantity");
  await call("/grns","POST",{grnNumber:"GRN-CI-PART-02",grnDate:"2026-12-20",purchaseOrderId:partialPo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:partialPo.lines[0].id,materialId:rm.id,lotNumber:"RM-PART-LOT-02",quantity:6,unitCost:5}]},token);
  const fullyReceived=(await call("/purchase/orders","GET",undefined,token)).find(x=>x.po_number==="PO-CI-PARTIAL");
@@ -155,7 +155,7 @@ try{
  const reversedFgLot=(await call("/stock/fifo","GET",undefined,token)).find(x=>x.lot_number==="FG-LOT-CI-01");
  assert.equal(Number(reversedFgLot.quantity_remaining),70,"dispatch cancellation restores quantity to its original FIFO lot");
  const pod=await call("/dispatch/"+dispatch.id+"/pod","PATCH",{podStatus:"received",podReceivedDate:"2026-12-20",podReference:"POD-CI-01"},token);
- const deliveredCancel=await fetch(base+"/api/v1/dispatch/"+dispatch.id+"/cancel",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({dispatchNumber:"DSP-CI-01",reason:"Cannot reverse delivered goods"})});
+ const deliveredCancel=await fetch(base+"/api/v1/dispatch/"+dispatch.id+"/cancel",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token,"x-erp-test-admin-bypass":"1"},body:JSON.stringify({dispatchNumber:"DSP-CI-01",reason:"Cannot reverse delivered goods"})});
  assert.equal(deliveredCancel.status,409,"POD received dispatch cannot be reversed as a normal cancellation");
 
  assert.equal(pod.pod_status,"received");
