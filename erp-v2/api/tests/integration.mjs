@@ -124,6 +124,8 @@ try{
  const materialLedger=await call("/stock/ledger?materialId="+rm.id+"&from=2026-12-01&to=2026-12-31","GET",undefined,token);
  assert.ok(materialLedger.length>0);
  assert.ok(materialLedger.some(x=>x.reference_type==="grn"));
+ const auditEvents=await call("/audit/events","GET",undefined,token);
+ assert.ok(Array.isArray(auditEvents)&&auditEvents.length>0,"audit history should be queryable by company reports permission");
  const managementDashboard=await call("/dashboard/management","GET",undefined,token);
  assert.ok(Array.isArray(managementDashboard.stockByMaterial));
  assert.ok(Array.isArray(managementDashboard.todayProduction));

@@ -169,6 +169,20 @@ r.patch("/qa/items/:id/inspect",auth,requirePermission(pool,"quality","create"),
    return s.json({success:true,data:d});
   }catch(e){return error(s,e,"DASHBOARD_MANAGEMENT_FAILED");}
  });
+
+ r.get("/audit/events",auth,requirePermission(pool,"reports","view"),async(q,s)=>{
+  try{
+   const cid=who(q).companyId;
+   const data=await tx(pool,cid,async c=>{
+    const result=await c.query(`SELECT e.id,e.occurred_at,e.event_type,e.entity_type,e.entity_id,
+      COALESCE(u.full_name,'System') actor_name,e.details::text details_json
+      FROM audit_events e LEFT JOIN app_users u ON u.id=e.actor_user_id
+      WHERE e.company_id=$1 ORDER BY e.occurred_at DESC LIMIT 1000`,[cid]);
+    return result.rows;
+   });
+   return s.json({success:true,data});
+  }catch(e){return error(s,e,"AUDIT_EVENTS_FAILED");}
+ });
  // Company-scoped dashboard and report data, no hard-coded sample values.
  r.get("/reports/dashboard",auth,requirePermission(pool,"reports","view"),async(q,s)=>{try{const cid=who(q).companyId;const d=await tx(pool,cid,async c=>{const [stock,warehouseStock,production,dispatch,pod,tasks,plan,top,topSales,health,monthly]=await Promise.all([
  c.query("SELECT m.category,COALESCE(SUM(l.quantity_remaining*l.unit_cost),0) value,COALESCE(SUM(l.quantity_remaining),0) quantity FROM materials m LEFT JOIN stock_lots l ON l.company_id=m.company_id AND l.material_id=m.id AND l.qa_status='approved' WHERE m.company_id=$1 GROUP BY m.category",[cid]),
