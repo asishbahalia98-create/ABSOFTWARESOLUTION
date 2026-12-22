@@ -175,7 +175,7 @@ try{
  const gatedPo=await call("/purchase/orders","POST",{poNumber:"PO-APPROVAL-CI-01",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,discountPercent:10,gstPercent:18,lines:[{materialId:rm.id,quantity:10,unitPrice:4}]},requesterToken);
  assert.equal(gatedPo.approvalRequired,true,"purchase order must wait for approval");
  const poApprovalImpact=(await call("/approvals","GET",undefined,approverToken)).find(x=>x.id===gatedPo.approvalId);
- assert.ok(poApprovalImpact.summary.includes("1 materials")&&poApprovalImpact.summary.includes("₹424.8"),"approval should show material count and net PO value");
+ assert.ok(poApprovalImpact.summary.includes("1 materials")&&poApprovalImpact.summary.includes("₹42.48"),"approval should show material count and net PO value");
  const poStillAbsent=await call("/purchase/orders","GET",undefined,requesterToken);assert.ok(!poStillAbsent.some(x=>x.po_number==="PO-APPROVAL-CI-01"),"unapproved PO must not be posted");
  await call("/approvals/"+gatedPo.approvalId+"/decision","POST",{decision:"approved",note:"CI PO approval"},approverToken);
  const postedPo=await call("/approvals/"+gatedPo.approvalId+"/execute","POST",{},approverToken);assert.equal(postedPo.executed,true);
