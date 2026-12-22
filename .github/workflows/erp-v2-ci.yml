@@ -113,7 +113,7 @@ jobs:
         run: |
           sh -n ../infra/backup-postgres.sh ../infra/restore-postgres.sh
           sudo apt-get update && sudo apt-get install -y postgresql-client
-          createdb -h localhost -U postgres ab_erp_restore_test
+          createdb --maintenance-db="$DATABASE_URL" ab_erp_restore_test
           sh ../infra/backup-postgres.sh
           backup_file="$(find "$BACKUP_DIR" -name 'ab-erp-*.dump' -type f | head -n 1)"
           test -n "$backup_file"
