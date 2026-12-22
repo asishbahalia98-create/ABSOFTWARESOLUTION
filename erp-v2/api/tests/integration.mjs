@@ -118,6 +118,9 @@ try{
  const gatedIssue=await call("/issues","POST",{issueNumber:"ISS-APPROVAL-CI-01",issueDate:"2026-12-20",issueTo:"Approval-gated production",machineId:machine.id,lines:[{materialId:rm.id,quantity:1}]},requesterToken);
  assert.equal(gatedIssue.approvalRequired,true,"material issue must be held for approval");
  assert.equal(gatedIssue.status,"pending");
+ const lowStock=await call("/materials","POST",{materialCode:"RM-LOW-CI",materialName:"Low Stock Alert Test",category:"raw_material",unit:"KG",minimumStock:5,maximumStock:100,reorderLevel:10},token);
+ const delayedPlan=await call("/ppc/plans","POST",{planNumber:"PPC-DELAY-CI",planDate:"2020-12-20",lines:[{partId:fg.id,plannedQuantity:1}]},token);
+ const podReminder=await call("/dispatch","POST",{dispatchNumber:"DSP-POD-CI-01",dispatchDate:"2020-12-20",customerId:customer.id,lines:[{materialId:fg.id,quantity:1,unitPrice:100}]},token);
  const pendingNotice=await call("/notifications","GET",undefined,approverToken);
  assert.ok(pendingNotice.some(x=>x.notification_type==="approval.pending"&&x.entity_id===gatedIssue.approvalId));
  const approvedIssue=await call("/approvals/"+gatedIssue.approvalId+"/decision","POST",{decision:"approved",note:"CI approval"},approverToken);
