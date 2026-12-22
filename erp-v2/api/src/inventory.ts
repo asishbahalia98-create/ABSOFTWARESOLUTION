@@ -73,7 +73,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
 
   router.post("/materials", auth, requirePermission(pool, "inventory", "create"), async (req, res) => {
     const { materialCode, materialName, category, unit, minimumStock = 0, maximumStock = null, reorderLevel = 0 } = req.body ?? {};
-    const categories = ["raw_material", "bought_out", "packing", "consumable"];
+    const categories = ["raw_material", "bought_out", "packing", "consumable", "work_in_progress"];
     if (!textValue(materialCode, 60) || !textValue(materialName) || !categories.includes(category) ||
         !textValue(unit, 20) || !nonNegativeNumber(minimumStock) ||
         (maximumStock !== null && (!nonNegativeNumber(maximumStock) || maximumStock < minimumStock)) ||
