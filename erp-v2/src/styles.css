@@ -616,3 +616,50 @@ td{border-bottom-color:rgba(221,231,244,.72)}
 .login-reference-layout .auth-error{padding:11px 13px;border-radius:7px;background:rgba(171,41,52,.15);border:1px solid rgba(241,95,107,.35);color:#ffb9c0;font-size:11px}
 @media(max-width:900px){.login-reference-layout{grid-template-columns:minmax(0,1fr) minmax(370px,.95fr)!important}.login-reference-layout .login-hero-panel{padding:28px}.login-form-panel{padding:32px}}
 @media(max-width:700px){.login-reference-layout{grid-template-columns:1fr!important;overflow:auto}.login-reference-layout .login-hero-panel{min-height:auto;padding:24px 22px 20px;gap:16px}.login-brand-lockup .ab-brand-lockup{flex-direction:row;gap:12px}.login-brand-lockup .ab-brand-lockup svg{width:56px!important;height:auto}.login-brand-lockup .ab-brand-lockup span{font-size:9px;letter-spacing:1px}.login-hero-visual{min-height:170px;margin:0}.login-hero-visual .mascot-stage{height:190px;width:270px}.login-hero-copy h1{font-size:28px;margin:7px 0}.login-hero-copy p{font-size:11px;line-height:1.55;margin-bottom:0}.login-hero-foot{display:none}.login-form-panel{min-height:auto;padding:30px 22px 38px}.login-form-brand{margin-bottom:28px}.login-form-heading p{margin-bottom:24px}.login-reference-form{gap:15px}.login-reference-form input{height:46px}}
+
+
+/* ===== AB Software Solution brand + unified executive dashboard refresh ===== */
+.ab-brand-lockup{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;min-width:0}
+.ab-brand-symbol{display:block;max-width:100%;height:auto;overflow:visible;filter:drop-shadow(0 7px 18px rgba(237,16,25,.18))}
+.ab-brand-lockup span{font:900 9px/1.15 Manrope,sans-serif;letter-spacing:1.15px;color:#f4f7fc;text-align:center;white-space:nowrap}
+.login-brand-lockup .ab-brand-lockup span{font-size:12px;letter-spacing:2px}
+.login-form-brand .ab-brand-lockup{width:72px}
+.login-form-brand .ab-brand-lockup span{font-size:6px;letter-spacing:.4px}
+.login-options{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:-3px}
+.login-reference-form .remember-option{display:flex;align-items:center;grid-template-columns:none;gap:8px;color:#b7c8da;font-size:11px;font-weight:500;cursor:pointer}
+.login-reference-form .remember-option input{appearance:auto;width:16px;height:16px;padding:0;margin:0;accent-color:#0aa9df}
+.forgot-password-note{font-size:10px;color:#648fb1;text-align:right}
+.login-form-brand{margin-bottom:clamp(28px,6vh,58px)}
+.login-reference-layout .login-form-panel{background:radial-gradient(ellipse at 95% 0%,rgba(20,111,176,.15),transparent 42%),linear-gradient(145deg,#050b16,#030812)}
+.login-reference-layout .login-hero-panel{background:radial-gradient(ellipse at 44% 48%,rgba(12,92,160,.23),transparent 46%),linear-gradient(145deg,#071426 0%,#030812 72%)}
+.login-hero-copy h1 em{color:#ef3038}
+.login-reference-submit{background:linear-gradient(100deg,#e51c25,#a90813);box-shadow:0 10px 28px rgba(210,18,28,.2)}
+.login-reference-submit:hover{filter:brightness(1.12)}
+/* Match the supplied first dashboard reference: consistent dark liquid-glass surfaces. */
+.dashboard-live>.panel,.dashboard-live .lower-grid>.panel,.dashboard-live .chart-grid>.panel{
+ background:linear-gradient(145deg,rgba(16,43,69,.96),rgba(7,24,43,.97))!important;
+ border:1px solid rgba(106,171,218,.25)!important;
+ border-radius:20px!important;
+ box-shadow:0 18px 42px rgba(0,0,0,.24),inset 0 1px rgba(255,255,255,.07)!important;
+}
+.dashboard-live .panel-head h3{color:#edf7ff!important}
+.dashboard-live .panel-head p{color:#9bb9d4!important}
+.dashboard-live .workspace-empty,.dashboard-live .workspace-footnote{color:#a6c1da!important}
+.dashboard-live .chart-area{min-height:280px}
+.dashboard-live .recharts-cartesian-grid line{stroke:rgba(145,181,211,.16)!important}
+.dashboard-live .recharts-text{fill:#9bb9d4!important}
+.dashboard-live .recharts-tooltip-wrapper .recharts-default-tooltip{background:#0c2741!important;border:1px solid #315879!important;border-radius:10px!important;color:#eff8ff!important}
+.dashboard-live .recharts-legend-item-text{color:#b8cee2!important}
+.dashboard-live .control-room-grid .control-tile{background:linear-gradient(145deg,rgba(22,57,87,.9),rgba(9,29,49,.96));border:1px solid rgba(114,174,216,.2);border-radius:15px}
+.dashboard-live .control-room-grid .control-tile strong{color:#f1f8ff}
+.dashboard-live .control-room-grid .control-tile small,.dashboard-live .control-room-grid .control-tile em{color:#9ebbd5}
+.dashboard-live .panel .text-link{color:#50c6f0}
+@media(max-width:700px){
+ .login-reference-layout .login-hero-panel{padding:22px 18px 18px}
+ .login-brand-lockup .ab-brand-lockup{flex-direction:column;gap:5px}
+ .login-brand-lockup .ab-brand-lockup svg{width:64px!important}
+ .login-brand-lockup .ab-brand-lockup span{font-size:9px;letter-spacing:1.2px}
+ .login-options{align-items:flex-start}
+ .forgot-password-note{max-width:58%;line-height:1.45}
+ .dashboard-live .chart-area{height:245px!important;min-height:245px}
+}
