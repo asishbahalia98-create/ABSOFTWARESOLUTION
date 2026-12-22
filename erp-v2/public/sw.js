@@ -1,5 +1,5 @@
-const CACHE_NAME = "ab-erp-shell-v1";
-const SHELL = ["/", "/app-icon.svg", "/manifest.webmanifest"];
+const CACHE_NAME = "ab-erp-shell-v2";
+const SHELL = ["/", "/app-icon.svg", "/apple-touch-icon.png", "/manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });
