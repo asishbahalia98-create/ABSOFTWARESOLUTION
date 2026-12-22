@@ -123,6 +123,9 @@ try{
  const podReminder=await call("/dispatch","POST",{dispatchNumber:"DSP-POD-CI-01",dispatchDate:"2020-12-20",customerId:customer.id,lines:[{materialId:fg.id,quantity:1,unitPrice:100}]},token);
  const pendingNotice=await call("/notifications","GET",undefined,approverToken);
  assert.ok(pendingNotice.some(x=>x.notification_type==="approval.pending"&&x.entity_id===gatedIssue.approvalId));
+ assert.ok(pendingNotice.some(x=>x.notification_type==="low_stock"&&x.entity_id===lowStock.id));
+ assert.ok(pendingNotice.some(x=>x.notification_type==="production.delay"&&x.entity_id===delayedPlan.id));
+ assert.ok(pendingNotice.some(x=>x.notification_type==="pod.pending"&&x.entity_id===podReminder.id));
  const approvedIssue=await call("/approvals/"+gatedIssue.approvalId+"/decision","POST",{decision:"approved",note:"CI approval"},approverToken);
  assert.equal(approvedIssue.status,"approved");
  const executedIssue=await call("/approvals/"+gatedIssue.approvalId+"/execute","POST",{},approverToken);
