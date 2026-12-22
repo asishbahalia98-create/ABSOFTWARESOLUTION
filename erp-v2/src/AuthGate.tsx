@@ -102,9 +102,9 @@ export default function AuthGate() {
       <div className="login-brand-lockup"><BrandLogo size={76}/></div>
       <div className="login-hero-visual"><Mascot/></div>
       <div className="login-hero-copy">
-        <span>AB SOFTWARE SOLUTION · MANUFACTURING ERP</span>
-        <h1>Every Process.<br/><em>One Powerful Pulse.</em></h1>
-        <p>Connect your materials, production, quality and dispatch in one intelligent workspace—so every decision moves your factory forward.</p>
+        <span>AB SOFTWARE SOLUTION · SMART MANUFACTURING ERP</span>
+        <h1>One Factory.<br/><em>Every Process Connected.</em></h1>
+        <p>From raw material inward to production, quality and customer dispatch—manage your complete manufacturing journey in one connected workspace.</p>
       </div>
       <div className="login-hero-foot">SMART MANUFACTURING · CONNECTED OPERATIONS · BETTER CONTROL</div>
     </section>
@@ -122,6 +122,7 @@ export default function AuthGate() {
           <label>Username or Email<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Enter your email address" required/></label>
           <label>Password<div className="login-password-wrap"><input type={showPassword ? "text" : "password"} autoComplete={setupMode ? "new-password" : "current-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder={setupMode ? "Minimum 10 characters" : "Enter your password"} minLength={setupMode ? 10 : undefined} required/><button type="button" className="password-visibility" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div></label>
           {setupMode && <label>Confirm Password<input type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter password again" minLength={10} required/></label>}
+          {!setupMode && <div className="login-options"><label className="remember-option"><input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)}/> <span>Remember me</span></label><span className="forgot-password-note">Forgot password? Contact your company administrator.</span></div>}
           {error && <div className="auth-error" role="alert">{error}</div>}
           <button className="auth-submit login-reference-submit" disabled={busy}>{busy ? (setupMode ? "Creating account..." : "Signing in...") : (setupMode ? "Create Admin Account" : "Sign In")}</button>
         </form>
