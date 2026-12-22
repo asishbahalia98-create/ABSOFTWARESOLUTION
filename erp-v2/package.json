@@ -25,5 +25,8 @@
     "typescript": "~5.7.2",
     "vite": "^6.4.6",
     "@types/qrcode": "^1.5.5"
+  },
+  "overrides": {
+    "minimatch": "^11.0.8"
   }
 }
