@@ -142,7 +142,7 @@ r.patch("/qa/items/:id/inspect",auth,requirePermission(pool,"quality","create"),
        combined AS (SELECT COALESCE(p.plan_month,a.plan_month) plan_month,COALESCE(p.customer_id,a.customer_id) customer_id,
         COALESCE(p.planned,0) planned,COALESCE(a.actual,0) actual FROM p FULL JOIN a
         ON a.plan_month=p.plan_month AND a.customer_id=p.customer_id)
-      SELECT to_char(x.plan_month,'YYYY-MM') month,c.customer_code,c.customer_name,x.planned,x.actual,
+      SELECT to_char(x.plan_month,'YYYY-MM') AS month_key,c.customer_code,c.customer_name,x.planned,x.actual,
        GREATEST(0,x.planned-x.actual) pending FROM combined x
       JOIN customers c ON c.id=x.customer_id AND c.company_id=$1
       ORDER BY x.plan_month DESC,x.planned DESC,c.customer_name LIMIT 360`,[cid]),
