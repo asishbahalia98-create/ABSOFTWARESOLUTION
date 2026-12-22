@@ -101,6 +101,14 @@ try{
  assert.ok(reportDashboard.topSales.some(x=>x.customer_code==="CUS-CI-01"));
  const report=await call("/reports/dispatch","GET",undefined,token);
  assert.ok(report.some(x=>x.dispatch_number==="DSP-CI-01"));
+ const approval=await call("/approvals","POST",{approvalType:"stock_adjustment",entityType:"stock_adjustment",referenceNo:"ADJ-CI-01",summary:"CI stock adjustment approval test"},token);
+ assert.equal(approval.status,"pending");
+ const decided=await call("/approvals/"+approval.id+"/decision","POST",{decision:"approved",note:"CI approved"},token);
+ assert.equal(decided.status,"approved");
+ const approvalRows=await call("/approvals","GET",undefined,token);
+ assert.ok(approvalRows.some(x=>x.id===approval.id&&x.decision_maker==="CI Administrator"));
+ const activity=await call("/activity","GET",undefined,token);
+ assert.ok(activity.some(x=>x.event_type==="approval.requested")&&activity.some(x=>x.event_type==="approval.approved"));
  const masters=await call("/masters/catalog","GET",undefined,token);
  assert.ok(masters.materials.length>=2&&masters.customers.length>=1);
  const company=await call("/company","GET",undefined,token);
@@ -118,7 +126,7 @@ try{
  assert.equal(deniedProduction.status,403,"inventory-only sub-user must not access Production");
  const deniedCreate=await fetch(base+"/api/v1/materials",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+subToken},body:JSON.stringify({materialCode:"RM-NOPE",materialName:"Should Be Denied",category:"raw_material",unit:"KG"})});
  assert.equal(deniedCreate.status,403,"view-only sub-user must not create materials");
- console.log("ERP integration passed: auth/bootstrap, role/module/action permission enforcement, material, supplier, GRN, FIFO issue, production, RM return, customer, dispatch plan, FIFO dispatch, POD, tasks, quality, machines, maintenance, finance, GST invoicing and invoice detail, dashboard, reports, masters and company settings.");
+ console.log("ERP integration passed: auth/bootstrap, role/module/action permission enforcement, material, supplier, GRN, FIFO issue, production, RM return, customer, dispatch plan, FIFO dispatch, POD, tasks, quality, machines, maintenance, approvals, audit history, finance, GST invoicing and invoice detail, dashboard, reports, masters and company settings.");
 }finally{
  server.kill("SIGTERM");
  await sleep(300);
