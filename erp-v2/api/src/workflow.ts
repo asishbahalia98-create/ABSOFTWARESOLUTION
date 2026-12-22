@@ -20,7 +20,7 @@ const configs=(req:Request):Gate|null=>{
   return {approvalType:"production_return",moduleCode:"production",roleCode:"production_manager",label:"Production Return",referenceNo:b.returnNumber};
  if(method==="POST"&&path==="/dispatch"&&typeof b.dispatchNumber==="string"&&typeof b.dispatchDate==="string"&&uuid.test(b.customerId??"")&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&Number(x?.quantity)>0))
   return {approvalType:"dispatch",moduleCode:"dispatch",roleCode:"dispatch_manager",label:"Dispatch",referenceNo:b.dispatchNumber};
- if(method==="POST"&&path==="/quality"&&Number(b.rejectedQuantity)>0&&typeof b.inspectionNumber==="string")
+ if(method==="POST"&&path==="/quality"&&(Number(b.rejectedQuantity)>0||Number(b.holdQuantity)>0||Number(b.reworkQuantity)>0||Number(b.scrapQuantity)>0)&&typeof b.inspectionNumber==="string")
   return {approvalType:"qa_rejection",moduleCode:"quality",roleCode:"qa_manager",label:"QA Rejection",referenceNo:b.inspectionNumber};
  if(method==="PATCH"&&/^\/qa\/items\/[0-9a-f-]+\/inspect$/i.test(path)&&Number(b.rejectedQuantity)>0&&typeof b.inspectionNumber==="string")
   return {approvalType:"qa_rejection",moduleCode:"quality",roleCode:"qa_manager",label:"QA Rejection",referenceNo:b.inspectionNumber};
@@ -87,7 +87,7 @@ export function createWorkflowApprovalGate(pool:Pool){
    else if(cfg.approvalType==="material_purchase"&&req.path==="/grns")impact=" · "+lineCount+" lots · "+quantity(b.lines).toLocaleString("en-IN")+" received qty";
    else if(cfg.approvalType==="stock_adjustment"){const inward=quantity((b.lines??[]).filter((x:any)=>x.direction==="in")),outward=quantity((b.lines??[]).filter((x:any)=>x.direction==="out"));impact=" · "+lineCount+" lines · "+inward.toLocaleString("en-IN")+" inward / "+outward.toLocaleString("en-IN")+" outward";}
    else if(Array.isArray(b.lines))impact=" · "+lineCount+" lines · "+quantity(b.lines).toLocaleString("en-IN")+" quantity";
-   else if(cfg.approvalType==="qa_rejection")impact=" · "+Number(b.rejectedQuantity??0).toLocaleString("en-IN")+" rejected qty";
+   else if(cfg.approvalType==="qa_rejection")impact=" · "+Number(b.rejectedQuantity??0).toLocaleString("en-IN")+" rejected · "+Number(b.holdQuantity??0).toLocaleString("en-IN")+" hold · "+Number(b.reworkQuantity??0).toLocaleString("en-IN")+" rework · "+Number(b.scrapQuantity??0).toLocaleString("en-IN")+" scrap";
    const summary=cfg.label+" · "+cfg.referenceNo+impact+" requested for approval";
    const row=await companyQuery(pool,auth.companyId,async c=>{
     const a=(await c.query("INSERT INTO approval_requests(company_id,approval_type,module_code,required_role_code,entity_type,reference_no,summary,requested_by,payload,action_path,action_method) VALUES($1,$2,$3,$4,'workflow_transaction',$5,$6,$7,$8::jsonb,$9,$10) RETURNING id",
