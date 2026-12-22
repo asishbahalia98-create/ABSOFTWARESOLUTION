@@ -113,6 +113,9 @@ try{
  const dashboard=await call("/dashboard/summary","GET",undefined,token);
  assert.equal(Number(dashboard.pendingPod),0);
  assert.ok(dashboard.topSales.length);
+ const materialLedger=await call("/stock/ledger?materialId="+rm.id+"&from=2026-12-01&to=2026-12-31","GET",undefined,token);
+ assert.ok(materialLedger.length>0);
+ assert.ok(materialLedger.some(x=>x.reference_type==="grn"));
  const managementDashboard=await call("/dashboard/management","GET",undefined,token);
  assert.ok(Array.isArray(managementDashboard.stockByMaterial));
  assert.ok(Array.isArray(managementDashboard.todayProduction));
