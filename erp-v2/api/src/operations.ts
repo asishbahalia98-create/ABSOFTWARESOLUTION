@@ -102,7 +102,7 @@ r.patch("/qa/items/:id/inspect",auth,requirePermission(pool,"quality","create"),
   try{
    const cid=who(q).companyId;
    const d=await tx(pool,cid,async c=>{
-    const [stockByMaterial,todayProduction,todayDispatch,productionPlanVsActual,monthlyCustomerPlanVsActual,pendingPurchase,pendingRequisitions,pendingApprovals,overduePod,pendingDispatch,openTasks,machineDowntime,qaPending]=await Promise.all([
+    const [stockByMaterial,todayProduction,todayDispatch,productionPlanVsActual,monthlyProductionPlanVsActual,monthlyCustomerPlanVsActual,pendingPurchase,pendingRequisitions,pendingApprovals,overduePod,pendingDispatch,openTasks,machineDowntime,qaPending]=await Promise.all([
      c.query(`SELECT m.id,m.material_code,m.material_name,m.category,m.unit,m.minimum_stock,m.maximum_stock,m.reorder_level,
        COALESCE(SUM(l.quantity_remaining),0) available_stock,COALESCE(SUM(l.quantity_remaining*l.unit_cost),0) stock_value,
        CASE WHEN COALESCE(SUM(l.quantity_remaining),0)<m.minimum_stock THEN 'below_stock'
@@ -134,6 +134,12 @@ r.patch("/qa/items/:id/inspect",auth,requirePermission(pool,"quality","create"),
       FROM ppc_plans p JOIN ppc_plan_lines pl ON pl.plan_id=p.id AND pl.company_id=p.company_id
       WHERE p.company_id=$1 AND p.plan_date>=CURRENT_DATE-30 AND p.status<>'cancelled'
       GROUP BY p.plan_date ORDER BY p.plan_date`,[cid]),
+     c.query(`SELECT to_char(date_trunc('month',p.plan_date),'YYYY-MM') AS month_key,
+       SUM(pl.planned_quantity) planned,SUM(pl.produced_quantity) actual,
+       SUM(pl.ok_quantity) good_quantity,SUM(pl.rejected_quantity) rejected_quantity
+      FROM ppc_plans p JOIN ppc_plan_lines pl ON pl.plan_id=p.id AND pl.company_id=p.company_id
+      WHERE p.company_id=$1 AND p.plan_date>=CURRENT_DATE-interval '12 months' AND p.status<>'cancelled'
+      GROUP BY date_trunc('month',p.plan_date) ORDER BY date_trunc('month',p.plan_date)`,[cid]),
      c.query(`WITH p AS (SELECT date_trunc('month',plan_date)::date plan_month,customer_id,SUM(planned_quantity) planned
         FROM dispatch_plan_lines WHERE company_id=$1 AND plan_date>=CURRENT_DATE-interval '12 months' GROUP BY 1,2),
        a AS (SELECT date_trunc('month',h.dispatch_date)::date plan_month,h.customer_id,SUM(dl.quantity_dispatched) actual
@@ -194,7 +200,7 @@ r.patch("/qa/items/:id/inspect",auth,requirePermission(pool,"quality","create"),
       ORDER BY w.created_at LIMIT 300`,[cid])
     ]);
     return {stockByMaterial:stockByMaterial.rows,todayProduction:todayProduction.rows,todayDispatch:todayDispatch.rows,
-      productionPlanVsActual:productionPlanVsActual.rows,machineDowntime:machineDowntime.rows,qaPending:qaPending.rows,
+      productionPlanVsActual:productionPlanVsActual.rows,monthlyProductionPlanVsActual:monthlyProductionPlanVsActual.rows,machineDowntime:machineDowntime.rows,qaPending:qaPending.rows,
       monthlyCustomerPlanVsActual:monthlyCustomerPlanVsActual.rows,pendingPurchase:pendingPurchase.rows,
       pendingRequisitions:pendingRequisitions.rows,pendingApprovals:pendingApprovals.rows,overduePod:overduePod.rows,
       pendingDispatch:pendingDispatch.rows,openTasks:openTasks.rows};
