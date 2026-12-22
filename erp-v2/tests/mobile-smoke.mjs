@@ -18,7 +18,7 @@ try {
     page.on("pageerror", error => errors.push(error.message));
     await page.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
     await page.locator(".login-reference-form").waitFor();
-    const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth, submitHeight: document.querySelector(".login-reference-submit")?.getBoundingClientRect().height ?? 0 }));
+    const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth, submitHeight: document.querySelector(".login-reference-submit")?.getBoundingClientRect().height ?? 0, overflow: [...document.querySelectorAll("body *")].map(el=>({tag:el.tagName,cls:typeof el.className==="string"?el.className:"",left:Math.round(el.getBoundingClientRect().left),right:Math.round(el.getBoundingClientRect().right),width:Math.round(el.getBoundingClientRect().width)})).filter(el=>el.right>document.documentElement.clientWidth+2||el.left< -2).sort((a,b)=>b.right-a.right).slice(0,12) }));
     if (layout.scrollWidth > layout.width + 2) throw new Error(viewport.name + " horizontal overflow: " + JSON.stringify(layout));
     if (layout.submitHeight < 40) throw new Error(viewport.name + " login button is too small for touch: " + layout.submitHeight);
     if (errors.length) throw new Error(viewport.name + " browser errors: " + errors.join("; "));
