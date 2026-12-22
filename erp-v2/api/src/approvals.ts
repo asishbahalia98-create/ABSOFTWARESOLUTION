@@ -7,7 +7,8 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const workflows:Record<string,{module:string;role:string;label:string}>={
  material_purchase:{module:"purchase",role:"purchase_manager",label:"Material purchase"},
  stock_adjustment:{module:"inventory",role:"store_manager",label:"Stock adjustment"},
- qa_rework:{module:"quality",role:"qa_manager",label:"QA rework"},\n qa_scrap_disposal:{module:"quality",role:"qa_manager",label:"QA scrap disposal"},
+ qa_rework:{module:"quality",role:"qa_manager",label:"QA rework"},
+ qa_scrap_disposal:{module:"quality",role:"qa_manager",label:"QA scrap disposal"},
  material_issue:{module:"inventory",role:"store_manager",label:"Material issue"},
  production_return:{module:"production",role:"production_manager",label:"Production return"},
  qa_rejection:{module:"quality",role:"qa_manager",label:"QA rejection"},
