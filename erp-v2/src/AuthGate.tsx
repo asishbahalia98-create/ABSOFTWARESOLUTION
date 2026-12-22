@@ -1,11 +1,11 @@
 import { FormEvent, useEffect, useState } from "react";
-import { LockKeyhole, ShieldCheck, UserRoundPlus, ArrowRight } from "lucide-react";
+import { LockKeyhole, ShieldCheck, UserRoundPlus, ArrowRight, Eye, EyeOff } from "lucide-react";
 import App from "./App";
 import BrandLogo from "./BrandLogo";
 
 type ModuleAccess = { module_code: string; can_view: boolean };
 type Session = { token: string; companyName: string; fullName: string };
-type Screen = "intro" | "choice" | "login" | "create";
+type Screen = "login" | "create";
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:4000";
 const TOKEN_KEY = "ab_erp_v2_session";
 
@@ -27,7 +27,7 @@ function Mascot() {
 
 export default function AuthGate() {
   const [session, setSession] = useState<Session | null>(null);
-  const [screen, setScreen] = useState<Screen>("intro");
+  const [screen, setScreen] = useState<Screen>("login");
   const [companyCode, setCompanyCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -37,6 +37,7 @@ export default function AuthGate() {
   const [modules, setModules] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const setupMode = screen === "create";
 
   async function loadAccess(token: string) {
@@ -55,8 +56,7 @@ export default function AuthGate() {
   useEffect(() => {
     const token = sessionStorage.getItem(TOKEN_KEY);
     if (token) loadAccess(token).catch(() => { sessionStorage.removeItem(TOKEN_KEY); });
-    const introTimer = window.setTimeout(() => setScreen(current => current === "intro" ? "choice" : current), 5700);
-    return () => window.clearTimeout(introTimer);
+    return;
   }, []);
 
   async function signIn(event: FormEvent) {
@@ -92,44 +92,40 @@ export default function AuthGate() {
 
   if (session) return <App allowedModules={modules} onLogout={signOut} userName={session.fullName} companyName={session.companyName} token={session.token} />;
 
-  return <main className={`auth-screen ab-auth-screen screen-${screen}`}>
+  return <main className={`auth-screen ab-auth-screen screen-${screen} login-reference-layout`}>
     <div className="auth-ambient ambient-a"/><div className="auth-ambient ambient-b"/>
-    {screen === "intro" && <section className="intro-scene" onClick={() => setScreen("choice")}>
-      <div className="intro-brand"><BrandLogo size={78}/><div><strong>AB SOFTWARE SOLUTION</strong><span>SMART MANUFACTURING · ONE CONNECTED ERP</span></div></div>
-      <Mascot/>
-      <div className="intro-copy"><span>WELCOME TO YOUR WORKSPACE</span><h1>Business in motion.</h1><p>Your operations. Connected beautifully.</p></div>
-      <button className="intro-skip" onClick={(event) => {event.stopPropagation();setScreen("choice");}}>Continue <ArrowRight size={15}/></button>
-      <div className="intro-progress"><i/></div>
-    </section>}
-
-    {screen === "choice" && <section className="auth-choice glass-surface">
-      <div className="auth-brand"><BrandLogo size={58}/><div><b>AB SOFTWARE SOLUTION</b><span>ENTERPRISE RESOURCE PLANNING</span></div></div>
-      <div className="choice-kicker">YOUR WORKSPACE AWAITS</div><h1>Let's get started.</h1><p className="auth-subtitle">Aage badhne ke liye ek option choose kijiye.</p>
-      <div className="choice-actions">
-        <button className="choice-card" onClick={() => {setScreen("login");setError("");}}><span className="choice-icon"><LockKeyhole/></span><b>Login</b><small>Apne company account mein sign in karein</small><ArrowRight className="choice-arrow"/></button>
-        <button className="choice-card" onClick={() => {setScreen("create");setError("");}}><span className="choice-icon"><UserRoundPlus/></span><b>Create Account</b><small>Naya company admin account setup karein</small><ArrowRight className="choice-arrow"/></button>
+    <section className="login-hero-panel">
+      <div className="login-pattern"/>
+      <div className="login-brand-lockup"><BrandLogo size={76}/></div>
+      <div className="login-hero-visual"><Mascot/></div>
+      <div className="login-hero-copy">
+        <span>AB SOFTWARE SOLUTION · MANUFACTURING ERP</span>
+        <h1>Every Process.<br/><em>One Powerful Pulse.</em></h1>
+        <p>Connect your materials, production, quality and dispatch in one intelligent workspace—so every decision moves your factory forward.</p>
       </div>
-      <p className="auth-foot">© 2026 AB Software Solution. All rights reserved.</p>
-    </section>}
-
-    {(screen === "login" || screen === "create") && <section className="auth-card glass-surface auth-form-card">
-      <button className="auth-back" type="button" onClick={() => {setScreen("choice");setError("");setPassword("");}}>← Back to options</button>
-      <div className="auth-brand"><BrandLogo size={54}/><div><b>AB SOFTWARE SOLUTION</b><span>ENTERPRISE RESOURCE PLANNING</span></div></div>
-      <div className="auth-icon">{setupMode ? <UserRoundPlus size={22}/> : <LockKeyhole size={22}/>}</div>
-      <p className="auth-eyebrow">SECURE COMPANY WORKSPACE</p>
-      <h1>{setupMode ? "Create company admin" : "Welcome back"}</h1>
-      <p className="auth-subtitle">{setupMode ? "Pehla company admin account banaiye. Password aap khud set karenge." : "Apne company account se sign in kijiye."}</p>
-      <form onSubmit={setupMode ? createFirstAdmin : signIn} className="auth-form">
-        {setupMode && <><label>Company Name<input value={companyName} onChange={e=>setCompanyName(e.target.value)} required/></label><label>Admin Full Name<input value={fullName} onChange={e=>setFullName(e.target.value)} required/></label></>}
-        <label>Company Code<input autoComplete="organization" value={companyCode} onChange={e=>setCompanyCode(e.target.value)} placeholder="e.g. AB001" required/></label>
-        <label>Email Address<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@company.com" required/></label>
-        <label>Password<input type="password" autoComplete={setupMode ? "new-password" : "current-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder={setupMode ? "Minimum 10 characters" : "Enter your password"} minLength={setupMode ? 10 : undefined} required/></label>
-        {setupMode && <label>Confirm Password<input type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Password dobara likhiye" minLength={10} required/></label>}
-        {error && <div className="auth-error" role="alert">{error}</div>}
-        <button className="auth-submit" disabled={busy}>{busy ? (setupMode ? "Creating account..." : "Signing in...") : (setupMode ? "Create Admin Account" : "Sign in to ERP")}</button>
-      </form>
-      <div className="auth-security"><ShieldCheck size={15}/><span>Secure session · Company-wise access · Module permissions</span></div>
-      <p className="auth-foot">© 2026 AB Software Solution. All rights reserved.</p>
-    </section>}
+      <div className="login-hero-foot">SMART MANUFACTURING · CONNECTED OPERATIONS · BETTER CONTROL</div>
+    </section>
+    <section className="login-form-panel">
+      <div className="login-form-inner">
+        <div className="login-form-brand"><BrandLogo size={48}/><div><b>AB SOFTWARE SOLUTION</b><span>ENTERPRISE RESOURCE PLANNING</span></div></div>
+        <div className="login-form-heading">
+          <span className="login-kicker">{setupMode ? "COMPANY ONBOARDING" : "SECURE COMPANY WORKSPACE"}</span>
+          <h2>{setupMode ? "Create your admin account" : "Let's get started!"}</h2>
+          <p>{setupMode ? "Set up your company administrator account." : "Please enter your account details to sign in."}</p>
+        </div>
+        <form onSubmit={setupMode ? createFirstAdmin : signIn} className="auth-form login-reference-form">
+          {setupMode && <><label>Company Name<input value={companyName} onChange={e=>setCompanyName(e.target.value)} required placeholder="AB Software Solution"/></label><label>Admin Full Name<input value={fullName} onChange={e=>setFullName(e.target.value)} required placeholder="Your full name"/></label></>}
+          <label>Company Code<input autoComplete="organization" value={companyCode} onChange={e=>setCompanyCode(e.target.value)} placeholder="Enter company code" required/></label>
+          <label>Username or Email<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Enter your email address" required/></label>
+          <label>Password<div className="login-password-wrap"><input type={showPassword ? "text" : "password"} autoComplete={setupMode ? "new-password" : "current-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder={setupMode ? "Minimum 10 characters" : "Enter your password"} minLength={setupMode ? 10 : undefined} required/><button type="button" className="password-visibility" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div></label>
+          {setupMode && <label>Confirm Password<input type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter password again" minLength={10} required/></label>}
+          {error && <div className="auth-error" role="alert">{error}</div>}
+          <button className="auth-submit login-reference-submit" disabled={busy}>{busy ? (setupMode ? "Creating account..." : "Signing in...") : (setupMode ? "Create Admin Account" : "Sign In")}</button>
+        </form>
+        <div className="login-form-meta"><span><ShieldCheck size={15}/> Secure company-wise access</span><span>© 2026 AB Software Solution</span></div>
+        <button className="login-switch-mode" type="button" onClick={()=>{setScreen(setupMode?"login":"create");setError("");setPassword("");setConfirmPassword("");}}>{setupMode ? "Already have an account? Sign in" : "First-time company setup? Create admin account"}</button>
+        {!setupMode && <p className="login-reset-note">Password reset ke liye apne company administrator se sampark karein.</p>}
+      </div>
+    </section>
   </main>;
 }
