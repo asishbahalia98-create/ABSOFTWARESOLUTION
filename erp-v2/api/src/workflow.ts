@@ -52,13 +52,16 @@ export function createWorkflowApprovalGate(pool:Pool){
    const approvalId=String(req.header("x-approval-id")??"");
    if(approvalId){
     if(!uuid.test(approvalId))return res.status(400).json({success:false,error:{code:"INVALID_APPROVAL_ID",message:"Invalid approval reference"}});
-    const row=await companyQuery(pool,auth.companyId,async c=>(await c.query("SELECT id,status,action_path,action_method,payload,execution_started_at,executed_at FROM approval_requests WHERE company_id=$1 AND id=$2 FOR UPDATE",[auth.companyId,approvalId])).rows[0]);
-    if(!row||row.status!=="approved"||row.action_path!==req.path||row.action_method!==req.method||!row.payload||JSON.stringify(row.payload)===undefined)
-     return res.status(409).json({success:false,error:{code:"APPROVAL_NOT_VALID",message:"An approved request matching this transaction is required"}});
-    const same=await pool.query("SELECT $1::jsonb = $2::jsonb AS matches",[JSON.stringify(row.payload),JSON.stringify(req.body??{})]);
-    if(!same.rows[0]?.matches)return res.status(409).json({success:false,error:{code:"APPROVAL_PAYLOAD_MISMATCH",message:"Transaction details differ from the approved request"}});
-    if(row.executed_at||row.execution_started_at)return res.status(409).json({success:false,error:{code:"APPROVAL_ALREADY_USED",message:"This approval has already been used or is being executed"}});
-    await companyQuery(pool,auth.companyId,async c=>{await c.query("UPDATE approval_requests SET execution_started_at=now() WHERE company_id=$1 AND id=$2 AND execution_started_at IS NULL AND executed_at IS NULL",[auth.companyId,approvalId]);});
+    const validation=await companyQuery(pool,auth.companyId,async c=>{
+     const row=(await c.query("SELECT id,status,action_path,action_method,payload,execution_started_at,executed_at FROM approval_requests WHERE company_id=$1 AND id=$2 FOR UPDATE",[auth.companyId,approvalId])).rows[0];
+     if(!row||row.status!=="approved"||row.action_path!==req.path||row.action_method!==req.method||!row.payload)return "APPROVAL_NOT_VALID";
+     const same=(await c.query("SELECT $1::jsonb = $2::jsonb AS matches",[JSON.stringify(row.payload),JSON.stringify(req.body??{})])).rows[0]?.matches;
+     if(!same)return "APPROVAL_PAYLOAD_MISMATCH";
+     if(row.executed_at||row.execution_started_at)return "APPROVAL_ALREADY_USED";
+     await c.query("UPDATE approval_requests SET execution_started_at=now() WHERE company_id=$1 AND id=$2",[auth.companyId,approvalId]);
+     return "ok";
+    });
+    if(validation!=="ok")return res.status(409).json({success:false,error:{code:validation,message:validation==="APPROVAL_PAYLOAD_MISMATCH"?"Transaction details differ from the approved request":validation==="APPROVAL_ALREADY_USED"?"This approval has already been used or is being executed":"An approved request matching this transaction is required"}});
     res.once("finish",()=>{void companyQuery(pool,auth.companyId,async c=>{
      if(res.statusCode>=200&&res.statusCode<300)await c.query("UPDATE approval_requests SET executed_at=now(),executed_by=$1 WHERE company_id=$2 AND id=$3 AND executed_at IS NULL",[auth.userId,auth.companyId,approvalId]);
      else await c.query("UPDATE approval_requests SET execution_started_at=NULL WHERE company_id=$1 AND id=$2 AND executed_at IS NULL",[auth.companyId,approvalId]);
