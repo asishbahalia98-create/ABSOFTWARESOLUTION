@@ -924,3 +924,35 @@ footer{color:#7d91a8!important}
 .memoji-login-scene .memoji-shirt img{object-fit:contain}
 @media(prefers-reduced-motion:reduce){.memoji-login-scene *{animation:none!important;transform:none!important}.memoji-login-scene .laptop-lid{transform:rotateX(0deg)}.memoji-login-scene .laptop-screen{opacity:1}}
 @media(max-width:700px){.memoji-login-scene{height:225px;width:300px;max-width:100%;margin:auto}.memoji-login-scene .memoji-person{width:42%;height:75%}.login-form-brand .ab-brand-symbol{width:70px;height:68px}}
+
+
+/* Cinematic entry: empty opening frame, walk-in, laptop focus, then the real full-screen login. */
+.cinematic-auth-screen{position:relative!important;display:block!important;width:100%!important;min-height:100vh!important;min-height:100svh!important;height:100vh!important;height:100svh!important;overflow:hidden!important;background:#03070d!important}
+.cinematic-auth-screen .cinematic-scene{position:absolute;inset:0;z-index:1;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 52% 62%,rgba(20,77,111,.22),transparent 48%),linear-gradient(145deg,#071321,#02050a 76%);transform:scale(1);transform-origin:61% 58%;animation:cameraToLaptop 1.05s 3.9s cubic-bezier(.3,.7,.2,1) forwards}
+.cinematic-auth-screen .cinematic-scene-backdrop{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 80%,rgba(33,116,158,.12),transparent 48%);opacity:.9}
+.cinematic-auth-screen .cinematic-scene .login-hero-visual{position:absolute;inset:0;display:grid;place-items:center;min-height:0!important;z-index:2}
+.cinematic-auth-screen .memoji-login-scene{width:min(560px,92vw);height:min(420px,70vh);max-width:92vw}
+.cinematic-auth-screen .memoji-login-scene .scene-caption{display:none!important}
+.cinematic-auth-screen .cinematic-focus-ring{position:absolute;left:50%;top:57%;width:240px;height:170px;border:1px solid rgba(112,198,235,.0);border-radius:50%;transform:translate(-2%,-50%) scale(.7);box-shadow:0 0 60px rgba(36,153,208,0);animation:focusLaptop 1.05s 3.82s ease-out forwards;pointer-events:none}
+.cinematic-auth-screen .cinematic-login-panel{position:absolute!important;inset:0!important;z-index:5!important;width:100%!important;min-height:100%!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:28px!important;overflow:auto!important;opacity:0;visibility:hidden;background:radial-gradient(ellipse at 50% 0%,rgba(34,91,132,.22),transparent 50%),linear-gradient(145deg,#071321,#02060c)!important;animation:realLoginReveal .8s 4.62s ease-out forwards}
+.cinematic-auth-screen .cinematic-login-panel .login-form-inner{width:min(100%,470px)!important;margin:auto!important;padding:clamp(22px,4vw,38px)!important;border:1px solid rgba(146,184,214,.18)!important;border-radius:22px!important;background:linear-gradient(145deg,rgba(13,31,49,.96),rgba(5,14,24,.98))!important;box-shadow:0 28px 90px rgba(0,0,0,.5),inset 0 1px rgba(255,255,255,.05)!important}
+.cinematic-auth-screen .cinematic-login-panel .login-form-brand{justify-content:center!important;margin-bottom:28px!important}
+.cinematic-auth-screen .cinematic-login-panel .login-form-heading{text-align:center!important}
+.cinematic-auth-screen .cinematic-login-panel .login-form-heading h2{color:#f4f8fc!important}
+.cinematic-auth-screen .cinematic-login-panel .login-form-heading p{color:#9fb2c5!important}
+.cinematic-auth-screen .cinematic-login-panel .login-form-meta{justify-content:space-between!important;flex-wrap:wrap!important}
+.cinematic-auth-screen .cinematic-login-panel .login-switch-mode,.cinematic-auth-screen .cinematic-login-panel .login-reset-note{display:block!important;text-align:center!important}
+@keyframes cameraToLaptop{0%{transform:scale(1);opacity:1;filter:blur(0)}65%{opacity:1;filter:blur(0)}100%{transform:scale(2.55);opacity:0;filter:blur(7px)}}
+@keyframes focusLaptop{0%{border-color:rgba(112,198,235,0);box-shadow:0 0 0 rgba(36,153,208,0);opacity:0}35%{opacity:1}100%{border-color:rgba(112,198,235,.45);box-shadow:0 0 65px rgba(36,153,208,.2);opacity:0}}
+@keyframes realLoginReveal{0%{opacity:0;visibility:hidden;transform:scale(1.035);filter:blur(8px)}1%{visibility:visible}100%{opacity:1;visibility:visible;transform:scale(1);filter:blur(0)}}
+@media(max-width:700px){
+ .cinematic-auth-screen .memoji-login-scene{width:94vw;height:56vh;min-height:225px}
+ .cinematic-auth-screen .cinematic-login-panel{padding:16px!important}
+ .cinematic-auth-screen .cinematic-login-panel .login-form-inner{padding:22px 18px!important;border-radius:17px!important}
+ .cinematic-auth-screen .cinematic-login-panel .login-form-brand{margin-bottom:20px!important}
+}
+@media(prefers-reduced-motion:reduce){
+ .cinematic-auth-screen .cinematic-scene{animation:none!important;opacity:0!important;visibility:hidden!important}
+ .cinematic-auth-screen .cinematic-login-panel{animation:none!important;opacity:1!important;visibility:visible!important;transform:none!important;filter:none!important}
+ .cinematic-auth-screen .cinematic-focus-ring{display:none!important}
+}
