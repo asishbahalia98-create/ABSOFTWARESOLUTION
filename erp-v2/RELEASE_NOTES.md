@@ -21,3 +21,7 @@
 - Backup and restore validation passed.
 
 GST IRP / E-Way Bill live provider integration remains dependent on approved third-party credentials.
+
+## Deployment sync check
+
+- Release content is unchanged; this commit is a harmless in-scope repository update used to verify the Render Git auto-deploy event delivery.
