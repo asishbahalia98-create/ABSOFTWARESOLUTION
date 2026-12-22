@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install --package-lock-only --ignore-scripts
-      - run: npm audit --audit-level=moderate
+      - run: npm audit --audit-level=low
       - run: npm ci
       - run: npm install --no-save playwright
       - run: npx playwright install chromium
@@ -43,7 +43,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install --package-lock-only --ignore-scripts
-      - run: npm audit --audit-level=moderate
+      - run: npm audit --audit-level=low
       - run: npm ci
       - run: npm run build
 
