@@ -105,10 +105,10 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
       <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
         <div className="brand">
           <BrandLogo size={42} className="brand-mark-svg"/>
-          <div><strong>AB SOFTWARE</strong><span>ENTERPRISE ERP</span></div>
+          <div><strong>AB SOFTWARE SOLUTION</strong><span>ENTERPRISE RESOURCE PLANNING</span></div>
           <button className="icon-btn mobile-close" onClick={() => setSidebarOpen(false)} aria-label="Close menu"><X size={18}/></button>
         </div>
-        <div className="company-switch"><div className="company-icon">AB</div><div><b>{companyName}</b><small>Company workspace</small></div><ChevronDown size={15}/></div>
+        <div className="company-switch"><BrandLogo size={30} className="company-switch-logo"/><div><b>{companyName}</b><small>Company workspace</small></div><ChevronDown size={15}/></div>
         <div className="nav-search"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search modules"/></div>
         <nav>
           {["Workspace", "Operations", "Commercial", "Finance", "Insights", "Administration"].map(group => {
@@ -128,6 +128,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
       <main className="main-area">
         <header className="topbar">
           <div className="top-left"><button className="icon-btn mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Open menu"><Menu/></button><div className="crumb">Workspace <span>/</span> <b>{active}</b></div></div>
+          <div className="topbar-company-brand"><BrandLogo size={34}/><div><b>AB SOFTWARE SOLUTION</b><span>{companyName || "Company Workspace"}</span></div></div>
           <div className="top-actions"><div className="search-global"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter" && globalMatches[0]){setActive(globalMatches[0].label);setSearch("");setSidebarOpen(false);}}} placeholder="Search modules · Enter to open"/></div><NotificationCenter token={token}/><span className="language" title="Application language">EN</span><button className="outline-btn" onClick={()=>{setPasswordModal(true);setPasswordError("");setPasswordMessage("");}}>Change password</button><button className="outline-btn" onClick={onLogout}>Log out</button></div>
         </header>
 
@@ -136,7 +137,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
           
 
           {active === "Purchase Orders" ? <PurchaseOrderWorkspace token={token} /> : active === "Stock Adjustments" ? <StockAdjustmentWorkspace token={token} /> : active === "Invoicing" ? <BillingWorkspace token={token} /> : active === "Approvals & Activity" ? <ApprovalWorkspace token={token} /> : active === "User Management" ? <UserManagement token={token} /> : active === "Finished Goods" ? <FinishedGoodsWorkspace token={token} onNavigate={setActive} /> : active === "Inventory" || active === "Purchase" ? <InventoryWorkspace token={token} mode={active} /> : active === "Production" ? <><PPCWorkspace token={token} initialTab="Production Entry" /><ProductionWorkspace token={token} hideEntry /></> : active === "PPC" ? <PPCWorkspace token={token} /> : ["Dispatch & POD","Daily Tasks","Quality Control","Machines","Sales","Finance & Accounts","Reports","Masters","Company Settings"].includes(active) ? <OperationsWorkspace token={token} mode={active} companyName={companyName} userName={userName} /> : active === "Dashboard" ? <DashboardWorkspace token={token} companyName={companyName} userName={userName} onNavigate={setActive} /> : <section className="panel module-placeholder"><div className="placeholder-icon"><Layers3 size={25}/></div><h2>{active}</h2><p>This module is included in the approved ERP scope. Its forms, validations, database connection and workflow are part of the upcoming implementation stages.</p><div className="placeholder-tags"><span>Company scoped</span><span>Role permissions</span><span>Audit trail</span></div></section>}
-          <footer>© 2026 AB Software Solution. All rights reserved. <span>ERP V2 · Development preview</span></footer>
+          <footer>© 2026 AB Software Solution. All rights reserved. <span>ERP V2 · Company Workspace</span></footer>
         </div>
       </main>
 
