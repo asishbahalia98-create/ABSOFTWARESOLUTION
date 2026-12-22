@@ -105,8 +105,25 @@ jobs:
             } finally { client.release(); }
           } finally { await pool.end(); }
           NODE
-      - name: Validate backup and restore scripts
-        run: sh -n ../infra/backup-postgres.sh ../infra/restore-postgres.sh
+      - name: Validate and exercise backup / restore scripts
+        env:
+          DATABASE_URL: postgres://postgres:erp_test_password@localhost:5432/ab_erp_test
+          RESTORE_DATABASE_URL: postgres://postgres:erp_test_password@localhost:5432/ab_erp_restore_test
+          BACKUP_DIR: ${{ runner.temp }}/erp-backups
+        run: |
+          sh -n ../infra/backup-postgres.sh ../infra/restore-postgres.sh
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          createdb -h localhost -U postgres ab_erp_restore_test
+          sh ../infra/backup-postgres.sh
+          backup_file="$(find "$BACKUP_DIR" -name 'ab-erp-*.dump' -type f | head -n 1)"
+          test -n "$backup_file"
+          sh ../infra/restore-postgres.sh "$backup_file"
+          restored_tables="$(psql "$RESTORE_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_tables WHERE schemaname='public';")"
+          test "$restored_tables" -gt 0
+          if sh ../infra/restore-postgres.sh "$backup_file"; then
+            echo "Restore script should refuse a non-empty target" >&2
+            exit 1
+          fi
       - name: Build API for integration tests
         run: npm run build
       - name: Exercise core ERP workflows against PostgreSQL
