@@ -108,20 +108,13 @@ export default function AuthGate() {
 
   if (session) return <App allowedModules={modules} onLogout={signOut} userName={session.fullName} companyName={session.companyName} token={session.token} />;
 
-  return <main className={`auth-screen ab-auth-screen screen-${screen} login-reference-layout`}>
-    <div className="auth-ambient ambient-a"/><div className="auth-ambient ambient-b"/>
-    <section className="login-hero-panel">
-      <div className="login-pattern"/>
-      
+  return <main className={`auth-screen ab-auth-screen screen-${screen} cinematic-auth-screen`}>
+    <section className="cinematic-scene" aria-label="AB Software Solution login introduction">
+      <div className="cinematic-scene-backdrop"/>
       <div className="login-hero-visual"><Mascot/></div>
-      <div className="login-hero-copy">
-        <span>AB SOFTWARE SOLUTION · SMART MANUFACTURING ERP</span>
-        <h1>One Factory.<br/><em>Every Process Connected.</em></h1>
-        <p>From raw material inward to production, quality and customer dispatch—manage your complete manufacturing journey in one connected workspace.</p>
-      </div>
-      <div className="login-hero-foot">SMART MANUFACTURING · CONNECTED OPERATIONS · BETTER CONTROL</div>
+      <div className="cinematic-focus-ring"/>
     </section>
-    <section className="login-form-panel">
+    <section className="login-form-panel cinematic-login-panel">
       <div className="login-form-inner">
         <div className="login-form-brand"><BrandLogo size={88}/><div><b>AB SOFTWARE SOLUTION</b><span>ENTERPRISE RESOURCE PLANNING</span></div></div>
         <div className="login-form-heading">
