@@ -112,7 +112,7 @@ try{
  const workflowRequester=await call("/users","POST",{fullName:"CI Workflow Requester",email:"ci-workflow-requester@example.test",password:"WorkflowPass123!",permissions:[{moduleCode:"inventory",view:true,create:true},{moduleCode:"approvals",view:true}]},token);
  const requesterLogin=await call("/auth/login","POST",{companyCode:"CITEST",email:"ci-workflow-requester@example.test",password:"WorkflowPass123!"});
  const requesterToken=requesterLogin.token;assert.ok(workflowRequester.companyUserId&&requesterToken);
- const workflowApprover=await call("/users","POST",{fullName:"CI Store Approver",email:"ci-store-approver@example.test",password:"ApproverPass123!",permissions:[{moduleCode:"inventory",view:true,approve:true},{moduleCode:"approvals",view:true}]},token);
+ const workflowApprover=await call("/users","POST",{fullName:"CI Store Approver",email:"ci-store-approver@example.test",password:"ApproverPass123!",permissions:[{moduleCode:"inventory",view:true,approve:true},{moduleCode:"production",view:true,approve:true},{moduleCode:"ppc",view:true,approve:true},{moduleCode:"dispatch",view:true,approve:true},{moduleCode:"approvals",view:true}]},token);
  const approverLogin=await call("/auth/login","POST",{companyCode:"CITEST",email:"ci-store-approver@example.test",password:"ApproverPass123!"});
  const approverToken=approverLogin.token;assert.ok(workflowApprover.companyUserId&&approverToken);
  const gatedIssue=await call("/issues","POST",{issueNumber:"ISS-APPROVAL-CI-01",issueDate:"2026-12-20",issueTo:"Approval-gated production",machineId:machine.id,lines:[{materialId:rm.id,quantity:1}]},requesterToken);
