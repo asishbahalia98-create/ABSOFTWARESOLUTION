@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { Pool } from "pg";
 
-export type PermissionAction = "view" | "create" | "edit" | "approve" | "export";
+export type PermissionAction = "view" | "create" | "edit" | "approve" | "export" | "delete";
 export interface AuthContext {
   userId: string;
   companyId: string;
@@ -64,7 +64,7 @@ export function issueToken(auth: AuthContext) {
 }
 
 export function requirePermission(pool: Pool, moduleCode: string, action: PermissionAction) {
-  const column = ({ view: "can_view", create: "can_create", edit: "can_edit", approve: "can_approve", export: "can_export" } as const)[action];
+  const column = ({ view: "can_view", create: "can_create", edit: "can_edit", approve: "can_approve", export: "can_export", delete: "can_delete" } as const)[action];
   return async (req: Request, res: Response, next: NextFunction) => {
     if (!req.auth) return res.status(401).json({ success: false, error: { code: "AUTH_REQUIRED", message: "Sign in required" } });
     if (moduleCode === "user_management" && req.auth.roleCode !== "company_admin") {
