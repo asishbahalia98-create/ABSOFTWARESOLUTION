@@ -8,7 +8,7 @@ const configs=(req:Request):Gate|null=>{
  const b=req.body??{},path=req.path,method=req.method;
  if(method==="POST"&&path==="/issues"&&typeof b.issueNumber==="string"&&typeof b.issueDate==="string"&&typeof b.issueTo==="string"&&uuid.test(b.machineId??"")&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&Number(x?.quantity)>0))
   return {approvalType:"material_issue",moduleCode:"inventory",roleCode:"store_manager",label:"Material Issue",referenceNo:b.issueNumber};
- if(method==="POST"&&/^\\/ppc\\/requisitions\\/[0-9a-f-]+\\/issue$/i.test(path)&&typeof b.issueNumber==="string"&&typeof b.issueDate==="string"&&uuid.test(b.machineId??"")&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&Number(x?.quantity)>0))
+ if(method==="POST"&&/^\/ppc\/requisitions\/[0-9a-f-]+\/issue$/i.test(path)&&typeof b.issueNumber==="string"&&typeof b.issueDate==="string"&&uuid.test(b.machineId??"")&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>uuid.test(x?.materialId??"")&&Number(x?.quantity)>0))
   return {approvalType:"material_issue",moduleCode:"inventory",roleCode:"store_manager",label:"PPC Material Issue",referenceNo:b.issueNumber};
  if(method==="POST"&&path==="/production/returns"&&typeof b.returnNumber==="string"&&typeof b.returnDate==="string"&&Array.isArray(b.lines)&&b.lines.length&&b.lines.every((x:any)=>Number(x?.quantity)>0))
   return {approvalType:"production_return",moduleCode:"production",roleCode:"production_manager",label:"Production Return",referenceNo:b.returnNumber};
