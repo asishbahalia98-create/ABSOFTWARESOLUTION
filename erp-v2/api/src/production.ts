@@ -27,6 +27,7 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
     WHERE m.company_id=$1 AND m.status='active' GROUP BY m.id ORDER BY m.category,m.material_code`,[companyId]);return q.rows;});return res.json({success:true,data});}
   catch(e){return fail(res,e,"PRODUCTION_MATERIALS_FAILED");}
  });
+ r.post("/production/materials",auth,requirePermission(pool,"production","create"),async(req,res)=>{const b=req.body??{};if(!textValue(b.materialCode,60)||!textValue(b.materialName,200)||!["work_in_progress","assy","rework"].includes(b.category)||!textValue(b.unit,20))return res.status(400).json({success:false,error:{code:"INVALID_PRODUCTION_MATERIAL",message:"Enter material code, name, WIP / Assy / Rework category and unit"}});try{const cid=identity(req).companyId;const data=await tx(pool,cid,async c=>(await c.query("INSERT INTO materials(company_id,material_code,material_name,category,unit,minimum_stock,reorder_level) VALUES($1,$2,$3,$4,$5,0,0) RETURNING id,material_code,material_name,category,unit,status",[cid,b.materialCode.trim().toUpperCase(),b.materialName.trim(),b.category,b.unit.trim().toUpperCase()])).rows[0]);return res.status(201).json({success:true,data});}catch(e){return fail(res,e,"PRODUCTION_MATERIAL_CREATE_FAILED");}});
  r.get("/production",auth,requirePermission(pool,"production","view"),async(req,res)=>{
   try{const companyId=identity(req).companyId;const data=await tx(pool,companyId,async c=>{
    const q=await c.query(`SELECT p.id,p.production_number,p.production_date,p.shift,p.machine_name,p.supervisor_name,p.remarks,p.status,
