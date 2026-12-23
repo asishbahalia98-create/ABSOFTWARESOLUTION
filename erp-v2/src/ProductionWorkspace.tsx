@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { AlertCircle, Factory, RefreshCw } from "lucide-react";
 import QRCode from "qrcode";
 import logoBase64 from "./assets/ab-logo-13.jpg.b64?raw";
+import ProductionMonitoring from "./ProductionMonitoring";
 
 type Material={id:string;material_code:string;material_name:string;category:string;unit:string;available_stock:string};
 type Line={materialId:string;quantity:string};
@@ -33,6 +34,7 @@ export default function ProductionWorkspace({token,hideEntry=false}:{token:strin
  return <section className="workspace-panel">
   <div className="workspace-toolbar"><div><b>{hideEntry?"Production Return & History":"Production Entry"}</b><small style={{display:"block",color:"#7b8798",marginTop:4}}>RM consumption with FIFO lot traceability · Finished goods lot receipt</small></div><div className="workspace-actions"><button className="outline-btn" onClick={()=>setShowStockItemForm(v=>!v)}>+ Add WIP / Assy / Rework</button><button className="outline-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Refresh</button></div></div>
   {error&&<div className="workspace-alert error"><AlertCircle size={16}/>{error}</div>}{notice&&<div className="workspace-alert success">{notice}</div>}
+  <ProductionMonitoring token={token}/>
   {showStockItemForm&&<form className="workspace-form" onSubmit={saveProductionStockItem}><h3>Production stock item · WIP / Assy / Rework</h3><div className="form-grid"><Field label="Material code"><input required value={stockItemForm.materialCode} onChange={e=>setStockItemForm({...stockItemForm,materialCode:e.target.value})}/></Field><Field label="Material name"><input required value={stockItemForm.materialName} onChange={e=>setStockItemForm({...stockItemForm,materialName:e.target.value})}/></Field><Field label="Category"><select value={stockItemForm.category} onChange={e=>setStockItemForm({...stockItemForm,category:e.target.value})}><option value="work_in_progress">WIP</option><option value="assy">Assy</option><option value="rework">Rework</option></select></Field><Field label="Unit"><input required value={stockItemForm.unit} onChange={e=>setStockItemForm({...stockItemForm,unit:e.target.value})}/></Field></div><button className="primary-btn" disabled={saving}>Save production stock item</button></form>}
   {!hideEntry && <form className="workspace-form" onSubmit={submit}><h3>New production batch</h3><div className="form-grid">
    <Field label="Production number · Auto"><input readOnly value={form.productionNumber} placeholder="Auto-generated on save"/></Field>
