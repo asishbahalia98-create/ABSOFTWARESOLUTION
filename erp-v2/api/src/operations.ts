@@ -59,7 +59,7 @@ export function createOperationsRouter(pool:Pool,auth:AuthMiddleware){
   if(!bytes.length||bytes.length>4194304||bytes.toString("base64")!==body.fileBase64)throw Object.assign(new Error("INVALID_DOCUMENT"),{code:"INVALID_DOCUMENT"});
   const valid=body.contentType==="application/pdf"?bytes.subarray(0,5).toString()==="%PDF-":body.contentType==="image/png"?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
   if(!valid)throw Object.assign(new Error("INVALID_DOCUMENT"),{code:"INVALID_DOCUMENT"});
-  const fileName=body.fileName.replace(/[\\u0000-\\u001f\\\\/:*?"<>|]/g,"_").trim().slice(0,180);
+   const fileName=body.fileName.replaceAll("/","_").replaceAll(String.fromCharCode(92),"_").replaceAll(String.fromCharCode(0),"_").replaceAll(String.fromCharCode(10),"_").replaceAll(String.fromCharCode(13),"_").replaceAll(":","_").replaceAll("*","_").replaceAll("?","_").replaceAll('"',"_").replaceAll("<","_").replaceAll(">","_").replaceAll("|","_").trim().slice(0,180);
   return {fileName,contentType:body.contentType,bytes,sha256:createHash("sha256").update(bytes).digest("hex")};
  };
  const sendDocument=(s:Response,row:any)=>{
