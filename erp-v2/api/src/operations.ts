@@ -1,4 +1,5 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
+import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { requirePermission } from "./auth.js";
 type AuthMiddleware=(req:Request,res:Response,next:NextFunction)=>unknown;
@@ -50,6 +51,56 @@ export function createOperationsRouter(pool:Pool,auth:AuthMiddleware){
  });
 
  r.patch("/dispatch/:id/pod",auth,requirePermission(pool,"dispatch","edit"),async(q,s)=>{const b=q.body??{};if(!uuid.test(String(q.params.id))||!["pending","received","rejected"].includes(b.podStatus)|| (b.podReceivedDate&&!date(b.podReceivedDate)))return s.status(400).json({success:false,error:{code:"INVALID_POD",message:"Valid POD status and received date are required"}});try{const cid=who(q).companyId;const d=await tx(pool,cid,async c=>(await c.query("UPDATE dispatch_headers SET pod_status=$1,pod_received_date=$2,pod_reference=$3,pod_remarks=$4 WHERE company_id=$5 AND id=$6 RETURNING id,dispatch_number,pod_status,pod_received_date,pod_reference,pod_remarks",[b.podStatus,b.podReceivedDate||null,b.podReference||null,b.podRemarks||null,cid,String(q.params.id)])).rows[0]);if(!d)return s.status(404).json({success:false,error:{code:"DISPATCH_NOT_FOUND",message:"Dispatch record not found"}});return s.json({success:true,data:d});}catch(e){return error(s,e,"POD_UPDATE_FAILED");}});
+
+ // Company-scoped POD file attachments. PDF and common image evidence are stored with a strict size cap.
+ const decodeDocument=(body:any)=>{
+  if(!str(body?.fileName,180)||!["application/pdf","image/jpeg","image/png"].includes(body?.contentType)||typeof body?.fileBase64!=="string"||body.fileBase64.length>Math.ceil(4194304*4/3)+8||!/^[A-Za-z0-9+/]+={0,2}$/.test(body.fileBase64))throw Object.assign(new Error("INVALID_DOCUMENT"),{code:"INVALID_DOCUMENT"});
+  const bytes=Buffer.from(body.fileBase64,"base64");
+  if(!bytes.length||bytes.length>4194304||bytes.toString("base64")!==body.fileBase64)throw Object.assign(new Error("INVALID_DOCUMENT"),{code:"INVALID_DOCUMENT"});
+  const valid=body.contentType==="application/pdf"?bytes.subarray(0,5).toString()==="%PDF-":body.contentType==="image/png"?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
+  if(!valid)throw Object.assign(new Error("INVALID_DOCUMENT"),{code:"INVALID_DOCUMENT"});
+  const fileName=body.fileName.replace(/[\\u0000-\\u001f\\\\/:*?"<>|]/g,"_").trim().slice(0,180);
+  return {fileName,contentType:body.contentType,bytes,sha256:createHash("sha256").update(bytes).digest("hex")};
+ };
+ const sendDocument=(s:Response,row:any)=>{
+  s.setHeader("Content-Type",row.content_type);
+  s.setHeader("Content-Length",String(row.file_size));
+  s.setHeader("Content-Disposition","attachment; filename*=UTF-8''"+encodeURIComponent(row.file_name));
+  s.setHeader("X-Content-Type-Options","nosniff");
+  return s.send(row.file_data);
+ };
+ r.get("/dispatch/:id/pod/attachments",auth,requirePermission(pool,"dispatch","view"),async(q,s)=>{
+  if(!uuid.test(String(q.params.id)))return s.status(400).json({success:false,error:{code:"INVALID_DISPATCH",message:"Select a valid dispatch record"}});
+  try{const cid=who(q).companyId;const rows=await tx(pool,cid,async c=>(await c.query("SELECT id,file_name,content_type,file_size,sha256,reference_number,created_at FROM erp_document_files WHERE company_id=$1 AND module_code='dispatch' AND entity_id=$2 ORDER BY created_at DESC",[cid,q.params.id])).rows);return s.json({success:true,data:rows});}catch(e){return error(s,e,"POD_ATTACHMENT_LIST_FAILED");}
+ });
+ r.post("/dispatch/:id/pod/attachments",auth,requirePermission(pool,"dispatch","edit"),async(q,s)=>{
+  if(!uuid.test(String(q.params.id)))return s.status(400).json({success:false,error:{code:"INVALID_DISPATCH",message:"Select a valid dispatch record"}});
+  try{const file=decodeDocument(q.body);const cid=who(q).companyId,uid=who(q).userId;const row=await tx(pool,cid,async c=>{
+   const dispatch=(await c.query("SELECT dispatch_number FROM dispatch_headers WHERE company_id=$1 AND id=$2 FOR SHARE",[cid,q.params.id])).rows[0];
+   if(!dispatch)throw Object.assign(new Error("DISPATCH_NOT_FOUND"),{code:"DISPATCH_NOT_FOUND"});
+   const count=(await c.query("SELECT count(*)::int AS total FROM erp_document_files WHERE company_id=$1 AND module_code='dispatch' AND entity_id=$2",[cid,q.params.id])).rows[0].total;
+   if(Number(count)>=10)throw Object.assign(new Error("ATTACHMENT_LIMIT"),{code:"ATTACHMENT_LIMIT"});
+   return (await c.query("INSERT INTO erp_document_files(company_id,module_code,entity_id,reference_number,file_name,content_type,file_size,sha256,file_data,uploaded_by) VALUES($1,'dispatch',$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,file_name,content_type,file_size,sha256,reference_number,created_at",[cid,q.params.id,dispatch.dispatch_number,file.fileName,file.contentType,file.bytes.length,file.sha256,file.bytes,uid])).rows[0];
+  });return s.status(201).json({success:true,data:row});}
+  catch(e){const code=(e as any)?.code;if(code==="INVALID_DOCUMENT")return s.status(400).json({success:false,error:{code,message:"Upload a valid PDF, JPG or PNG file up to 4 MB"});if(code==="DISPATCH_NOT_FOUND")return s.status(404).json({success:false,error:{code,message:"Dispatch record not found"});if(code==="ATTACHMENT_LIMIT")return s.status(409).json({success:false,error:{code,message:"Maximum 10 attachments per dispatch"});return error(s,e,"POD_ATTACHMENT_UPLOAD_FAILED");}
+ });
+ r.get("/dispatch/:id/pod/attachments/:attachmentId/download",auth,requirePermission(pool,"dispatch","view"),async(q,s)=>{
+  if(!uuid.test(String(q.params.id))||!uuid.test(String(q.params.attachmentId)))return s.status(400).json({success:false,error:{code:"INVALID_DOCUMENT",message:"Invalid attachment reference"}});
+  try{const cid=who(q).companyId;const row=await tx(pool,cid,async c=>(await c.query("SELECT file_name,content_type,file_size,file_data FROM erp_document_files WHERE company_id=$1 AND module_code='dispatch' AND entity_id=$2 AND id=$3",[cid,q.params.id,q.params.attachmentId])).rows[0]);if(!row)return s.status(404).json({success:false,error:{code:"DOCUMENT_NOT_FOUND",message:"POD attachment not found"});return sendDocument(s,row);}catch(e){return error(s,e,"POD_ATTACHMENT_DOWNLOAD_FAILED");}
+ });
+ // Generated report PDFs are archived in the same company-isolated document store.
+ r.get("/reports/archive",auth,requirePermission(pool,"reports","view"),async(q,s)=>{
+  try{const cid=who(q).companyId;const rows=await tx(pool,cid,async c=>(await c.query("SELECT id,file_name,content_type,file_size,sha256,reference_number,created_at FROM erp_document_files WHERE company_id=$1 AND module_code='reports' ORDER BY created_at DESC LIMIT 100",[cid])).rows);return s.json({success:true,data:rows});}catch(e){return error(s,e,"REPORT_ARCHIVE_LIST_FAILED");}
+ });
+ r.post("/reports/archive",auth,requirePermission(pool,"reports","export"),async(q,s)=>{
+  try{const file=decodeDocument(q.body);if(file.contentType!=="application/pdf")return s.status(400).json({success:false,error:{code:"PDF_REQUIRED",message:"Only PDF reports can be archived"});const cid=who(q).companyId,uid=who(q).userId;const row=await tx(pool,cid,async c=>(await c.query("INSERT INTO erp_document_files(company_id,module_code,reference_number,file_name,content_type,file_size,sha256,file_data,uploaded_by) VALUES($1,'reports',$2,$3,'application/pdf',$4,$5,$6,$7) RETURNING id,file_name,content_type,file_size,sha256,reference_number,created_at",[cid,q.body.referenceNumber||null,file.fileName,file.bytes.length,file.sha256,file.bytes,uid])).rows[0]);return s.status(201).json({success:true,data:row});}
+  catch(e){const code=(e as any)?.code;if(code==="INVALID_DOCUMENT")return s.status(400).json({success:false,error:{code,message:"Upload a valid PDF report up to 4 MB"});return error(s,e,"REPORT_ARCHIVE_SAVE_FAILED");}
+ });
+ r.get("/reports/archive/:id/download",auth,requirePermission(pool,"reports","view"),async(q,s)=>{
+  if(!uuid.test(String(q.params.id)))return s.status(400).json({success:false,error:{code:"INVALID_DOCUMENT",message:"Invalid report reference"}});
+  try{const cid=who(q).companyId;const row=await tx(pool,cid,async c=>(await c.query("SELECT file_name,content_type,file_size,file_data FROM erp_document_files WHERE company_id=$1 AND module_code='reports' AND id=$2",[cid,q.params.id])).rows[0]);if(!row)return s.status(404).json({success:false,error:{code:"DOCUMENT_NOT_FOUND",message:"Archived report not found"});return sendDocument(s,row);}catch(e){return error(s,e,"REPORT_ARCHIVE_DOWNLOAD_FAILED");}
+ });
+
  // Daily tasks
  r.get("/tasks",auth,requirePermission(pool,"tasks","view"),async(q,s)=>{try{const cid=who(q).companyId;const d=await tx(pool,cid,async c=>(await c.query("SELECT t.*,u.full_name AS assigned_user FROM daily_tasks t LEFT JOIN app_users u ON u.id=t.assigned_to WHERE t.company_id=$1 ORDER BY CASE t.status WHEN 'pending' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END,t.due_date NULLS LAST,t.created_at DESC LIMIT 1000",[cid])).rows);return s.json({success:true,data:d});}catch(e){return error(s,e,"TASK_LIST_FAILED");}});
  r.post("/tasks",auth,requirePermission(pool,"tasks","create"),async(q,s)=>{const b=q.body??{};if(!str(b.taskTitle,200)||(b.dueDate&&!date(b.dueDate))||!["low","normal","high","urgent"].includes(b.priority??"normal")||(b.assignedTo&&!uuid.test(b.assignedTo)))return s.status(400).json({success:false,error:{code:"INVALID_TASK",message:"Task title, valid due date, priority and assignee are required"}});try{const cid=who(q).companyId;const d=await tx(pool,cid,async c=>(await c.query("INSERT INTO daily_tasks(company_id,task_title,description,assigned_to,due_date,priority,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *",[cid,b.taskTitle.trim(),b.description||null,b.assignedTo||null,b.dueDate||null,b.priority||"normal",who(q).userId])).rows[0]);return s.status(201).json({success:true,data:d});}catch(e){return error(s,e,"TASK_CREATE_FAILED");}});
