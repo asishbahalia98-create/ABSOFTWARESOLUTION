@@ -190,6 +190,12 @@ try{
  assert.equal(cancelResult.status,"cancelled");assert.equal(Number(cancelResult.reversedQuantity),5);
  const reversedFgLot=(await call("/stock/fifo","GET",undefined,token)).find(x=>x.lot_number===production.outputs[0].lotNumber);
  assert.equal(Number(reversedFgLot.quantity_remaining),70,"dispatch cancellation restores quantity to its original FIFO lot");
+ const podPdf=Buffer.from("%PDF-1.4\\nAB ERP POD attachment test\\n%%EOF");
+ const podFile=await call("/dispatch/"+dispatch.id+"/pod/attachments","POST",{fileName:"pod-ci.pdf",contentType:"application/pdf",fileBase64:podPdf.toString("base64")},token);
+ assert.equal(podFile.file_name,"pod-ci.pdf");assert.equal(Number(podFile.file_size),podPdf.length);
+ const podFiles=await call("/dispatch/"+dispatch.id+"/pod/attachments","GET",undefined,token);assert.ok(podFiles.some(x=>x.id===podFile.id));
+ const podDownload=await fetch(base+"/api/v1/dispatch/"+dispatch.id+"/pod/attachments/"+podFile.id+"/download",{headers:{Authorization:"Bearer "+token}});
+ assert.equal(podDownload.status,200);assert.equal(Buffer.from(await podDownload.arrayBuffer()).toString(),podPdf.toString());
  const pod=await call("/dispatch/"+dispatch.id+"/pod","PATCH",{podStatus:"received",podReceivedDate:"2026-12-20",podReference:"POD-CI-01"},token);
  const deliveredCancel=await fetch(base+"/api/v1/dispatch/"+dispatch.id+"/cancel",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token,"x-erp-test-admin-bypass":"1"},body:JSON.stringify({dispatchNumber:"DSP-CI-01",reason:"Cannot reverse delivered goods"})});
  assert.equal(deliveredCancel.status,409,"POD received dispatch cannot be reversed as a normal cancellation");
@@ -241,6 +247,12 @@ try{
  assert.ok(Array.isArray(reportDashboard.monthlyPlanVsActual));
  assert.ok(reportDashboard.monthlyPlanVsActual.length>0);
  assert.ok(reportDashboard.topSales.some(x=>x.customer_code==="CUS-CI-01"));
+ const archivePdf=Buffer.from("%PDF-1.4\\nAB ERP report archive test\\n%%EOF");
+ const archivedReport=await call("/reports/archive","POST",{fileName:"mis-ci.pdf",contentType:"application/pdf",referenceNumber:"MIS-CI-01",fileBase64:archivePdf.toString("base64")},token);
+ assert.equal(archivedReport.file_name,"mis-ci.pdf");
+ const archiveList=await call("/reports/archive","GET",undefined,token);assert.ok(archiveList.some(x=>x.id===archivedReport.id));
+ const archiveDownload=await fetch(base+"/api/v1/reports/archive/"+archivedReport.id+"/download",{headers:{Authorization:"Bearer "+token}});
+ assert.equal(archiveDownload.status,200);assert.equal(Buffer.from(await archiveDownload.arrayBuffer()).toString(),archivePdf.toString());
  const report=await call("/reports/dispatch","GET",undefined,token);
  assert.ok(report.some(x=>x.dispatch_number==="DSP-CI-01"));
  const approval=await call("/approvals","POST",{approvalType:"stock_adjustment",entityType:"stock_adjustment",referenceNo:"ADJ-CI-01",summary:"CI stock adjustment approval test"},token);
