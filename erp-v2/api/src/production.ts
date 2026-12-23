@@ -14,7 +14,8 @@ async function tx<T>(pool:Pool,companyId:string,work:(c:PoolClient)=>Promise<T>)
 function fail(res:Response,e:unknown,fallback:string){
  const code=(e as {code?:string})?.code;
  if(code==="23505") return res.status(409).json({success:false,error:{code:"DUPLICATE_RECORD",message:"Production number or finished-goods lot already exists"}});
- if(code==="23503") return res.status(400).json({success:false,error:{code:"INVALID_REFERENCE",message:"Selected material is not available in this company"}});
+ if(code==="23503") return res.status(400).json({success:false,error:{code:"INVALID_REFERENCE",message:"Selected material or machine is not available in this company"}});
+ if(code==="INVALID_MACHINE") return res.status(400).json({success:false,error:{code,message:"Select an active machine from the Machines master"}});
  return res.status(500).json({success:false,error:{code:fallback,message:"Production request could not be completed"}});
 }
 export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
