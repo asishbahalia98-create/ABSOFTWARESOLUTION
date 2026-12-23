@@ -11,7 +11,7 @@ type Issue = { id:string; issue_number:string; issue_date:string; issue_to:strin
 type ModuleAccess = { module_code:string; can_create:boolean };
 type StockLot = { material_id:string; material_code:string; material_name:string; unit:string; lot_id:string|null; lot_number:string|null; received_at:string|null; quantity_remaining:string|null; unit_cost:string|null; total_stock:string };
 type StockReportRow = { material_id:string; material_code:string; material_name:string; unit:string; bucket_date:string; opening_stock:string; inward:string; issue:string; closing_stock:string; stock_status:string };
-type ClosingStockRow = {material_id:string;material_code:string;material_name:string;unit:string;minimum_stock:string;reorder_level:string;maximum_stock:string|null;inward:string;issue:string;closing_stock:string;average_unit_cost:string;closing_stock_value:string;stock_status:"red"|"yellow"|"green"};
+type ClosingStockRow = {material_id:string;material_code:string;material_name:string;category:string;unit:string;minimum_stock:string;reorder_level:string;maximum_stock:string|null;inward:string;issue:string;closing_stock:string;average_unit_cost:string;closing_stock_value:string;stock_status:"red"|"yellow"|"green"};
 type LedgerRow={id:string;occurred_at:string;transaction_type:string;reference_type:string;reference_id:string;material_id:string;material_code:string;material_name:string;category:string;unit:string;lot_number:string|null;quantity_in:string;quantity_out:string;unit_cost:string;running_balance:string;created_by_name:string|null};
 
 const API = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
@@ -94,7 +94,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
   useEffect(()=>{for(const item of storeReturns){if(!notifiedStoreItems.current.has(item.id)){notifiedStoreItems.current.add(item.id);window.alert("Store Entry Pending: Return "+item.document_number+" · "+item.material_code+" · Lot "+item.lot_number+" · Qty "+item.quantity+".");}}},[storeReturns]);
 
   const loadClosingStock = useCallback(async()=>{
-    try { const rows=await request("/stock/closing"); setClosingStock(rows??[]); }
+    try { const rows=await request("/stock/closing"); setClosingStock((rows??[]).filter((x:ClosingStockRow)=>["raw_material","bought_out","packing","consumable","master_batch"].includes(x.category))); }
     catch(e){setError(e instanceof Error?e.message:"Unable to load closing stock");}
   },[request]);
 
