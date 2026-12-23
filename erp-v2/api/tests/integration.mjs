@@ -176,6 +176,15 @@ try{
  await call("/qa/items/"+ppcQa.id+"/inspect","PATCH",{inspectionNumber:"QA-PPC-CI-01",inspectionDate:"2026-12-20",acceptedQuantity:9,rejectedQuantity:0,result:"pass",locationCode:"FG-WH",inspectorName:"CI QA"},token);
  const ppcCompleted=(await call("/ppc/plans","GET",undefined,token)).find(x=>x.id===ppcPlan.id);
  assert.equal(ppcCompleted.status,"completed");
+ const autoPlan=await call("/ppc/plans","POST",{planDate:"2026-12-22",lines:[{partId:fg.id,plannedQuantity:5}]},token);
+ const autoProduction=await call("/production","POST",{productionDate:"2026-12-22",machineId:machine.id,consumptions:[{materialId:rm.id,quantity:0.1}],outputs:[{materialId:fg.id,quantity:5}]},token);
+ assert.equal(autoProduction.ppc_plan_id,autoPlan.id,"normal Production Entry must auto-link to the matching PPC plan");
+ const autoProductionQa=(await call("/qa/queue","GET",undefined,token)).find(x=>x.source_type==="production_fg"&&x.document_number===autoProduction.production_number);
+ await call("/qa/items/"+autoProductionQa.id+"/inspect","PATCH",{inspectionNumber:"QA-AUTO-PPC-CI-01",inspectionDate:"2026-12-22",acceptedQuantity:5,rejectedQuantity:0,result:"pass",locationCode:"FG-WH",inspectorName:"CI QA"},token);
+ const autoPlanVerified=(await call("/ppc/plans","GET",undefined,token)).find(x=>x.id===autoPlan.id);
+ assert.equal(Number(autoPlanVerified.lines[0].producedQuantity),5,"QA acceptance must update the linked PPC actual quantity");
+ assert.equal(Number(autoPlanVerified.lines[0].okQuantity),5,"QA acceptance must update the linked PPC good quantity");
+ assert.equal(autoPlanVerified.status,"completed","fully produced and accepted PPC plan must complete");
  const cancelDispatch=await call("/dispatch","POST",{dispatchNumber:"DSP-CI-CANCEL-01",dispatchDate:"2026-12-20",customerId:customer.id,lines:[{materialId:fg.id,quantity:5,unitPrice:100}]},token);
  const cancelResult=await call("/dispatch/"+cancelDispatch.id+"/cancel","POST",{dispatchNumber:"DSP-CI-CANCEL-01",reason:"CI reversal validation"},token);
  assert.equal(cancelResult.status,"cancelled");assert.equal(Number(cancelResult.reversedQuantity),5);
