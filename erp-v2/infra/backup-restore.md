@@ -11,6 +11,10 @@ In GitHub, open Settings → Secrets and variables → Actions and add:
 
 The repository is public, so backup artifacts are encrypted before upload. Only the encrypted `.dump.gpg` file and its SHA-256 checksum are stored as a 30-day Actions artifact. The unencrypted dump is deleted from the runner before upload.
 
+## Current production backup status
+
+The workflow schedule is present, but the 23 December 2026 scheduled run failed before creating a dump because both GitHub Actions secrets were empty. Until `ERP_DATABASE_URL` and `ERP_BACKUP_ENCRYPTION_KEY` are added and a successful artifact is visible, do not treat the scheduled backup as operational. Neon point-in-time history on the current Free plan is 6 hours; it is not a substitute for an encrypted off-site dump.
+
 ## Restore procedure
 
 Download the encrypted artifact from the relevant workflow run. Verify and decrypt it locally:
