@@ -39,6 +39,7 @@ function sendError(res: Response, error: unknown, fallback: string) {
 export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
   const router = Router();
   const identity = (req: Request) => (req as InventoryRequest).auth!;
+  const requireStockReportView = async (req:Request,res:Response,next:NextFunction) => { if(!req.auth)return res.status(401).json({success:false,error:{code:"AUTH_REQUIRED",message:"Sign in required"}}); if(req.auth.roleCode==="company_admin")return next(); const moduleCode=req.query.scope==="production"?"production":"inventory"; try{const p=await pool.query("SELECT can_view FROM role_module_permissions p JOIN modules m ON m.id=p.module_id WHERE p.role_id=$1 AND m.module_code=$2",[req.auth.roleId,moduleCode]); if(p.rows[0]?.can_view===true)return next(); return res.status(403).json({success:false,error:{code:"PERMISSION_DENIED",message:"View permission for the selected stock module is required"}});}catch{return res.status(500).json({success:false,error:{code:"PERMISSION_CHECK_FAILED",message:"Unable to verify stock report access"}});} };
 
   const requireMaterialView = async (req: Request, res: Response, next: NextFunction) => {
     if (!req.auth) return res.status(401).json({ success: false, error: { code: "AUTH_REQUIRED", message: "Sign in required" } });
@@ -483,7 +484,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
     } catch (error) { return sendError(res, error, "CLOSING_STOCK_FAILED"); }
   });
 
-  router.get("/stock/report", auth, requirePermission(pool, "inventory", "view"), async (req, res) => {
+  router.get("/stock/report", auth, requireStockReportView, async (req, res) => {
     const fromDate = typeof req.query.from === "string" ? req.query.from : new Date().toISOString().slice(0, 8) + "01";
     const toDate = typeof req.query.to === "string" ? req.query.to : new Date().toISOString().slice(0, 10);
     const granularity = req.query.granularity === "month" ? "month" : "day";
@@ -502,7 +503,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
                CASE WHEN $4='month' THEN interval '1 month' ELSE interval '1 day' END
              )::date AS bucket_date
            )
-           SELECT m.id AS material_id,m.material_code,m.material_name,m.unit,
+           SELECT m.id AS material_id,m.material_code,m.material_name,m.category,m.unit,
                   b.bucket_date,
                   COALESCE((SELECT SUM(sl.quantity_in-sl.quantity_out)
                     FROM stock_ledger sl
