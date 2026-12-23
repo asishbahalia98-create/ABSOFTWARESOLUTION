@@ -171,7 +171,7 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
           WHERE p.company_id=$1 AND p.plan_date<=CURRENT_DATE AND p.planned_quantity>COALESCE(a.actual_quantity,0)
           ORDER BY p.plan_date,c.customer_name
         `, [companyId])).rows;
-        const productionDelay = (await client.query(\`
+        const productionDelay = (await client.query(`
           SELECT p.id AS plan_id,p.plan_number,p.plan_date,l.id AS plan_line_id,
             m.material_code,m.material_name,m.unit,l.planned_quantity::numeric planned_quantity,
             COALESCE(a.actual_quantity,0)::numeric actual_quantity,
@@ -184,15 +184,15 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
           WHERE p.company_id=$1 AND p.plan_date<CURRENT_DATE AND p.status<>'cancelled'
             AND l.planned_quantity>COALESCE(a.actual_quantity,0)+0.0005
           ORDER BY p.plan_date,m.material_code
-        \`, [companyId])).rows;
-        const machineDowntime = (await client.query(\`
+        `, [companyId])).rows;
+        const machineDowntime = (await client.query(`
           SELECT d.id,d.downtime_number,d.downtime_category,d.reason,d.started_at,d.status,
             ROUND((EXTRACT(EPOCH FROM (now()-d.started_at))/60)::numeric,2) AS duration_minutes,
             m.machine_code,m.machine_name,m.location
           FROM machine_downtime_events d JOIN machines m ON m.id=d.machine_id AND m.company_id=d.company_id
           WHERE d.company_id=$1 AND d.status='open' ORDER BY d.started_at
-        \`, [companyId])).rows;
-        const reworkPending = (await client.query(\`
+        `, [companyId])).rows;
+        const reworkPending = (await client.query(`
           SELECT q.id AS qa_work_item_id,q.source_type,q.quantity AS source_quantity,
             q.rework_quantity::numeric rework_quantity,
             GREATEST(0,q.rework_quantity-COALESCE(done.completed_quantity,0))::numeric pending_rework_quantity,
@@ -209,7 +209,7 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
             AND a.action_type='rework' AND a.status IN ('approved','awaiting_qa','completed')
           WHERE q.company_id=$1 AND q.rework_quantity>COALESCE(done.completed_quantity,0)+0.0005
           GROUP BY q.id,m.id,l.id,done.completed_quantity ORDER BY q.created_at
-        \`, [companyId])).rows;
+        `, [companyId])).rows;
         const pendingApprovals = (await client.query(`
           SELECT id,reference_no,approval_type,module_code,summary,status,requested_at
           FROM approval_requests WHERE company_id=$1 AND status='pending' ORDER BY requested_at
