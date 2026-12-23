@@ -32,6 +32,7 @@ The current release commit is `db10b6c02d23a9df81ef6346710ee5cfdb7f6248`.
 - Browser smoke coverage checks the login screen at desktop, Android-sized and iPhone-sized viewports, responsive overflow, PWA assets and language switching. It is not a full authenticated end-to-end test of every screen and dialog.
 - A read-only live database integrity audit found no negative stock lots, no negative ledger quantities, no lots whose remaining balance disagreed with their ledger balance, no dispatched headers without lines, and no active production orders without outputs.
 - The Render API's active Neon connection was observed using the restricted `ab_erp_app` role (`BYPASSRLS=false`), not the privileged `neondb_owner` role. Tenant-owned operational tables have forced row-level security. `company_users` and `roles` are the deliberate exceptions and are accessed with explicit company-scoped API queries.
+- POD attachment and MIS PDF archive endpoints are covered by integration tests for upload, company-scoped listing and download.
 
 These checks are evidence of the tested workflows and deployed services; they are not a guarantee that every real-world client workflow has been manually accepted.
 
@@ -41,12 +42,12 @@ These checks are evidence of the tested workflows and deployed services; they ar
 2. **Complete a real-user acceptance pass.** Every screen, popup, permission combination, tag printout and report layout still needs final business-user validation with the actual administrator and representative sub-users.
 3. **External statutory integrations:** live GST IRP/e-invoice and E-Way Bill provider calls require approved provider credentials and are not included merely by entering invoice references.
 4. **Finance scope:** the finance register is an operational document/settlement register, not a complete double-entry general ledger, GST return filing, bank reconciliation or statutory accounting package.
-5. **POD files:** POD status/reference tracking is available; a full document-upload and attachment-retention workflow is a separate enhancement.
+5. ****POD files and PDF archive:** Dispatch records support company-scoped PDF/JPG/PNG evidence uploads (maximum 4 MB per file, up to 10 files per dispatch). Generated MIS PDFs are also saved in a company-scoped report archive. Files are stored in PostgreSQL and included in database backups; monitor database size as the archive grows.
 6. **Mobile:** the web client is responsive and PWA-capable. Separate native Android/iOS applications are not part of this release.
 7. **PDF output:** supported reports, tags and slips use browser print-to-PDF. This is not a server-side PDF archive or an automatic scheduled email delivery service.
 8. **Production operations:** machine downtime and maintenance are user-entered records; no machine PLC/IoT telemetry or automated OEE collection is connected.
 9. **Security assurance:** automated company-scope and permission checks are included, but an independent penetration test and a broader multi-company security review remain advisable before onboarding external client companies.
-10. **Backups:** backup/restore scripts and CI restore validation exist. A production backup schedule, off-site retention policy and a restore drill against a separate live recovery environment must be configured and periodically verified by the system owner.
+10. **Backups:** backup/restore scripts and CI restore validation exist. The daily GitHub Actions backup workflow is configured for 02:15 UTC, but its latest scheduled run failed because the repository secrets `ERP_DATABASE_URL` and `ERP_BACKUP_ENCRYPTION_KEY` are not configured. Production off-site backup is therefore NOT yet verified. Neon point-in-time history is currently 6 hours on the Free plan. Configure those two secrets (or approve a paid managed backup plan), then run and verify a backup and restore drill.
 
 ## Data safety
 
