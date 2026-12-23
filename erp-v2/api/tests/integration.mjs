@@ -279,6 +279,11 @@ try{
  assert.ok(inventoryMaterials.length>=2&&salesCustomers.length>=1,"Inventory materials and Sales customers remain accessible in their own modules");
  const company=await call("/company","GET",undefined,token);
  assert.equal(company.company_code,"CITEST");
+ const dashboardSummary=await call("/dashboard/summary","GET",undefined,token);
+ assert.ok(Array.isArray(dashboardSummary.stock)&&Array.isArray(dashboardSummary.warehouseStock)&&Array.isArray(dashboardSummary.planVsActual),"dashboard summary must return company stock and dispatch trend data");
+ assert.ok(dashboardSummary.stockHealth&&Array.isArray(dashboardSummary.topRmConsumption)&&Array.isArray(dashboardSummary.topSales),"dashboard summary must return stock health and top 10 reports");
+ const dashboardManagement=await call("/dashboard/management","GET",undefined,token);
+ for(const key of ["stockByMaterial","pendingPurchase","pendingRequisitions","pendingDispatch","pendingApprovals","openTasks","overduePod","qaPending","todayProduction","todayDispatch","productionPlanVsActual","monthlyProductionPlanVsActual","monthlyCustomerPlanVsActual"]) assert.ok(Array.isArray(dashboardManagement[key]),"dashboard management must return "+key);
  const subuser=await call("/users","POST",{fullName:"CI Inventory Operator",email:"ci-operator@example.test",password:"SubUserPass123!",permissions:[{moduleCode:"inventory",view:true}]},token);
  const subLogin=await call("/auth/login","POST",{companyCode:"CITEST",email:"ci-operator@example.test",password:"SubUserPass123!"});
  const subToken=subLogin.token;assert.ok(subuser.companyUserId&&subToken);
