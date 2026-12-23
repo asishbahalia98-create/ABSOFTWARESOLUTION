@@ -105,12 +105,16 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
           WHERE i.company_id=$1 AND i.status='issued'
           GROUP BY c.id ORDER BY sales_value DESC LIMIT 10
         `, [companyId])).rows;
+        const pendingPod = Number((await client.query(
+          "SELECT COUNT(*)::int AS total FROM dispatch_headers WHERE company_id=$1 AND status='dispatched' AND pod_status IN ('pending','rejected') AND dispatch_date=CURRENT_DATE",
+          [companyId]
+        )).rows[0]?.total ?? 0);
         const stockHealth = {
           total_materials: stockByMaterial.length,
           below_minimum: stockByMaterial.filter(x => x.stock_status === "below_stock").length,
           at_reorder: stockByMaterial.filter(x => x.stock_status === "reorder").length
         };
-        return { stock, warehouseStock, planVsActual, monthlyPlanVsActual, topRmConsumption, topSales, stockHealth };
+        return { stock, warehouseStock, planVsActual, monthlyPlanVsActual, topRmConsumption, topSales, stockHealth, pendingPod };
       });
       return res.json({ success: true, data });
     } catch (error) {
