@@ -28,6 +28,8 @@ try{
  assert.equal(Number(invoiceDetail.cgst_total),18);
  assert.equal(Number(invoiceDetail.sgst_total),18);
  const fg=await call("/fg/parts","POST",{partNumber:"FG-CI-01",partName:"Test Finished Part",customerId:customer.id,unit:"PCS",minimumStock:5,maximumStock:500,reorderLevel:15},token);
+ const monthlySchedule=await call("/sales/monthly-schedules","POST",{customerId:customer.id,materialId:fg.id,scheduleMonth:"2026-12-01",scheduledQuantity:250,remarks:"CI monthly schedule"},token);assert.ok(monthlySchedule.id);
+ const salesScheduleList=await call("/sales/monthly-schedules","GET",undefined,token);assert.ok(salesScheduleList.schedules.some(x=>x.material_id===fg.id&&Number(x.scheduled_quantity)===250));
  const db=new pg.Pool({connectionString:process.env.DATABASE_URL});
  const dbClient=await db.connect();
  try {
@@ -54,8 +56,11 @@ try{
  assert.equal(Number(taxPo.gst_amount),16.2);
  assert.equal(Number(taxPo.total_amount),106.2);
  const basePo=await call("/purchase/orders","POST",{poNumber:"PO-CI-BASE",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,lines:[{materialId:rm.id,quantity:100,unitPrice:5}]},token);
- const grn=await call("/grns","POST",{grnNumber:"GRN-CI-01",grnDate:"2026-12-20",purchaseOrderId:basePo.id,supplierId:supplier.id,lines:[{purchaseOrderLineId:basePo.lines[0].id,materialId:rm.id,lotNumber:"RM-LOT-CI-01",quantity:100,unitCost:5}]},token);
+ const grn=await call("/grns","POST",{grnNumber:"GRN-CI-01",grnDate:"2026-12-20",purchaseOrderId:basePo.id,supplierId:supplier.id,supplierInvoiceNo:"SUP-INV-CI-01",supplierInvoiceDate:"2026-12-19",lines:[{purchaseOrderLineId:basePo.lines[0].id,materialId:rm.id,lotNumber:"RM-LOT-CI-01",quantity:100,unitCost:5}]},token);
  assert.equal(grn.status,"pending_qa","GRN remains in QA stage before inspection");
+ const purchaseInvoices=await call("/finance/purchase-invoices","GET",undefined,token);
+ const supplierInvoice=purchaseInvoices.find(x=>x.grn_number==="GRN-CI-01");
+ assert.equal(supplierInvoice.supplier_invoice_no,"SUP-INV-CI-01");assert.equal(String(supplierInvoice.supplier_invoice_date).slice(0,10),"2026-12-19");assert.equal(Number(supplierInvoice.invoice_value),500);
  const materialRate=(await call("/materials","GET",undefined,token)).find(x=>x.id===rm.id);
  assert.equal(Number(materialRate.latest_grn_unit_cost??0),0,"uninspected GRN must not change material valuation");
  const partialPo=await call("/purchase/orders","POST",{poNumber:"PO-CI-PARTIAL",poDate:"2026-12-20",expectedDate:"2026-12-30",supplierId:supplier.id,lines:[{materialId:rm.id,quantity:10,unitPrice:5}]},token);
