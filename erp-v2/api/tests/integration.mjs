@@ -107,7 +107,7 @@ try{
  const issue=await call("/issues","POST",{issueDate:"2026-12-20",issueTo:"Test production",machineId:machine.id,lines:[{materialId:rm.id,quantity:5}]},token);
  assert.match(issue.issue_number,/^ISS-2026-\d{6}$/,"material issue number must be database-generated");
  assert.ok(issue.allocations.length);
- const production=await call("/production","POST",{productionDate:"2026-12-20",consumptions:[{materialId:rm.id,quantity:20}],outputs:[{materialId:fg.id,quantity:80}]},token);
+ const production=await call("/production","POST",{productionDate:"2026-12-20",machineId:machine.id,consumptions:[{materialId:rm.id,quantity:20}],outputs:[{materialId:fg.id,quantity:80}]},token);
  assert.match(production.production_number,/^PRD-2026-\d{6}$/,"production number must be database-generated");
  assert.match(production.outputs[0].lotNumber,/^FGLOT-2026-\d{6}$/,"FG lot number must be database-generated");
  const productionQa=(await call("/qa/queue","GET",undefined,token)).find(x=>x.source_type==="production_fg");
@@ -119,7 +119,7 @@ try{
  assert.equal(returned.returned[0].quantity,2);
  const wip=await call("/production/materials","POST",{materialCode:"WIP-CI-01",materialName:"Intermediate WIP Part",category:"work_in_progress",unit:"PCS"},token);
  assert.equal(wip.category,"work_in_progress");
- const wipProduction=await call("/production","POST",{productionDate:"2026-12-20",consumptions:[{materialId:rm.id,quantity:1}],outputs:[{materialId:wip.id,quantity:1}]},token);
+ const wipProduction=await call("/production","POST",{productionDate:"2026-12-20",machineId:machine.id,consumptions:[{materialId:rm.id,quantity:1}],outputs:[{materialId:wip.id,quantity:1}]},token);
  assert.match(wipProduction.production_number,/^PRD-2026-\d{6}$/);
  assert.match(wipProduction.outputs[0].lotNumber,/^FGLOT-2026-\d{6}$/);
  const wipQa=(await call("/qa/queue","GET",undefined,token)).find(x=>x.source_type==="production_fg"&&x.document_number===wipProduction.production_number);
