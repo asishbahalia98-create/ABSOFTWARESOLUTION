@@ -63,6 +63,10 @@ app.post("/api/v1/setup/bootstrap", async (req, res) => {
       "INSERT INTO companies(company_code,company_name) VALUES($1,$2) RETURNING id",
       [companyCode.trim().toUpperCase(), companyName.trim()]
     );
+    await client.query(
+      "INSERT INTO warehouse_locations(company_id,location_code,location_name,location_type) VALUES($1,'RM-WH','Raw Material Warehouse','raw_material'),($1,'FG-WH','Finished Goods Warehouse','finished_goods'),($1,'WIP-WH','WIP Warehouse','work_in_progress'),($1,'ASSY-WH','Assembly Warehouse','assy'),($1,'REWORK-WH','Rework Warehouse','rework') ON CONFLICT(company_id,location_code) DO NOTHING",
+      [company.rows[0].id]
+    );
     const user = await client.query(
       "INSERT INTO app_users(full_name,email,password_hash) VALUES($1,lower($2),$3) RETURNING id",
       [fullName.trim(), email.trim(), await bcrypt.hash(password, 12)]
