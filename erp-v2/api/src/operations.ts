@@ -69,6 +69,9 @@ export function createOperationsRouter(pool:Pool,auth:AuthMiddleware){
   s.setHeader("X-Content-Type-Options","nosniff");
   return s.send(row.file_data);
  };
+ r.get("/dispatch/pod/attachments",auth,requirePermission(pool,"dispatch","view"),async(q,s)=>{
+  try{const cid=who(q).companyId;const rows=await tx(pool,cid,async c=>(await c.query("SELECT id,entity_id,file_name,content_type,file_size,sha256,reference_number,created_at FROM erp_document_files WHERE company_id=$1 AND module_code='dispatch' ORDER BY created_at DESC LIMIT 1000",[cid])).rows);return s.json({success:true,data:rows});}catch(e){return error(s,e,"POD_ATTACHMENT_LIST_FAILED");}
+ });
  r.get("/dispatch/:id/pod/attachments",auth,requirePermission(pool,"dispatch","view"),async(q,s)=>{
   if(!uuid.test(String(q.params.id)))return s.status(400).json({success:false,error:{code:"INVALID_DISPATCH",message:"Select a valid dispatch record"}});
   try{const cid=who(q).companyId;const rows=await tx(pool,cid,async c=>(await c.query("SELECT id,file_name,content_type,file_size,sha256,reference_number,created_at FROM erp_document_files WHERE company_id=$1 AND module_code='dispatch' AND entity_id=$2 ORDER BY created_at DESC",[cid,q.params.id])).rows);return s.json({success:true,data:rows});}catch(e){return error(s,e,"POD_ATTACHMENT_LIST_FAILED");}
