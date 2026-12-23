@@ -267,8 +267,9 @@ try{
  assert.ok(requesterNotices.some(x=>x.notification_type==="workflow.executed"));
  const auditAfter=await call("/activity","GET",undefined,token);
  assert.ok(auditAfter.some(x=>x.event_type==="post /api/v1/issues"),"successful API writes must append audit events");
- const masters=await call("/masters/catalog","GET",undefined,token);
- assert.ok(masters.materials.length>=2&&masters.customers.length>=1);
+ const inventoryMaterials=await call("/materials","GET",undefined,token);
+ const salesCustomers=await call("/customers","GET",undefined,token);
+ assert.ok(inventoryMaterials.length>=2&&salesCustomers.length>=1,"Inventory materials and Sales customers remain accessible in their own modules");
  const company=await call("/company","GET",undefined,token);
  assert.equal(company.company_code,"CITEST");
  const subuser=await call("/users","POST",{fullName:"CI Inventory Operator",email:"ci-operator@example.test",password:"SubUserPass123!",permissions:[{moduleCode:"inventory",view:true}]},token);
