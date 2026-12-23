@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useMemo,useState} from "react";
 import {AlertCircle,Download,RefreshCw,X,ClipboardList,Factory,PackagePlus,Truck,ShoppingCart,FileSpreadsheet,RotateCcw,Boxes} from "lucide-react";
 import {Area,AreaChart,Bar,BarChart,CartesianGrid,Cell,Legend,Line,LineChart,Pie,PieChart,ResponsiveContainer,Tooltip,XAxis,YAxis} from "recharts";
+import BrandLogo from "./BrandLogo";
 const API=(import.meta.env.VITE_API_BASE_URL??"").replace(/\/$/,"");
 const PALETTE=["#3678d8","#20a58a","#f0b44d","#8b6bd6","#e46b72","#35a9c8","#7e91a8"];
 const localDateKey=(date=new Date())=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
