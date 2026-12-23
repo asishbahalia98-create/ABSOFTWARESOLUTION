@@ -32,7 +32,7 @@ app.set("trust proxy", 1);
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(cors({ origin: process.env.WEB_ORIGIN?.split(",") ?? false }));
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "6mb" }));
 
 app.get("/api/v1/health", async (_req, res) => {
   try {
