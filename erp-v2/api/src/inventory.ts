@@ -77,7 +77,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
 
   router.post("/materials", auth, requirePermission(pool, "inventory", "create"), async (req, res) => {
     const { materialCode, materialName, category, unit, minimumStock = 0, maximumStock = null, reorderLevel = 0 } = req.body ?? {};
-    const categories = ["raw_material", "bought_out", "packing", "consumable", "work_in_progress"];
+    const categories = ["raw_material", "bought_out", "packing", "consumable", "master_batch", "work_in_progress", "assy", "rework"];
     if (!textValue(materialCode, 60) || !textValue(materialName) || !categories.includes(category) ||
         !textValue(unit, 20) || !nonNegativeNumber(minimumStock) ||
         (maximumStock !== null && (!nonNegativeNumber(maximumStock) || maximumStock < minimumStock)) ||
@@ -444,7 +444,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       const companyId = identity(req).companyId;
       const data = await inCompanyTransaction(pool, companyId, async client => {
         const result = await client.query(
-          `SELECT m.id AS material_id,m.material_code,m.material_name,m.unit,
+          `SELECT m.id AS material_id,m.material_code,m.material_name,m.category,m.unit,
                   m.minimum_stock,m.reorder_level,m.maximum_stock,
                   COALESCE((SELECT SUM(ledger.quantity_in) FROM stock_ledger ledger WHERE ledger.company_id=m.company_id AND ledger.material_id=m.id),0) AS inward,
                   COALESCE((SELECT SUM(ledger.quantity_out) FROM stock_ledger ledger WHERE ledger.company_id=m.company_id AND ledger.material_id=m.id),0) AS issue,
@@ -467,7 +467,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
              ORDER BY gh.grn_date DESC,gh.created_at DESC,gl.line_no DESC
              LIMIT 1
            ) latest_grn ON true
-           WHERE m.company_id=$1 AND m.status='active'
+           WHERE m.company_id=$1 AND m.status='active' AND m.category=ANY(ARRAY['raw_material','bought_out','packing','consumable','master_batch'])
            GROUP BY m.id,latest_grn.unit_cost,latest_grn.grn_date
            ORDER BY m.material_code`,
           [companyId]
@@ -487,6 +487,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
     const fromDate = typeof req.query.from === "string" ? req.query.from : new Date().toISOString().slice(0, 8) + "01";
     const toDate = typeof req.query.to === "string" ? req.query.to : new Date().toISOString().slice(0, 10);
     const granularity = req.query.granularity === "month" ? "month" : "day";
+    const scope = req.query.scope === "production" ? "production" : "inventory";
     if (!validDate(fromDate) || !validDate(toDate) || fromDate > toDate) {
       return res.status(400).json({ success: false, error: { code: "INVALID_REPORT_RANGE", message: "Enter a valid report date range" } });
     }
@@ -523,9 +524,9 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
                       AND sl.occurred_at < (b.bucket_date + CASE WHEN $4='month' THEN interval '1 month' ELSE interval '1 day' END)::timestamptz),0) AS closing_stock,
                   m.minimum_stock,m.reorder_level,m.maximum_stock
            FROM materials m CROSS JOIN buckets b
-           WHERE m.company_id=$1 AND m.status='active'
+           WHERE m.company_id=$1 AND m.status='active' AND (( $5='inventory' AND m.category=ANY(ARRAY['raw_material','bought_out','packing','consumable','master_batch']) ) OR ( $5='production' AND m.category=ANY(ARRAY['work_in_progress','assy','rework']) ))
            ORDER BY b.bucket_date DESC,m.material_code`,
-          [companyId, fromDate, toDate, granularity]
+          [companyId, fromDate, toDate, granularity, scope]
         );
         return result.rows.map(row => ({
           ...row,
