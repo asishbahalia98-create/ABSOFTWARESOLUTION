@@ -112,7 +112,7 @@ try{
  const returned=await call("/production/returns","POST",{returnDate:"2026-12-20",productionId:production.id,machineId:machine.id,lines:[{consumptionId,quantity:2}]},token);
  assert.match(returned.return_number,/^RET-2026-\d{6}$/,"return number must be database-generated");
  assert.equal(returned.returned[0].quantity,2);
- const wip=await call("/materials","POST",{materialCode:"WIP-CI-01",materialName:"Intermediate WIP Part",category:"work_in_progress",unit:"PCS",minimumStock:0,maximumStock:100,reorderLevel:0},token);
+ const wip=await call("/production/materials","POST",{materialCode:"WIP-CI-01",materialName:"Intermediate WIP Part",category:"work_in_progress",unit:"PCS"},token);
  assert.equal(wip.category,"work_in_progress");
  const wipProduction=await call("/production","POST",{productionDate:"2026-12-20",consumptions:[{materialId:rm.id,quantity:1}],outputs:[{materialId:wip.id,quantity:1}]},token);
  assert.match(wipProduction.production_number,/^PRD-2026-\d{6}$/);
