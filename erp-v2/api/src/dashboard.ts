@@ -100,10 +100,12 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
           GROUP BY m.id ORDER BY quantity DESC LIMIT 10
         `, [companyId])).rows;
         const topSales = (await client.query(`
-          SELECT c.customer_code,c.customer_name,SUM(i.grand_total)::numeric sales_value
-          FROM sales_invoices i JOIN customers c ON c.id=i.customer_id AND c.company_id=i.company_id
-          WHERE i.company_id=$1 AND i.status='issued'
-          GROUP BY c.id ORDER BY sales_value DESC LIMIT 10
+          SELECT c.customer_code,c.customer_name,COALESCE(SUM(h.invoice_amount),0)::numeric sales_value,
+            COUNT(h.id)::int dispatches
+          FROM customers c LEFT JOIN dispatch_headers h ON h.customer_id=c.id AND h.company_id=c.company_id
+            AND h.status='dispatched' AND COALESCE(NULLIF(h.invoice_number,''),'')<>''
+          WHERE c.company_id=$1
+          GROUP BY c.id ORDER BY sales_value DESC,c.customer_name LIMIT 10
         `, [companyId])).rows;
         const pendingPod = Number((await client.query(
           "SELECT COUNT(*)::int AS total FROM dispatch_headers WHERE company_id=$1 AND status='dispatched' AND pod_status IN ('pending','rejected') AND dispatch_date=CURRENT_DATE",
@@ -275,17 +277,34 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
           GROUP BY to_char(p.plan_date,'YYYY-MM') ORDER BY month_key
         `, [companyId])).rows;
         const monthlyCustomerPlanVsActual = (await client.query(`
-          SELECT to_char(p.plan_date,'YYYY-MM') month_key,c.customer_code,c.customer_name,
-            SUM(p.planned_quantity)::numeric planned,COALESCE(SUM(a.actual),0)::numeric actual,
-            GREATEST(0,SUM(p.planned_quantity)-COALESCE(SUM(a.actual),0))::numeric pending,
-            COALESCE(SUM(a.invoice_value),0)::numeric invoice_value
-          FROM dispatch_plan_lines p JOIN customers c ON c.id=p.customer_id AND c.company_id=p.company_id
-          LEFT JOIN LATERAL (SELECT SUM(dl.quantity_dispatched) actual,SUM(h.invoice_amount) invoice_value
+          WITH plan AS (
+            SELECT date_trunc('month',plan_date)::date month_key,customer_id,
+              SUM(planned_quantity)::numeric planned
+            FROM dispatch_plan_lines
+            WHERE company_id=$1 AND plan_date>=date_trunc('month',CURRENT_DATE)-interval '11 months'
+            GROUP BY 1,2
+          ), dispatch_docs AS (
+            SELECT date_trunc('month',h.dispatch_date)::date month_key,h.customer_id,h.id,
+              h.invoice_amount,SUM(dl.quantity_dispatched)::numeric actual
             FROM dispatch_headers h JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
-            WHERE h.company_id=p.company_id AND h.status='dispatched' AND date_trunc('month',h.dispatch_date)=date_trunc('month',p.plan_date)
-              AND h.customer_id=p.customer_id AND dl.material_id=p.material_id) a ON true
-          WHERE p.company_id=$1 AND p.plan_date>=date_trunc('month',CURRENT_DATE)-interval '11 months'
-          GROUP BY to_char(p.plan_date,'YYYY-MM'),c.id ORDER BY month_key DESC,c.customer_name
+            WHERE h.company_id=$1 AND h.status='dispatched'
+              AND h.dispatch_date>=date_trunc('month',CURRENT_DATE)-interval '11 months'
+            GROUP BY 1,2,3,4
+          ), actual AS (
+            SELECT month_key,customer_id,SUM(actual)::numeric actual,
+              SUM(CASE WHEN COALESCE(NULLIF(invoice_number,''),'')<>'' THEN invoice_amount ELSE 0 END)::numeric invoice_value
+            FROM dispatch_docs d JOIN dispatch_headers h ON h.id=d.id AND h.company_id=$1
+            GROUP BY month_key,customer_id
+          ), combined AS (
+            SELECT COALESCE(p.month_key,a.month_key) month_key,COALESCE(p.customer_id,a.customer_id) customer_id,
+              COALESCE(p.planned,0)::numeric planned,COALESCE(a.actual,0)::numeric actual,
+              COALESCE(a.invoice_value,0)::numeric invoice_value
+            FROM plan p FULL JOIN actual a ON a.month_key=p.month_key AND a.customer_id=p.customer_id
+          )
+          SELECT to_char(x.month_key,'YYYY-MM') month_key,c.customer_code,c.customer_name,x.planned,x.actual,
+            GREATEST(0,x.planned-x.actual)::numeric pending,x.invoice_value
+          FROM combined x JOIN customers c ON c.id=x.customer_id AND c.company_id=$1
+          ORDER BY x.month_key DESC,c.customer_name
         `, [companyId])).rows;
         return { stockByMaterial,pendingPurchase,pendingRequisitions,pendingDispatch,pendingApprovals,openTasks,overduePod,qaPending,todayProduction,todayDispatch,productionPlanVsActual,monthlyProductionPlanVsActual,monthlyCustomerPlanVsActual,productionDelay,machineDowntime,reworkPending };
       });
