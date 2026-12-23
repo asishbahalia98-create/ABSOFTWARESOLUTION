@@ -3,7 +3,6 @@ import { ShieldCheck, Eye, EyeOff } from "lucide-react";
 import App from "./App";
 import BrandLogo from "./BrandLogo";
 import { currentLanguageLabel, toggleLanguage } from "./i18n";
-import logoBase64 from "./assets/ab-logo-13.jpg.b64?raw";
 
 type ModuleAccess = { module_code: string; can_view: boolean };
 type Session = { token: string; companyName: string; fullName: string };
@@ -12,7 +11,6 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:4000";
 const TOKEN_KEY = "ab_erp_v2_session";
 const REMEMBER_KEY = "ab_erp_v2_remember";
 
-const companyLogoSrc = `data:image/jpeg;base64,${logoBase64.trim()}`;
 
 function Mascot() {
   return <div className="mascot-stage memoji-login-scene" aria-label="A friendly character walks to a laptop and opens the AB Software Solution login screen">
@@ -21,7 +19,7 @@ function Mascot() {
     <div className="desk"><div className="desk-top"/><div className="desk-leg desk-leg-left"/><div className="desk-leg desk-leg-right"/></div>
     <div className="login-laptop">
       <div className="laptop-lid"><div className="laptop-screen">
-        <div className="mini-login-brand"><img src={companyLogoSrc} alt="AB Software Solution logo"/></div>
+        
         <div className="mini-login-title">Welcome back</div><div className="mini-login-line"/>
         <div className="mini-login-field">Company code</div><div className="mini-login-field">Email</div><div className="mini-login-field short">Password</div>
         <div className="mini-login-button">SIGN IN</div>
@@ -32,7 +30,7 @@ function Mascot() {
       <div className="memoji-shadow"/>
       <div className="memoji-head"><div className="memoji-hair"/><i className="memoji-ear left"/><i className="memoji-ear right"/><div className="memoji-brow left"/><div className="memoji-brow right"/><i className="memoji-eye left"/><i className="memoji-eye right"/><div className="memoji-nose"/><div className="memoji-smile"/></div>
       <div className="memoji-neck"/>
-      <div className="memoji-shirt"><span className="memoji-collar"/><img src={companyLogoSrc} alt="AB Software Solution logo on shirt"/></div>
+      <div className="memoji-shirt"><span className="memoji-collar"/></div>
       <div className="memoji-arm left"/><div className="memoji-arm right"/>
       <div className="memoji-trouser"/>
       <div className="memoji-leg left"><i/></div><div className="memoji-leg right"><i/></div>
@@ -117,7 +115,6 @@ export default function AuthGate() {
   return <main className={`auth-screen ab-auth-screen screen-${screen} cinematic-auth-screen`}>
     <section className="cinematic-scene" aria-label="AB Software Solution manufacturing and technology workspace">
       <div className="cinematic-scene-backdrop"/>
-      <div className="login-hero-brand"><BrandLogo size={64}/><div><b>AB SOFTWARE SOLUTION</b><span>MANUFACTURING · ERP · IT</span></div></div>
       <div className="login-hero-visual"><Mascot/></div>
       <div className="login-hero-copy"><span>ONE CONNECTED WORKSPACE</span><h1>Manufacturing, managed intelligently.</h1><p>Inventory, production, quality and dispatch — connected through one secure ERP platform.</p></div>
     </section>
