@@ -38,16 +38,17 @@ These checks are evidence of the tested workflows and deployed services; they ar
 
 ## Important operational boundaries
 
-1. **Verify the real administrator sign-in in the browser.** The live administrator membership is active, but an automated check cannot verify the administrator's password or complete a human sign-in session. Password changes are available after sign-in; a Company Admin can reset active sub-user passwords from User Management.
-2. **Complete a real-user acceptance pass.** Every screen, popup, permission combination, tag printout and report layout still needs final business-user validation with the actual administrator and representative sub-users.
-3. **External statutory integrations:** live GST IRP/e-invoice and E-Way Bill provider calls require approved provider credentials and are not included merely by entering invoice references.
-4. **Finance scope:** the finance register is an operational document/settlement register, not a complete double-entry general ledger, GST return filing, bank reconciliation or statutory accounting package.
-5. ****POD files and PDF archive:** Dispatch records support company-scoped PDF/JPG/PNG evidence uploads (maximum 4 MB per file, up to 10 files per dispatch). Generated MIS PDFs are also saved in a company-scoped report archive. Files are stored in PostgreSQL and included in database backups; monitor database size as the archive grows.
-6. **Mobile:** the web client is responsive and PWA-capable. Separate native Android/iOS applications are not part of this release.
-7. **PDF output:** supported reports, tags and slips use browser print-to-PDF. This is not a server-side PDF archive or an automatic scheduled email delivery service.
-8. **Production operations:** machine downtime and maintenance are user-entered records; no machine PLC/IoT telemetry or automated OEE collection is connected.
-9. **Security assurance:** automated company-scope and permission checks are included, but an independent penetration test and a broader multi-company security review remain advisable before onboarding external client companies.
-10. **Backups:** backup/restore scripts and CI restore validation exist. The daily GitHub Actions backup workflow is configured for 02:15 UTC, but its latest scheduled run failed because the repository secrets `ERP_DATABASE_URL` and `ERP_BACKUP_ENCRYPTION_KEY` are not configured. Production off-site backup is therefore NOT yet verified. Neon point-in-time history is currently 6 hours on the Free plan. Configure those two secrets (or approve a paid managed backup plan), then run and verify a backup and restore drill.
+1. **Administrator sign-in:** the live administrator membership is active, and the production database recorded a successful administrator sign-in at 2026-12-23 14:15:26 UTC (19:45:26 IST). A separate interactive browser acceptance pass across every screen and popup is still required.
+2. **Real-user acceptance:** every screen, popup, permission combination, tag printout and report layout should be reviewed by the administrator and representative sub-users before onboarding an external client.
+3. **External statutory integrations:** live GST IRP/e-invoice and E-Way Bill provider calls require approved provider credentials. These integrations are excluded from this release.
+4. **Finance scope:** the finance register is an operational document/settlement register, not a complete double-entry general ledger, bank reconciliation or statutory accounting package.
+5. **POD files and PDF archive:** Dispatch records support company-scoped PDF/JPG/PNG evidence uploads (maximum 4 MB per file, up to 10 files per dispatch). Generated MIS PDFs are saved in a company-scoped report archive. Files are stored in PostgreSQL and included in database backups; monitor database size as the archive grows.
+6. **Scheduled email delivery:** in-app notifications and management alerts are available, but scheduled email delivery is not enabled because no SMTP/email-provider credentials are configured on the API service. Add an approved email provider and secrets before enabling automated mail.
+7. **Mobile:** the web client is responsive and PWA-capable. Separate native Android/iOS applications are not part of this release.
+8. **PDF output:** reports, tags and slips are generated in the browser. Generated MIS PDFs are archived on the server after the user requests the report; automatic scheduled report generation and email delivery are not enabled.
+9. **Production operations:** machine downtime and maintenance are user-entered records; no machine PLC/IoT telemetry or automated OEE collection is connected.
+10. **Security assurance:** automated company-scope and permission checks are included, but an independent penetration test and a broader multi-company security review remain advisable before onboarding external client companies.
+11. **Backups:** backup/restore scripts and CI restore validation exist. The daily GitHub Actions backup workflow is configured for 02:15 UTC, but its latest scheduled run failed because the repository secrets `ERP_DATABASE_URL` and `ERP_BACKUP_ENCRYPTION_KEY` are not configured. Production off-site backup is therefore NOT yet verified. Neon point-in-time history is currently 6 hours on the Free plan. Configure those two secrets (or approve a paid managed backup plan), then run and verify a backup and restore drill.
 
 ## Data safety
 
