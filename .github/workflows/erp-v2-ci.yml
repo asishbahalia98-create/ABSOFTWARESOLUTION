@@ -145,5 +145,6 @@ jobs:
           JWT_SECRET: integration-test-jwt-secret-which-is-at-least-32-characters
           BOOTSTRAP_SECRET: integration-bootstrap-secret
           WEB_ORIGIN: http://localhost:5173
-        run: node tests/integration.mjs
+        run: |
+          node tests/integration.mjs
           node tests/sales-pipeline.mjs
