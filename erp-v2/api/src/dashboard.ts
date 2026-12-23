@@ -71,26 +71,49 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
           GROUP BY m.category,l.location_code,w.location_name,m.unit ORDER BY location_name,m.category
         `, [companyId])).rows;
         const planVsActual = (await client.query(`
-          SELECT p.plan_date AS plan_day,SUM(p.planned_quantity)::numeric planned,
-            COALESCE(SUM(a.actual),0)::numeric actual
-          FROM dispatch_plan_lines p
-          LEFT JOIN LATERAL (SELECT SUM(dl.quantity_dispatched) actual FROM dispatch_headers h
-            JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
-            WHERE h.company_id=p.company_id AND h.status='dispatched' AND h.dispatch_date=p.plan_date
-              AND h.customer_id=p.customer_id AND dl.material_id=p.material_id) a ON true
-          WHERE p.company_id=$1 AND p.plan_date>=CURRENT_DATE-29 AND p.plan_date<=CURRENT_DATE
-          GROUP BY p.plan_date ORDER BY p.plan_date
+          WITH plan AS (
+            SELECT plan_date,SUM(planned_quantity)::numeric planned
+            FROM dispatch_plan_lines
+            WHERE company_id=$1 AND plan_date>=CURRENT_DATE-29 AND plan_date<=CURRENT_DATE
+            GROUP BY plan_date
+          ), actual AS (
+            SELECT h.dispatch_date plan_date,SUM(dl.quantity_dispatched)::numeric actual
+            FROM dispatch_headers h JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
+            WHERE h.company_id=$1 AND h.status='dispatched'
+              AND h.dispatch_date>=CURRENT_DATE-29 AND h.dispatch_date<=CURRENT_DATE
+            GROUP BY h.dispatch_date
+          )
+          SELECT COALESCE(p.plan_date,a.plan_date) plan_day,COALESCE(p.planned,0)::numeric planned,
+            COALESCE(a.actual,0)::numeric actual
+          FROM plan p FULL JOIN actual a ON a.plan_date=p.plan_date
+          ORDER BY plan_day
         `, [companyId])).rows;
         const monthlyPlanVsActual = (await client.query(`
-          SELECT date_trunc('month',p.plan_date)::date plan_month,SUM(p.planned_quantity)::numeric planned,
-            COALESCE(SUM(a.actual),0)::numeric actual,COALESCE(SUM(a.invoice_value),0)::numeric invoice_value
-          FROM dispatch_plan_lines p
-          LEFT JOIN LATERAL (SELECT SUM(dl.quantity_dispatched) actual,SUM(dl.quantity_dispatched*dl.unit_price) invoice_value
+          WITH plan AS (
+            SELECT date_trunc('month',plan_date)::date plan_month,SUM(planned_quantity)::numeric planned
+            FROM dispatch_plan_lines
+            WHERE company_id=$1 AND plan_date>=date_trunc('month',CURRENT_DATE)-interval '11 months'
+            GROUP BY 1
+          ), actual AS (
+            SELECT date_trunc('month',h.dispatch_date)::date plan_month,
+              SUM(dl.quantity_dispatched)::numeric actual
             FROM dispatch_headers h JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
-            WHERE h.company_id=p.company_id AND h.status='dispatched' AND date_trunc('month',h.dispatch_date)=date_trunc('month',p.plan_date)
-              AND h.customer_id=p.customer_id AND dl.material_id=p.material_id) a ON true
-          WHERE p.company_id=$1 AND p.plan_date>=date_trunc('month',CURRENT_DATE)-interval '11 months'
-          GROUP BY date_trunc('month',p.plan_date) ORDER BY plan_month
+            WHERE h.company_id=$1 AND h.status='dispatched'
+              AND h.dispatch_date>=date_trunc('month',CURRENT_DATE)-interval '11 months'
+            GROUP BY 1
+          ), billing AS (
+            SELECT date_trunc('month',dispatch_date)::date plan_month,SUM(invoice_amount)::numeric invoice_value
+            FROM dispatch_headers
+            WHERE company_id=$1 AND status='dispatched' AND COALESCE(NULLIF(invoice_number,''),'')<>''
+              AND dispatch_date>=date_trunc('month',CURRENT_DATE)-interval '11 months'
+            GROUP BY 1
+          )
+          SELECT COALESCE(p.plan_month,a.plan_month,b.plan_month) plan_month,
+            COALESCE(p.planned,0)::numeric planned,COALESCE(a.actual,0)::numeric actual,
+            COALESCE(b.invoice_value,0)::numeric invoice_value
+          FROM plan p FULL JOIN actual a ON a.plan_month=p.plan_month
+          FULL JOIN billing b ON b.plan_month=COALESCE(p.plan_month,a.plan_month)
+          ORDER BY plan_month
         `, [companyId])).rows;
         const topRmConsumption = (await client.query(`
           SELECT m.material_code,m.material_name,m.unit,SUM(pc.quantity_consumed)::numeric quantity
@@ -108,13 +131,14 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
           GROUP BY c.id ORDER BY sales_value DESC,c.customer_name LIMIT 10
         `, [companyId])).rows;
         const pendingPod = Number((await client.query(
-          "SELECT COUNT(*)::int AS total FROM dispatch_headers WHERE company_id=$1 AND status='dispatched' AND pod_status IN ('pending','rejected') AND dispatch_date=CURRENT_DATE",
+          "SELECT COUNT(*)::int AS total FROM dispatch_headers WHERE company_id=$1 AND status='dispatched' AND pod_status IN ('pending','rejected')",
           [companyId]
         )).rows[0]?.total ?? 0);
         const stockHealth = {
           total_materials: stockByMaterial.length,
           below_minimum: stockByMaterial.filter(x => x.stock_status === "below_stock").length,
-          at_reorder: stockByMaterial.filter(x => x.stock_status === "reorder").length
+          at_reorder: stockByMaterial.filter(x => x.stock_status === "reorder").length,
+          overstock: stockByMaterial.filter(x => x.stock_status === "overstock").length
         };
         return { stock, warehouseStock, planVsActual, monthlyPlanVsActual, topRmConsumption, topSales, stockHealth, pendingPod };
       });
@@ -141,7 +165,8 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
           WHERE m.company_id=$1 AND m.status='active' GROUP BY m.id ORDER BY m.material_code
         `, [companyId])).rows;
         const pendingPurchase = (await client.query(`
-          SELECT h.id,h.po_number,h.po_date,h.expected_date,s.supplier_name,m.material_code,m.material_name,
+          SELECT h.id,h.po_number,h.po_date,h.expected_date,(h.expected_date<CURRENT_DATE) AS is_overdue,
+            s.supplier_name,m.material_code,m.material_name,
             pl.quantity,COALESCE(SUM(gl.quantity_received),0)::numeric received_quantity,
             GREATEST(0,pl.quantity-COALESCE(SUM(gl.quantity_received),0))::numeric pending_quantity,
             h.status
@@ -162,15 +187,22 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
           GROUP BY r.id,p.id ORDER BY p.plan_date
         `, [companyId])).rows;
         const pendingDispatch = (await client.query(`
-          SELECT p.id,p.plan_date,p.planned_quantity,c.customer_code,c.customer_name,m.material_code,m.material_name,m.unit,
+          WITH planned AS (
+            SELECT plan_date,customer_id,material_id,SUM(planned_quantity)::numeric planned_quantity
+            FROM dispatch_plan_lines WHERE company_id=$1 AND plan_date<=CURRENT_DATE
+            GROUP BY plan_date,customer_id,material_id
+          ), actual AS (
+            SELECT h.dispatch_date plan_date,h.customer_id,dl.material_id,SUM(dl.quantity_dispatched)::numeric actual_quantity
+            FROM dispatch_headers h JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
+            WHERE h.company_id=$1 AND h.status='dispatched' AND h.dispatch_date<=CURRENT_DATE
+            GROUP BY h.dispatch_date,h.customer_id,dl.material_id
+          )
+          SELECT p.plan_date,p.planned_quantity,c.customer_code,c.customer_name,m.material_code,m.material_name,m.unit,
             GREATEST(0,p.planned_quantity-COALESCE(a.actual_quantity,0))::numeric pending_quantity
-          FROM dispatch_plan_lines p JOIN customers c ON c.id=p.customer_id AND c.company_id=p.company_id
-          JOIN materials m ON m.id=p.material_id AND m.company_id=p.company_id
-          LEFT JOIN LATERAL (SELECT SUM(dl.quantity_dispatched) actual_quantity FROM dispatch_headers h
-            JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
-            WHERE h.company_id=p.company_id AND h.status='dispatched' AND h.dispatch_date=p.plan_date
-              AND h.customer_id=p.customer_id AND dl.material_id=p.material_id) a ON true
-          WHERE p.company_id=$1 AND p.plan_date<=CURRENT_DATE AND p.planned_quantity>COALESCE(a.actual_quantity,0)
+          FROM planned p JOIN customers c ON c.id=p.customer_id AND c.company_id=$1
+          JOIN materials m ON m.id=p.material_id AND m.company_id=$1
+          LEFT JOIN actual a ON a.plan_date=p.plan_date AND a.customer_id=p.customer_id AND a.material_id=p.material_id
+          WHERE p.planned_quantity>COALESCE(a.actual_quantity,0)
           ORDER BY p.plan_date,c.customer_name
         `, [companyId])).rows;
         const productionDelay = (await client.query(`
@@ -181,7 +213,7 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
             CURRENT_DATE-p.plan_date AS days_delayed
           FROM ppc_plans p JOIN ppc_plan_lines l ON l.plan_id=p.id AND l.company_id=p.company_id
           JOIN materials m ON m.id=l.part_id AND m.company_id=l.company_id
-          WHERE p.company_id=$1 AND p.plan_date<CURRENT_DATE AND p.status<>'cancelled'
+          WHERE p.company_id=$1 AND p.plan_date<CURRENT_DATE AND p.status NOT IN ('cancelled','superseded')
             AND l.planned_quantity>COALESCE(l.produced_quantity,0)+0.0005
           ORDER BY p.plan_date,m.material_code
         `, [companyId])).rows;
@@ -233,7 +265,7 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
             m.unit,l.lot_number,q.created_at
           FROM qa_work_items q JOIN materials m ON m.id=q.material_id AND m.company_id=q.company_id
           JOIN stock_lots l ON l.id=q.lot_id AND l.company_id=q.company_id
-          WHERE q.company_id=$1 AND (q.status='pending' OR
+          WHERE q.company_id=$1 AND (q.status IN ('pending','hold') OR
             q.rework_quantity>COALESCE((SELECT SUM(a.quantity) FROM qa_disposition_actions a WHERE a.company_id=q.company_id AND a.qa_work_item_id=q.id AND a.action_type='rework' AND a.status IN ('completed','cancelled')),0) OR
             q.scrap_quantity>COALESCE((SELECT SUM(a.quantity) FROM qa_disposition_actions a WHERE a.company_id=q.company_id AND a.qa_work_item_id=q.id AND a.action_type='scrap_disposal' AND a.status='disposed'),0))
           ORDER BY q.created_at
@@ -243,20 +275,26 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
             COALESCE(SUM(l.produced_quantity),0)::numeric actual_quantity,
             COUNT(l.id)::int line_count
           FROM ppc_plans p JOIN ppc_plan_lines l ON l.plan_id=p.id AND l.company_id=p.company_id
-          WHERE p.company_id=$1 AND p.plan_date=CURRENT_DATE AND p.status<>'cancelled'
+          WHERE p.company_id=$1 AND p.plan_date=CURRENT_DATE AND p.status NOT IN ('cancelled','superseded')
           GROUP BY p.plan_date ORDER BY p.plan_date
         `, [companyId])).rows;
         const todayDispatch = (await client.query(`
+          WITH planned AS (
+            SELECT plan_date,customer_id,material_id,SUM(planned_quantity)::numeric planned_quantity
+            FROM dispatch_plan_lines WHERE company_id=$1 AND plan_date=CURRENT_DATE
+            GROUP BY plan_date,customer_id,material_id
+          ), actual AS (
+            SELECT h.dispatch_date plan_date,h.customer_id,dl.material_id,SUM(dl.quantity_dispatched)::numeric actual_quantity
+            FROM dispatch_headers h JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
+            WHERE h.company_id=$1 AND h.status='dispatched' AND h.dispatch_date=CURRENT_DATE
+            GROUP BY h.dispatch_date,h.customer_id,dl.material_id
+          )
           SELECT p.plan_date,c.customer_code,c.customer_name,m.material_code,m.material_name,
-            SUM(p.planned_quantity)::numeric planned_quantity,COALESCE(SUM(a.actual_quantity),0)::numeric actual_quantity
-          FROM dispatch_plan_lines p JOIN customers c ON c.id=p.customer_id AND c.company_id=p.company_id
-          JOIN materials m ON m.id=p.material_id AND m.company_id=p.company_id
-          LEFT JOIN LATERAL (SELECT SUM(dl.quantity_dispatched) actual_quantity FROM dispatch_headers h
-            JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
-            WHERE h.company_id=p.company_id AND h.status='dispatched' AND h.dispatch_date=p.plan_date
-              AND h.customer_id=p.customer_id AND dl.material_id=p.material_id) a ON true
-          WHERE p.company_id=$1 AND p.plan_date=CURRENT_DATE
-          GROUP BY p.plan_date,c.id,m.id ORDER BY c.customer_name
+            p.planned_quantity,COALESCE(a.actual_quantity,0)::numeric actual_quantity
+          FROM planned p JOIN customers c ON c.id=p.customer_id AND c.company_id=$1
+          JOIN materials m ON m.id=p.material_id AND m.company_id=$1
+          LEFT JOIN actual a ON a.plan_date=p.plan_date AND a.customer_id=p.customer_id AND a.material_id=p.material_id
+          ORDER BY c.customer_name
         `, [companyId])).rows;
         const productionPlanVsActual = (await client.query(`
           SELECT p.plan_date,SUM(l.planned_quantity)::numeric planned,
@@ -264,7 +302,7 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
             COALESCE(SUM(l.ok_quantity),0)::numeric good_quantity,
             COALESCE(SUM(l.rejected_quantity),0)::numeric rejected_quantity
           FROM ppc_plans p JOIN ppc_plan_lines l ON l.plan_id=p.id AND l.company_id=p.company_id
-          WHERE p.company_id=$1 AND p.plan_date>=CURRENT_DATE-29 AND p.plan_date<=CURRENT_DATE AND p.status<>'cancelled'
+          WHERE p.company_id=$1 AND p.plan_date>=CURRENT_DATE-29 AND p.plan_date<=CURRENT_DATE AND p.status NOT IN ('cancelled','superseded')
           GROUP BY p.plan_date ORDER BY p.plan_date
         `, [companyId])).rows;
         const monthlyProductionPlanVsActual = (await client.query(`
@@ -273,8 +311,58 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
             COALESCE(SUM(l.ok_quantity),0)::numeric good_quantity,
             COALESCE(SUM(l.rejected_quantity),0)::numeric rejected_quantity
           FROM ppc_plans p JOIN ppc_plan_lines l ON l.plan_id=p.id AND l.company_id=p.company_id
-          WHERE p.company_id=$1 AND p.plan_date>=date_trunc('month',CURRENT_DATE)-interval '11 months' AND p.status<>'cancelled'
+          WHERE p.company_id=$1 AND p.plan_date>=date_trunc('month',CURRENT_DATE)-interval '11 months' AND p.status NOT IN ('cancelled','superseded')
           GROUP BY to_char(p.plan_date,'YYYY-MM') ORDER BY month_key
+        `, [companyId])).rows;
+        const pendingPod = (await client.query(`
+          SELECT h.id,h.dispatch_number,h.dispatch_date,h.invoice_number,h.pod_status,h.invoice_amount,
+            c.customer_code,c.customer_name,CURRENT_DATE-h.dispatch_date AS days_pending
+          FROM dispatch_headers h JOIN customers c ON c.id=h.customer_id AND c.company_id=h.company_id
+          WHERE h.company_id=$1 AND h.status='dispatched' AND h.pod_status IN ('pending','rejected')
+          ORDER BY h.dispatch_date,h.dispatch_number
+        `, [companyId])).rows;
+        const overdueTasks = (await client.query(`
+          SELECT t.id,t.task_title,t.description,t.due_date,t.priority,t.status,u.full_name assigned_user,
+            CURRENT_DATE-t.due_date AS days_overdue
+          FROM daily_tasks t LEFT JOIN app_users u ON u.id=t.assigned_to
+          WHERE t.company_id=$1 AND t.status IN ('pending','in_progress') AND t.due_date<CURRENT_DATE
+          ORDER BY t.due_date,t.priority DESC
+        `, [companyId])).rows;
+        const maintenanceDue = (await client.query(`
+          WITH latest AS (
+            SELECT DISTINCT ON (machine_id) machine_id,maintenance_date,maintenance_type,next_due_date,performed_by,cost
+            FROM machine_maintenance WHERE company_id=$1
+            ORDER BY machine_id,maintenance_date DESC,created_at DESC
+          )
+          SELECT m.id AS machine_id,m.machine_code,m.machine_name,m.location,
+            latest.maintenance_date,latest.maintenance_type,latest.next_due_date,latest.performed_by,
+            CURRENT_DATE-latest.next_due_date AS days_overdue
+          FROM latest JOIN machines m ON m.id=latest.machine_id AND m.company_id=$1
+          WHERE latest.next_due_date IS NOT NULL AND latest.next_due_date<=CURRENT_DATE+7
+          ORDER BY latest.next_due_date,m.machine_code
+        `, [companyId])).rows;
+        const upcomingDispatch = (await client.query(`
+          WITH planned AS (
+            SELECT plan_date,customer_id,material_id,SUM(planned_quantity)::numeric planned_quantity
+            FROM dispatch_plan_lines WHERE company_id=$1
+              AND plan_date>CURRENT_DATE AND plan_date<=CURRENT_DATE+7
+            GROUP BY plan_date,customer_id,material_id
+          ), actual AS (
+            SELECT h.dispatch_date plan_date,h.customer_id,dl.material_id,
+              SUM(dl.quantity_dispatched)::numeric actual_quantity
+            FROM dispatch_headers h JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
+            WHERE h.company_id=$1 AND h.status='dispatched'
+              AND h.dispatch_date>CURRENT_DATE AND h.dispatch_date<=CURRENT_DATE+7
+            GROUP BY h.dispatch_date,h.customer_id,dl.material_id
+          )
+          SELECT p.plan_date,p.planned_quantity,COALESCE(a.actual_quantity,0)::numeric actual_quantity,
+            GREATEST(0,p.planned_quantity-COALESCE(a.actual_quantity,0))::numeric pending_quantity,
+            c.customer_code,c.customer_name,m.material_code,m.material_name,m.unit
+          FROM planned p JOIN customers c ON c.id=p.customer_id AND c.company_id=$1
+          JOIN materials m ON m.id=p.material_id AND m.company_id=$1
+          LEFT JOIN actual a ON a.plan_date=p.plan_date AND a.customer_id=p.customer_id AND a.material_id=p.material_id
+          WHERE p.planned_quantity>COALESCE(a.actual_quantity,0)
+          ORDER BY p.plan_date,c.customer_name
         `, [companyId])).rows;
         const monthlyCustomerPlanVsActual = (await client.query(`
           WITH plan AS (
@@ -306,7 +394,27 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
           FROM combined x JOIN customers c ON c.id=x.customer_id AND c.company_id=$1
           ORDER BY x.month_key DESC,c.customer_name
         `, [companyId])).rows;
-        return { stockByMaterial,pendingPurchase,pendingRequisitions,pendingDispatch,pendingApprovals,openTasks,overduePod,qaPending,todayProduction,todayDispatch,productionPlanVsActual,monthlyProductionPlanVsActual,monthlyCustomerPlanVsActual,productionDelay,machineDowntime,reworkPending };
+        const managementAlerts = {
+          materialShortage: stockByMaterial.filter(x => x.stock_status === "below_stock").length,
+          reorderMaterials: stockByMaterial.filter(x => x.stock_status === "reorder").length,
+          overstockMaterials: stockByMaterial.filter(x => x.stock_status === "overstock").length,
+          productionDelay: productionDelay.length,
+          machineDowntime: machineDowntime.length,
+          maintenanceDue: maintenanceDue.length,
+          qaPending: qaPending.length,
+          reworkPending: reworkPending.length,
+          scrapDisposalPending: qaPending.filter(x => Number(x.scrap_quantity ?? 0) > 0).length,
+          pendingPod: pendingPod.length,
+          overduePod: overduePod.length,
+          pendingPurchase: pendingPurchase.length,
+          overduePurchase: pendingPurchase.filter(x => x.is_overdue).length,
+          pendingDispatch: pendingDispatch.length,
+          upcomingDispatch: upcomingDispatch.length,
+          pendingApprovals: pendingApprovals.length,
+          overdueTasks: overdueTasks.length,
+          openTasks: openTasks.length
+        };
+        return { stockByMaterial,pendingPurchase,pendingRequisitions,pendingDispatch,pendingApprovals,openTasks,overdueTasks,overduePod,pendingPod,qaPending,todayProduction,todayDispatch,productionPlanVsActual,monthlyProductionPlanVsActual,monthlyCustomerPlanVsActual,productionDelay,machineDowntime,maintenanceDue,upcomingDispatch,reworkPending,managementAlerts };
       });
       return res.json({ success: true, data });
     } catch (error) {
