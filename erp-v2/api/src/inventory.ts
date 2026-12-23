@@ -468,7 +468,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
              ORDER BY gh.grn_date DESC,gh.created_at DESC,gl.line_no DESC
              LIMIT 1
            ) latest_grn ON true
-           WHERE m.company_id=$1 AND m.status='active' AND m.category=ANY(ARRAY['raw_material','bought_out','packing','consumable','master_batch'])
+           WHERE m.company_id=$1 AND m.status='active'
            GROUP BY m.id,latest_grn.unit_cost,latest_grn.grn_date
            ORDER BY m.material_code`,
           [companyId]
