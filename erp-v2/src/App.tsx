@@ -8,7 +8,6 @@ const OperationsWorkspace = lazy(() => import("./OperationsWorkspace"));
 const SalesWorkspace = lazy(() => import("./SalesWorkspace"));
 const DashboardWorkspace = lazy(() => import("./DashboardWorkspace"));
 const FinishedGoodsWorkspace = lazy(() => import("./FinishedGoodsWorkspace"));
-const PPCWorkspace = lazy(() => import("./PPCWorkspace"));
 const BillingWorkspace = lazy(() => import("./BillingWorkspace"));
 const ApprovalWorkspace = lazy(() => import("./ApprovalWorkspace"));
 const NotificationCenter = lazy(() => import("./NotificationCenter"));
@@ -34,7 +33,6 @@ const modules: Module[] = [
   { label: "Purchase Orders", icon: ShoppingCart, group: "Operations" },
   { label: "Stock Adjustments", icon: Boxes, group: "Operations" },
   { label: "Production", icon: Factory, group: "Operations" },
-  { label: "PPC", icon: ClipboardList, group: "Operations" },
   { label: "Sales", icon: Wallet, group: "Commercial" },
   { label: "Dispatch & POD", icon: Truck, group: "Commercial" },
   { label: "Quality Control", icon: ShieldCheck, group: "Operations" },
@@ -43,14 +41,13 @@ const modules: Module[] = [
   { label: "Invoicing", icon: FileText, group: "Finance" },
   { label: "Reports", icon: FileBarChart, group: "Insights" },
   { label: "Daily Tasks", icon: ClipboardList, group: "Workspace" },
-  { label: "Masters", icon: ClipboardList, group: "Administration" },
   { label: "Approvals & Activity", icon: ShieldCheck, group: "Workspace" },
   { label: "User Management", icon: Users, group: "Administration" },
   { label: "Company Settings", icon: Building2, group: "Administration" }
 ];
 
 const moduleCodeByLabel: Record<string, string> = {
-  "Dashboard":"dashboard","Inventory":"inventory","Finished Goods":"inventory","Stock Adjustments":"inventory","Purchase":"purchase","Purchase Orders":"purchase","Production":"production","PPC":"ppc","Masters":"masters",
+  "Dashboard":"dashboard","Inventory":"inventory","Finished Goods":"inventory","Stock Adjustments":"inventory","Purchase":"purchase","Purchase Orders":"purchase","Production":"production",
   "Sales":"sales","Dispatch & POD":"dispatch","Quality Control":"quality","Machines":"machines",
   "Finance & Accounts":"finance","Invoicing":"finance","Reports":"reports","Daily Tasks":"tasks","Approvals & Activity":"approvals",
   "User Management":"user_management","Company Settings":"company_settings"
@@ -148,7 +145,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
           
 
           <Suspense fallback={<section className="panel workspace-loading" role="status">Loading workspace…</section>}>
-          {active === "Purchase Orders" ? <PurchaseOrderWorkspace token={token} /> : active === "Stock Adjustments" ? <StockAdjustmentWorkspace token={token} /> : active === "Invoicing" ? <BillingWorkspace token={token} /> : active === "Approvals & Activity" ? <ApprovalWorkspace token={token} /> : active === "User Management" ? <UserManagement token={token} /> : active === "Finished Goods" ? <FinishedGoodsWorkspace token={token} onNavigate={setActive} /> : active === "Inventory" || active === "Purchase" ? <InventoryWorkspace token={token} mode={active} /> : active === "Production" ? <><PPCWorkspace token={token} initialTab="Production Entry" /><ProductionWorkspace token={token} hideEntry /></> : active === "PPC" ? <PPCWorkspace token={token} /> : active === "Sales" ? <SalesWorkspace token={token} /> : ["Dispatch & POD","Daily Tasks","Quality Control","Machines","Finance & Accounts","Reports","Masters","Company Settings"].includes(active) ? <OperationsWorkspace token={token} mode={active} companyName={companyName} userName={userName} /> : active === "Dashboard" ? <DashboardWorkspace token={token} companyName={companyName} userName={userName} onNavigate={setActive} /> : <section className="panel module-placeholder"><div className="placeholder-icon"><Layers3 size={25}/></div><h2>{active}</h2><p>This module is included in the approved ERP scope. Its forms, validations, database connection and workflow are part of the upcoming implementation stages.</p><div className="placeholder-tags"><span>Company scoped</span><span>Role permissions</span><span>Audit trail</span></div></section>}
+          {active === "Purchase Orders" ? <PurchaseOrderWorkspace token={token} /> : active === "Stock Adjustments" ? <StockAdjustmentWorkspace token={token} /> : active === "Invoicing" ? <BillingWorkspace token={token} /> : active === "Approvals & Activity" ? <ApprovalWorkspace token={token} /> : active === "User Management" ? <UserManagement token={token} /> : active === "Finished Goods" ? <FinishedGoodsWorkspace token={token} onNavigate={setActive} /> : active === "Inventory" || active === "Purchase" ? <InventoryWorkspace token={token} mode={active} /> : active === "Production" ? <ProductionWorkspace token={token} /> : active === "Sales" ? <SalesWorkspace token={token} /> : ["Dispatch & POD","Daily Tasks","Quality Control","Machines","Finance & Accounts","Reports","Company Settings"].includes(active) ? <OperationsWorkspace token={token} mode={active} companyName={companyName} userName={userName} /> : active === "Dashboard" ? <DashboardWorkspace token={token} companyName={companyName} userName={userName} onNavigate={setActive} /> : <section className="panel module-placeholder"><div className="placeholder-icon"><Layers3 size={25}/></div><h2>{active}</h2><p>This module is included in the approved ERP scope. Its forms, validations, database connection and workflow are part of the upcoming implementation stages.</p><div className="placeholder-tags"><span>Company scoped</span><span>Role permissions</span><span>Audit trail</span></div></section>}
           </Suspense>
           <footer>© 2026 AB Software Solution. All rights reserved. <span>ERP V2 · Company Workspace</span></footer>
         </div>
