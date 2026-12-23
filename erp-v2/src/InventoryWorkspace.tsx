@@ -83,7 +83,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
       ]);
       const po = mode==="Purchase" ? await request("/purchase/orders").catch(()=>[]) : [];
       const mc = mode==="Inventory" ? await request("/machines").catch(()=>[]) : [];
-      setMaterials(m ?? []); setSuppliers(s ?? []); setPurchaseOrders(po ?? []); setGrns(g ?? []); setLots(l ?? []); setIssues(i ?? []); setMachines((mc??[]).filter((x:any)=>x.status!=="inactive"));
+      setMaterials((m ?? []).filter((x:Material)=>mode==="Inventory"?["raw_material","bought_out","packing","consumable","master_batch"].includes(x.category):x.category!=="finished_good")); setSuppliers(s ?? []); setPurchaseOrders(po ?? []); setGrns(g ?? []); setLots((l ?? []).filter((x:StockLot)=>mode!=="Inventory"||["raw_material","bought_out","packing","consumable","master_batch"].includes((m??[]).find((z:Material)=>z.id===x.material_id)?.category??""))); setIssues(i ?? []); setMachines((mc??[]).filter((x:any)=>x.status!=="inactive"));
       setAccess(Object.fromEntries((a ?? []).map((item:ModuleAccess)=>[item.module_code,item])));
       setStoreReturns(store??[]);setWarehouseLocations(locations??[]);setQaQueue(qa??[]);setPpcRequisitions(ppcReqs??[]);setOpeningEntries(opening??[]);
     } catch(e) { setError(e instanceof Error ? e.message : "Data load failed"); }
@@ -104,7 +104,7 @@ export default function InventoryWorkspace({ token, mode }: { token:string; mode
     catch(e){setError(e instanceof Error?e.message:"Unable to load stock report");}
   },[request,reportFrom,reportTo,reportGranularity]);
   const loadLedger=useCallback(async()=>{
-    try{const rows=await request(`/stock/ledger?materialId=${encodeURIComponent(ledgerMaterialId)}&from=${ledgerFrom}&to=${ledgerTo}`);setLedgerRows(rows??[]);}
+    try{const rows=await request(`/stock/ledger?materialId=${encodeURIComponent(ledgerMaterialId)}&from=${ledgerFrom}&to=${ledgerTo}`);setLedgerRows((rows??[]).filter((x:LedgerRow)=>["raw_material","bought_out","packing","consumable","master_batch"].includes(x.category)));}
     catch(e){setError(e instanceof Error?e.message:"Unable to load material ledger");}
   },[request,ledgerMaterialId,ledgerFrom,ledgerTo]);
   useEffect(()=>{if(tab==="Stock Report") void loadStockReport();if(tab==="Material Ledger")void loadLedger();},[tab,loadStockReport,loadLedger]);
