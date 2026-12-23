@@ -67,7 +67,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
        (SELECT gl.unit_cost FROM grn_lines gl JOIN grn_headers gh ON gh.id=gl.grn_id AND gh.company_id=gl.company_id
         WHERE gl.company_id=m.company_id AND gl.material_id=m.id AND gh.status IN ('posted','qa_reviewed')
         ORDER BY gh.grn_date DESC,gh.created_at DESC,gl.line_no DESC LIMIT 1) latest_grn_unit_cost
-       FROM materials m WHERE m.company_id=$1 ORDER BY m.material_name`,
+       FROM materials m WHERE m.company_id=$1 AND m.category=ANY(ARRAY['raw_material','bought_out','packing','consumable','master_batch']) ORDER BY m.material_name`,
           [companyId]
         );
         return result.rows;
@@ -78,7 +78,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
 
   router.post("/materials", auth, requirePermission(pool, "inventory", "create"), async (req, res) => {
     const { materialCode, materialName, category, unit, minimumStock = 0, maximumStock = null, reorderLevel = 0 } = req.body ?? {};
-    const categories = ["raw_material", "bought_out", "packing", "consumable", "master_batch", "work_in_progress", "assy", "rework"];
+    const categories = ["raw_material", "bought_out", "packing", "consumable", "master_batch"];
     if (!textValue(materialCode, 60) || !textValue(materialName) || !categories.includes(category) ||
         !textValue(unit, 20) || !nonNegativeNumber(minimumStock) ||
         (maximumStock !== null && (!nonNegativeNumber(maximumStock) || maximumStock < minimumStock)) ||
@@ -100,7 +100,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
 
   router.delete("/materials/:id", auth, requirePermission(pool,"inventory","delete"), async(req,res)=>{
     if(!uuidPattern.test(String(req.params.id)))return res.status(400).json({success:false,error:{code:"INVALID_MATERIAL_ID",message:"Invalid material id"}});
-    try{const cid=identity(req).companyId;const d=await inCompanyTransaction(pool,cid,async c=>{const m=(await c.query("SELECT id FROM materials WHERE company_id=$1 AND id=$2 AND category<>'finished_good' FOR UPDATE",[cid,req.params.id])).rows[0];if(!m)throw Object.assign(new Error("MATERIAL_NOT_FOUND"),{code:"MATERIAL_NOT_FOUND"});const refs=await c.query(`SELECT EXISTS(SELECT 1 FROM stock_lots WHERE company_id=$1 AND material_id=$2) a,EXISTS(SELECT 1 FROM stock_ledger WHERE company_id=$1 AND material_id=$2) b,EXISTS(SELECT 1 FROM grn_lines WHERE company_id=$1 AND material_id=$2) c,EXISTS(SELECT 1 FROM issue_lines WHERE company_id=$1 AND material_id=$2) d,EXISTS(SELECT 1 FROM ppc_bom_lines WHERE company_id=$1 AND material_id=$2) e`,[cid,req.params.id]);if(Object.values(refs.rows[0]).some(Boolean))throw Object.assign(new Error("MATERIAL_IN_USE"),{code:"MATERIAL_IN_USE"});await c.query("UPDATE materials SET status='inactive' WHERE company_id=$1 AND id=$2",[cid,req.params.id]);return {id:req.params.id,status:"inactive"};});return res.json({success:true,data:d});}
+    try{const cid=identity(req).companyId;const d=await inCompanyTransaction(pool,cid,async c=>{const m=(await c.query("SELECT id FROM materials WHERE company_id=$1 AND id=$2 AND category=ANY(ARRAY['raw_material','bought_out','packing','consumable','master_batch']) FOR UPDATE",[cid,req.params.id])).rows[0];if(!m)throw Object.assign(new Error("MATERIAL_NOT_FOUND"),{code:"MATERIAL_NOT_FOUND"});const refs=await c.query(`SELECT EXISTS(SELECT 1 FROM stock_lots WHERE company_id=$1 AND material_id=$2) a,EXISTS(SELECT 1 FROM stock_ledger WHERE company_id=$1 AND material_id=$2) b,EXISTS(SELECT 1 FROM grn_lines WHERE company_id=$1 AND material_id=$2) c,EXISTS(SELECT 1 FROM issue_lines WHERE company_id=$1 AND material_id=$2) d,EXISTS(SELECT 1 FROM ppc_bom_lines WHERE company_id=$1 AND material_id=$2) e`,[cid,req.params.id]);if(Object.values(refs.rows[0]).some(Boolean))throw Object.assign(new Error("MATERIAL_IN_USE"),{code:"MATERIAL_IN_USE"});await c.query("UPDATE materials SET status='inactive' WHERE company_id=$1 AND id=$2",[cid,req.params.id]);return {id:req.params.id,status:"inactive"};});return res.json({success:true,data:d});}
     catch(e){const code=(e as any)?.code;if(code==="MATERIAL_NOT_FOUND")return res.status(404).json({success:false,error:{code,message:"Material not found"}});if(code==="MATERIAL_IN_USE")return res.status(409).json({success:false,error:{code,message:"Material has stock, GRN, issue or BOM history and cannot be deleted"}});return sendError(res,e,"MATERIAL_DELETE_FAILED");}
   });
 
