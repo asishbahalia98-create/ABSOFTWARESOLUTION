@@ -19,6 +19,12 @@ function fail(res:Response,e:unknown,fallback:string){
 }
 export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
  const r=Router(); const identity=(req:Request)=>(req as ProductionRequest).auth!;
+ r.get("/production/machines",auth,requirePermission(pool,"production","view"),async(req,res)=>{
+  try{const companyId=identity(req).companyId;const data=await tx(pool,companyId,async c=>{
+   const q=await c.query("SELECT id,machine_code,machine_name,machine_type,location,status FROM machines WHERE company_id=$1 AND status<>'inactive' ORDER BY machine_code",[companyId]);return q.rows;});
+   return res.json({success:true,data});
+  }catch(e){return fail(res,e,"PRODUCTION_MACHINES_FAILED");}
+ });
  r.get("/production/materials",auth,requirePermission(pool,"production","view"),async(req,res)=>{
   try{const companyId=identity(req).companyId;const data=await tx(pool,companyId,async c=>{
    const q=await c.query(`SELECT m.id,m.material_code,m.material_name,m.category,m.unit,
@@ -55,15 +61,17 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
   catch(e){return fail(res,e,"PRODUCTION_RETURN_ISSUES_FAILED");}
  });
  r.post("/production",auth,requirePermission(pool,"production","create"),async(req,res)=>{
-  const {productionNumber,productionDate,shift=null,machineName=null,supervisorName=null,remarks=null,consumptions,outputs}=req.body??{};
-  if((productionNumber != null && productionNumber !== "" && !textValue(productionNumber,60))||!validDate(productionDate)||(shift!==null&&!textValue(shift,30))||(machineName!==null&&!textValue(machineName,100))||(supervisorName!==null&&!textValue(supervisorName,120))||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(consumptions)||consumptions.length<1||consumptions.length>100||!Array.isArray(outputs)||outputs.length<1||outputs.length>50)
+  const {productionNumber,productionDate,shift=null,machineId=null,supervisorName=null,remarks=null,consumptions,outputs}=req.body??{};
+  if((productionNumber != null && productionNumber !== "" && !textValue(productionNumber,60))||!validDate(productionDate)||(shift!==null&&!textValue(shift,30))||!uuidPattern.test(machineId??"")||(supervisorName!==null&&!textValue(supervisorName,120))||(remarks!==null&&typeof remarks!=="string")||!Array.isArray(consumptions)||consumptions.length<1||consumptions.length>100||!Array.isArray(outputs)||outputs.length<1||outputs.length>50)
    return res.status(400).json({success:false,error:{code:"INVALID_PRODUCTION",message:"Enter production number/date, at least one RM consumption and one FG output"}});
   if(consumptions.some((x:any)=>!uuidPattern.test(x?.materialId??"")||!positive(x?.quantity))||outputs.some((x:any)=>!uuidPattern.test(x?.materialId??"")||(x?.lotNumber != null && x.lotNumber !== "" && !textValue(x?.lotNumber,80))||!positive(x?.quantity)))
    return res.status(400).json({success:false,error:{code:"INVALID_PRODUCTION_LINES",message:"Each RM/FG line needs a valid material and positive quantity; FG lot numbers are generated automatically"}});
   try{
    const companyId=identity(req).companyId,actorId=identity(req).userId;
    const data=await tx(pool,companyId,async c=>{
-    const header=await c.query("INSERT INTO production_orders(company_id,production_number,production_date,shift,machine_name,supervisor_name,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,'qa_pending',$8) RETURNING id,production_number,production_date,status",[companyId,typeof productionNumber === "string" ? productionNumber.trim().toUpperCase() : "",productionDate,shift,machineName,supervisorName,remarks,actorId]);
+    const machine=(await c.query("SELECT machine_name FROM machines WHERE id=$1 AND company_id=$2 AND status<>'inactive' FOR SHARE",[machineId,companyId])).rows[0];
+   if(!machine){const e:any=new Error("INVALID_MACHINE");e.code="INVALID_MACHINE";throw e;}
+   const header=await c.query("INSERT INTO production_orders(company_id,production_number,production_date,shift,machine_name,supervisor_name,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,'qa_pending',$8) RETURNING id,production_number,production_date,status",[companyId,typeof productionNumber === "string" ? productionNumber.trim().toUpperCase() : "",productionDate,shift,machine.machine_name,supervisorName,remarks,actorId]);
     const productionId=header.rows[0].id;let consumptionLine=0;let totalCost=0;let totalInput=0;
     const consumed:any[]=[];
     for(const line of consumptions){
