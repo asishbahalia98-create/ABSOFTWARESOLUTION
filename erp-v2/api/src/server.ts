@@ -11,6 +11,7 @@ import { createOperationsRouter } from "./operations.js";
 import { createPpcRouter } from "./ppc.js";
 import { createBillingRouter } from "./billing.js";
 import { createApprovalsRouter } from "./approvals.js";
+import { createDashboardRouter } from "./dashboard.js";
 import { createAuditMiddleware, createWorkflowApprovalGate } from "./workflow.js";
 
 const app = express();
@@ -431,6 +432,7 @@ app.post("/api/v1/users", auth, requirePermission(pool, "user_management", "crea
   } finally { client.release(); }
 });
 
+app.use("/api/v1", createDashboardRouter(pool, auth));
 app.use("/api/v1", createInventoryRouter(pool, auth));
 app.use("/api/v1", createPurchasingRouter(pool, auth));
 app.use("/api/v1", createProductionRouter(pool, auth));
