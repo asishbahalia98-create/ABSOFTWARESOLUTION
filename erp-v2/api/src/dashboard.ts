@@ -174,15 +174,13 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
         const productionDelay = (await client.query(`
           SELECT p.id AS plan_id,p.plan_number,p.plan_date,l.id AS plan_line_id,
             m.material_code,m.material_name,m.unit,l.planned_quantity::numeric planned_quantity,
-            COALESCE(a.actual_quantity,0)::numeric actual_quantity,
-            GREATEST(0,l.planned_quantity-COALESCE(a.actual_quantity,0))::numeric delayed_quantity,
+            COALESCE(l.produced_quantity,0)::numeric actual_quantity,
+            GREATEST(0,l.planned_quantity-COALESCE(l.produced_quantity,0))::numeric delayed_quantity,
             CURRENT_DATE-p.plan_date AS days_delayed
           FROM ppc_plans p JOIN ppc_plan_lines l ON l.plan_id=p.id AND l.company_id=p.company_id
-          JOIN materials m ON m.id=l.material_id AND m.company_id=l.company_id
-          LEFT JOIN LATERAL (SELECT SUM(o.actual_produced_quantity) actual_quantity
-            FROM production_outputs o WHERE o.company_id=l.company_id AND o.ppc_plan_line_id=l.id) a ON true
+          JOIN materials m ON m.id=l.part_id AND m.company_id=l.company_id
           WHERE p.company_id=$1 AND p.plan_date<CURRENT_DATE AND p.status<>'cancelled'
-            AND l.planned_quantity>COALESCE(a.actual_quantity,0)+0.0005
+            AND l.planned_quantity>COALESCE(l.produced_quantity,0)+0.0005
           ORDER BY p.plan_date,m.material_code
         `, [companyId])).rows;
         const machineDowntime = (await client.query(`
@@ -240,10 +238,9 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
         `, [companyId])).rows;
         const todayProduction = (await client.query(`
           SELECT p.plan_date,SUM(l.planned_quantity)::numeric planned_quantity,
-            COALESCE(SUM(o.actual_produced_quantity),0)::numeric actual_quantity,
+            COALESCE(SUM(l.produced_quantity),0)::numeric actual_quantity,
             COUNT(l.id)::int line_count
           FROM ppc_plans p JOIN ppc_plan_lines l ON l.plan_id=p.id AND l.company_id=p.company_id
-          LEFT JOIN production_outputs o ON o.ppc_plan_line_id=l.id AND o.company_id=l.company_id
           WHERE p.company_id=$1 AND p.plan_date=CURRENT_DATE AND p.status<>'cancelled'
           GROUP BY p.plan_date ORDER BY p.plan_date
         `, [companyId])).rows;
@@ -261,21 +258,19 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
         `, [companyId])).rows;
         const productionPlanVsActual = (await client.query(`
           SELECT p.plan_date,SUM(l.planned_quantity)::numeric planned,
-            COALESCE(SUM(o.actual_produced_quantity),0)::numeric actual,
-            COALESCE(SUM(o.ok_quantity),0)::numeric good_quantity,
-            COALESCE(SUM(o.rejected_quantity),0)::numeric rejected_quantity
+            COALESCE(SUM(l.produced_quantity),0)::numeric actual,
+            COALESCE(SUM(l.ok_quantity),0)::numeric good_quantity,
+            COALESCE(SUM(l.rejected_quantity),0)::numeric rejected_quantity
           FROM ppc_plans p JOIN ppc_plan_lines l ON l.plan_id=p.id AND l.company_id=p.company_id
-          LEFT JOIN production_outputs o ON o.ppc_plan_line_id=l.id AND o.company_id=l.company_id
           WHERE p.company_id=$1 AND p.plan_date>=CURRENT_DATE-29 AND p.plan_date<=CURRENT_DATE AND p.status<>'cancelled'
           GROUP BY p.plan_date ORDER BY p.plan_date
         `, [companyId])).rows;
         const monthlyProductionPlanVsActual = (await client.query(`
           SELECT to_char(p.plan_date,'YYYY-MM') month_key,SUM(l.planned_quantity)::numeric planned,
-            COALESCE(SUM(o.actual_produced_quantity),0)::numeric actual,
-            COALESCE(SUM(o.ok_quantity),0)::numeric good_quantity,
-            COALESCE(SUM(o.rejected_quantity),0)::numeric rejected_quantity
+            COALESCE(SUM(l.produced_quantity),0)::numeric actual,
+            COALESCE(SUM(l.ok_quantity),0)::numeric good_quantity,
+            COALESCE(SUM(l.rejected_quantity),0)::numeric rejected_quantity
           FROM ppc_plans p JOIN ppc_plan_lines l ON l.plan_id=p.id AND l.company_id=p.company_id
-          LEFT JOIN production_outputs o ON o.ppc_plan_line_id=l.id AND o.company_id=l.company_id
           WHERE p.company_id=$1 AND p.plan_date>=date_trunc('month',CURRENT_DATE)-interval '11 months' AND p.status<>'cancelled'
           GROUP BY to_char(p.plan_date,'YYYY-MM') ORDER BY month_key
         `, [companyId])).rows;
