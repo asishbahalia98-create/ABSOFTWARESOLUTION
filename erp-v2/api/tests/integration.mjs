@@ -75,6 +75,17 @@ try{
  assert.equal(fullyReceived.status,"received");
  assert.equal(Number(fullyReceived.lines[0].pendingQuantity),0);
  const machine=await call("/machines","POST",{machineCode:"M-CI-01",machineName:"Test Press",status:"idle"},token);
+ const delay=await call("/production/delays","POST",{machineId:machine.id,delayDate:"2026-12-20",plannedQuantity:100,actualQuantity:75,reason:"CI planned maintenance delay"},token);
+ assert.equal(Number(delay.planned_quantity),100);
+ const delayRows=await call("/production/delays","GET",undefined,token);
+ assert.ok(delayRows.some(x=>x.id===delay.id&&Number(x.delayed_quantity)===25));
+ await call("/production/delays/"+delay.id+"/resolve","PATCH",{},token);
+ const downtime=await call("/production/downtime","POST",{machineId:machine.id,startedAt:"2026-12-20T09:00:00+05:30",reason:"CI machine breakdown"},token);
+ assert.equal(downtime.status,"open");
+ const downtimeRows=await call("/production/downtime","GET",undefined,token);
+ assert.ok(downtimeRows.some(x=>x.id===downtime.id));
+ await call("/production/downtime/"+downtime.id+"/close","PATCH",{},token);
+ assert.equal((await call("/production/downtime","GET",undefined,token)).find(x=>x.id===downtime.id).status,"closed");
  const grnQa=(await call("/qa/queue","GET",undefined,token)).find(x=>x.source_type==="grn_incoming"&&x.document_number==="GRN-CI-01");
  await call("/qa/items/"+grnQa.id+"/inspect","PATCH",{inspectionNumber:"QA-GRN-CI-01",inspectionDate:"2026-12-20",acceptedQuantity:100,rejectedQuantity:0,result:"pass",locationCode:"RM-WH",inspectorName:"CI QA"},token);
  const releasedGrn=(await call("/grns","GET",undefined,token)).find(x=>x.grn_number==="GRN-CI-01");assert.equal(releasedGrn.status,"posted","GRN posts only after QA acceptance");
@@ -201,6 +212,9 @@ try{
  assert.ok(Array.isArray(managementDashboard.pendingApprovals));
  assert.ok(Array.isArray(managementDashboard.overduePod));
  assert.ok(Array.isArray(managementDashboard.pendingDispatch));
+ assert.ok(Array.isArray(managementDashboard.machineDowntime));
+ assert.ok(Array.isArray(managementDashboard.productionDelays));
+ assert.ok(Array.isArray(managementDashboard.reworkPending));
  const reportDashboard=await call("/reports/dashboard","GET",undefined,token);
  assert.ok(Array.isArray(reportDashboard.planVsActual));
  assert.ok(reportDashboard.planVsActual.some(x=>String(x.plan_day).startsWith("2026-12-20")));
