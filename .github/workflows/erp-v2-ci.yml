@@ -146,5 +146,7 @@ jobs:
           BOOTSTRAP_SECRET: integration-bootstrap-secret
           WEB_ORIGIN: http://localhost:5173
         run: |
+          createdb --maintenance-db="postgres://postgres:erp_test_password@localhost:5432/ab_erp_test" --template=ab_erp_test ab_erp_sales_test
+          psql "postgres://postgres:erp_test_password@localhost:5432/ab_erp_sales_test" -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE ab_erp_sales_test TO ab_erp_app"
           node tests/integration.mjs
-          node tests/sales-pipeline.mjs
+          DATABASE_URL="postgres://ab_erp_app:erp_test_password@localhost:5432/ab_erp_sales_test" node tests/sales-pipeline.mjs
