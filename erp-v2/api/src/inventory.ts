@@ -39,6 +39,7 @@ function sendError(res: Response, error: unknown, fallback: string) {
 export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
   const router = Router();
   const identity = (req: Request) => (req as InventoryRequest).auth!;
+  const requireStockReportView = async (req:Request,res:Response,next:NextFunction) => { if(!req.auth)return res.status(401).json({success:false,error:{code:"AUTH_REQUIRED",message:"Sign in required"}}); if(req.auth.roleCode==="company_admin")return next(); const moduleCode=req.query.scope==="production"?"production":"inventory"; try{const p=await pool.query("SELECT can_view FROM role_module_permissions p JOIN modules m ON m.id=p.module_id WHERE p.role_id=$1 AND m.module_code=$2",[req.auth.roleId,moduleCode]); if(p.rows[0]?.can_view===true)return next(); return res.status(403).json({success:false,error:{code:"PERMISSION_DENIED",message:"View permission for the selected stock module is required"}});}catch{return res.status(500).json({success:false,error:{code:"PERMISSION_CHECK_FAILED",message:"Unable to verify stock report access"}});} };
 
   const requireMaterialView = async (req: Request, res: Response, next: NextFunction) => {
     if (!req.auth) return res.status(401).json({ success: false, error: { code: "AUTH_REQUIRED", message: "Sign in required" } });
@@ -66,7 +67,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
        (SELECT gl.unit_cost FROM grn_lines gl JOIN grn_headers gh ON gh.id=gl.grn_id AND gh.company_id=gl.company_id
         WHERE gl.company_id=m.company_id AND gl.material_id=m.id AND gh.status IN ('posted','qa_reviewed')
         ORDER BY gh.grn_date DESC,gh.created_at DESC,gl.line_no DESC LIMIT 1) latest_grn_unit_cost
-       FROM materials m WHERE m.company_id=$1 ORDER BY m.material_name`,
+       FROM materials m WHERE m.company_id=$1 AND m.category=ANY(ARRAY['raw_material','bought_out','packing','consumable','master_batch']) ORDER BY m.material_name`,
           [companyId]
         );
         return result.rows;
@@ -77,7 +78,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
 
   router.post("/materials", auth, requirePermission(pool, "inventory", "create"), async (req, res) => {
     const { materialCode, materialName, category, unit, minimumStock = 0, maximumStock = null, reorderLevel = 0 } = req.body ?? {};
-    const categories = ["raw_material", "bought_out", "packing", "consumable", "work_in_progress"];
+    const categories = ["raw_material", "bought_out", "packing", "consumable", "master_batch"];
     if (!textValue(materialCode, 60) || !textValue(materialName) || !categories.includes(category) ||
         !textValue(unit, 20) || !nonNegativeNumber(minimumStock) ||
         (maximumStock !== null && (!nonNegativeNumber(maximumStock) || maximumStock < minimumStock)) ||
@@ -99,7 +100,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
 
   router.delete("/materials/:id", auth, requirePermission(pool,"inventory","delete"), async(req,res)=>{
     if(!uuidPattern.test(String(req.params.id)))return res.status(400).json({success:false,error:{code:"INVALID_MATERIAL_ID",message:"Invalid material id"}});
-    try{const cid=identity(req).companyId;const d=await inCompanyTransaction(pool,cid,async c=>{const m=(await c.query("SELECT id FROM materials WHERE company_id=$1 AND id=$2 AND category<>'finished_good' FOR UPDATE",[cid,req.params.id])).rows[0];if(!m)throw Object.assign(new Error("MATERIAL_NOT_FOUND"),{code:"MATERIAL_NOT_FOUND"});const refs=await c.query(`SELECT EXISTS(SELECT 1 FROM stock_lots WHERE company_id=$1 AND material_id=$2) a,EXISTS(SELECT 1 FROM stock_ledger WHERE company_id=$1 AND material_id=$2) b,EXISTS(SELECT 1 FROM grn_lines WHERE company_id=$1 AND material_id=$2) c,EXISTS(SELECT 1 FROM issue_lines WHERE company_id=$1 AND material_id=$2) d,EXISTS(SELECT 1 FROM ppc_bom_lines WHERE company_id=$1 AND material_id=$2) e`,[cid,req.params.id]);if(Object.values(refs.rows[0]).some(Boolean))throw Object.assign(new Error("MATERIAL_IN_USE"),{code:"MATERIAL_IN_USE"});await c.query("UPDATE materials SET status='inactive' WHERE company_id=$1 AND id=$2",[cid,req.params.id]);return {id:req.params.id,status:"inactive"};});return res.json({success:true,data:d});}
+    try{const cid=identity(req).companyId;const d=await inCompanyTransaction(pool,cid,async c=>{const m=(await c.query("SELECT id FROM materials WHERE company_id=$1 AND id=$2 AND category=ANY(ARRAY['raw_material','bought_out','packing','consumable','master_batch']) FOR UPDATE",[cid,req.params.id])).rows[0];if(!m)throw Object.assign(new Error("MATERIAL_NOT_FOUND"),{code:"MATERIAL_NOT_FOUND"});const refs=await c.query(`SELECT EXISTS(SELECT 1 FROM stock_lots WHERE company_id=$1 AND material_id=$2) a,EXISTS(SELECT 1 FROM stock_ledger WHERE company_id=$1 AND material_id=$2) b,EXISTS(SELECT 1 FROM grn_lines WHERE company_id=$1 AND material_id=$2) c,EXISTS(SELECT 1 FROM issue_lines WHERE company_id=$1 AND material_id=$2) d,EXISTS(SELECT 1 FROM ppc_bom_lines WHERE company_id=$1 AND material_id=$2) e`,[cid,req.params.id]);if(Object.values(refs.rows[0]).some(Boolean))throw Object.assign(new Error("MATERIAL_IN_USE"),{code:"MATERIAL_IN_USE"});await c.query("UPDATE materials SET status='inactive' WHERE company_id=$1 AND id=$2",[cid,req.params.id]);return {id:req.params.id,status:"inactive"};});return res.json({success:true,data:d});}
     catch(e){const code=(e as any)?.code;if(code==="MATERIAL_NOT_FOUND")return res.status(404).json({success:false,error:{code,message:"Material not found"}});if(code==="MATERIAL_IN_USE")return res.status(409).json({success:false,error:{code,message:"Material has stock, GRN, issue or BOM history and cannot be deleted"}});return sendError(res,e,"MATERIAL_DELETE_FAILED");}
   });
 
@@ -444,7 +445,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
       const companyId = identity(req).companyId;
       const data = await inCompanyTransaction(pool, companyId, async client => {
         const result = await client.query(
-          `SELECT m.id AS material_id,m.material_code,m.material_name,m.unit,
+          `SELECT m.id AS material_id,m.material_code,m.material_name,m.category,m.unit,
                   m.minimum_stock,m.reorder_level,m.maximum_stock,
                   COALESCE((SELECT SUM(ledger.quantity_in) FROM stock_ledger ledger WHERE ledger.company_id=m.company_id AND ledger.material_id=m.id),0) AS inward,
                   COALESCE((SELECT SUM(ledger.quantity_out) FROM stock_ledger ledger WHERE ledger.company_id=m.company_id AND ledger.material_id=m.id),0) AS issue,
@@ -483,10 +484,11 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
     } catch (error) { return sendError(res, error, "CLOSING_STOCK_FAILED"); }
   });
 
-  router.get("/stock/report", auth, requirePermission(pool, "inventory", "view"), async (req, res) => {
+  router.get("/stock/report", auth, requireStockReportView, async (req, res) => {
     const fromDate = typeof req.query.from === "string" ? req.query.from : new Date().toISOString().slice(0, 8) + "01";
     const toDate = typeof req.query.to === "string" ? req.query.to : new Date().toISOString().slice(0, 10);
     const granularity = req.query.granularity === "month" ? "month" : "day";
+    const scope = req.query.scope === "production" ? "production" : "inventory";
     if (!validDate(fromDate) || !validDate(toDate) || fromDate > toDate) {
       return res.status(400).json({ success: false, error: { code: "INVALID_REPORT_RANGE", message: "Enter a valid report date range" } });
     }
@@ -501,7 +503,7 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
                CASE WHEN $4='month' THEN interval '1 month' ELSE interval '1 day' END
              )::date AS bucket_date
            )
-           SELECT m.id AS material_id,m.material_code,m.material_name,m.unit,
+           SELECT m.id AS material_id,m.material_code,m.material_name,m.category,m.unit,
                   b.bucket_date,
                   COALESCE((SELECT SUM(sl.quantity_in-sl.quantity_out)
                     FROM stock_ledger sl
@@ -523,9 +525,9 @@ export function createInventoryRouter(pool: Pool, auth: AuthMiddleware) {
                       AND sl.occurred_at < (b.bucket_date + CASE WHEN $4='month' THEN interval '1 month' ELSE interval '1 day' END)::timestamptz),0) AS closing_stock,
                   m.minimum_stock,m.reorder_level,m.maximum_stock
            FROM materials m CROSS JOIN buckets b
-           WHERE m.company_id=$1 AND m.status='active'
+           WHERE m.company_id=$1 AND m.status='active' AND (( $5='inventory' AND m.category=ANY(ARRAY['raw_material','bought_out','packing','consumable','master_batch']) ) OR ( $5='production' AND m.category=ANY(ARRAY['work_in_progress','assy','rework']) ))
            ORDER BY b.bucket_date DESC,m.material_code`,
-          [companyId, fromDate, toDate, granularity]
+          [companyId, fromDate, toDate, granularity, scope]
         );
         return result.rows.map(row => ({
           ...row,
