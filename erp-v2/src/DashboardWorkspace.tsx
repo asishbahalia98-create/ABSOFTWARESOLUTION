@@ -3,8 +3,10 @@ import {AlertCircle,Download,RefreshCw,X,ClipboardList,Factory,PackagePlus,Truck
 import {Area,AreaChart,Bar,BarChart,CartesianGrid,Cell,Legend,Line,LineChart,Pie,PieChart,ResponsiveContainer,Tooltip,XAxis,YAxis} from "recharts";
 const API=(import.meta.env.VITE_API_BASE_URL??"").replace(/\/$/,"");
 const PALETTE=["#3678d8","#20a58a","#f0b44d","#8b6bd6","#e46b72","#35a9c8","#7e91a8"];
+const localDateKey=(date=new Date())=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
+const localMonthKey=(date=new Date())=>localDateKey(date).slice(0,7);
 export default function DashboardWorkspace({token,companyName,userName,onNavigate}:{token:string;companyName:string;userName:string;onNavigate:(module:string)=>void}){
- const [data,setData]=useState<any>(null);const [management,setManagement]=useState<any>(null);const [detail,setDetail]=useState<{title:string;rows:any[]}|null>(null);const [error,setError]=useState("");const [loading,setLoading]=useState(false);const [lastUpdated,setLastUpdated]=useState("");const [selectedMonth,setSelectedMonth]=useState(new Date().toISOString().slice(0,7));
+ const [data,setData]=useState<any>(null);const [management,setManagement]=useState<any>(null);const [detail,setDetail]=useState<{title:string;rows:any[]}|null>(null);const [error,setError]=useState("");const [loading,setLoading]=useState(false);const [lastUpdated,setLastUpdated]=useState("");const [selectedMonth,setSelectedMonth]=useState(localMonthKey());
  const load=useCallback(async()=>{
   setLoading(true);setError("");
   try{
@@ -104,7 +106,7 @@ export default function DashboardWorkspace({token,companyName,userName,onNavigat
    </div></section>
    <section className="panel dashboard-alert-panel"><div className="panel-head"><div><div className="eyebrow">ATTENTION REQUIRED</div><h3>Management alerts</h3><p>Company-scoped operational exceptions from saved ERP records.</p></div></div><div className="dashboard-alert-grid">
     <button onClick={()=>showDetail("Material shortage",lowRows)} className="dashboard-alert-tile danger"><b>{lowRows.length}</b><span>Material shortage</span></button>
-    <button onClick={()=>showDetail("Production delay",productionPlan.filter((x:any)=>x.date<new Date().toISOString().slice(0,10)&&x.actual<x.planned))} className="dashboard-alert-tile danger"><b>{productionPlan.filter((x:any)=>x.date<new Date().toISOString().slice(0,10)&&x.actual<x.planned).length}</b><span>Production delay</span></button>
+    <button onClick={()=>showDetail("Production delay",productionPlan.filter((x:any)=>x.date<localDateKey()&&x.actual<x.planned))} className="dashboard-alert-tile danger"><b>{productionPlan.filter((x:any)=>x.date<localDateKey()&&x.actual<x.planned).length}</b><span>Production delay</span></button>
     <button onClick={()=>showDetail("Pending customer dispatch",management.pendingDispatch)} className="dashboard-alert-tile warning"><b>{management.pendingDispatch.length}</b><span>Customer dispatch pending</span></button>
     <button onClick={()=>showDetail("Machine downtime / maintenance",management.machineDowntime??[])} className="dashboard-alert-tile danger"><b>{(management.machineDowntime??[]).length}</b><span>Machine downtime</span></button>
     <button onClick={()=>showDetail("QA hold and inspection queue",management.qaPending??[])} className="dashboard-alert-tile warning"><b>{(management.qaPending??[]).length}</b><span>QA hold / inspection</span></button>
