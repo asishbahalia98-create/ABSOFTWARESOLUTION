@@ -199,6 +199,31 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
             q.scrap_quantity>COALESCE((SELECT SUM(a.quantity) FROM qa_disposition_actions a WHERE a.company_id=q.company_id AND a.qa_work_item_id=q.id AND a.action_type='scrap_disposal' AND a.status='disposed'),0))
           ORDER BY q.created_at
         `, [companyId])).rows;
+        const machineDowntime = (await client.query(`
+          SELECT d.id,d.started_at,d.reason,d.status,m.machine_code,m.machine_name,
+            ROUND((EXTRACT(EPOCH FROM (now()-d.started_at))/3600)::numeric,2) duration_hours
+          FROM machine_downtime_events d JOIN machines m ON m.id=d.machine_id AND m.company_id=d.company_id
+          WHERE d.company_id=$1 AND d.status='open' ORDER BY d.started_at
+        `, [companyId])).rows;
+        const productionDelays = (await client.query(`
+          SELECT d.id,d.delay_date,d.planned_quantity,d.actual_quantity,d.reason,d.status,
+            m.machine_code,m.machine_name,GREATEST(0,d.planned_quantity-d.actual_quantity)::numeric delayed_quantity
+          FROM production_delay_events d JOIN machines m ON m.id=d.machine_id AND m.company_id=d.company_id
+          WHERE d.company_id=$1 AND d.status='open' ORDER BY d.delay_date DESC,d.created_at DESC
+        `, [companyId])).rows;
+        const reworkPending = (await client.query(`
+          SELECT q.id,q.source_type,q.rework_quantity,
+            GREATEST(0,q.rework_quantity-COALESCE((SELECT SUM(a.quantity) FROM qa_disposition_actions a
+              WHERE a.company_id=q.company_id AND a.qa_work_item_id=q.id AND a.action_type='rework'
+                AND a.status IN ('completed','cancelled')),0))::numeric pending_rework_quantity,
+            q.disposition,q.status,m.material_code,m.material_name,m.unit,l.lot_number,q.created_at
+          FROM qa_work_items q JOIN materials m ON m.id=q.material_id AND m.company_id=q.company_id
+          JOIN stock_lots l ON l.id=q.lot_id AND l.company_id=q.company_id
+          WHERE q.company_id=$1 AND q.rework_quantity>COALESCE((SELECT SUM(a.quantity) FROM qa_disposition_actions a
+            WHERE a.company_id=q.company_id AND a.qa_work_item_id=q.id AND a.action_type='rework'
+              AND a.status IN ('completed','cancelled')),0)
+          ORDER BY q.created_at
+        `, [companyId])).rows;
         const todayProduction = (await client.query(`
           SELECT p.plan_date,SUM(l.planned_quantity)::numeric planned_quantity,
             COALESCE(SUM(o.actual_produced_quantity),0)::numeric actual_quantity,
@@ -253,7 +278,7 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
           WHERE p.company_id=$1 AND p.plan_date>=date_trunc('month',CURRENT_DATE)-interval '11 months'
           GROUP BY to_char(p.plan_date,'YYYY-MM'),c.id ORDER BY month_key DESC,c.customer_name
         `, [companyId])).rows;
-        return { stockByMaterial,pendingPurchase,pendingRequisitions,pendingDispatch,pendingApprovals,openTasks,overduePod,qaPending,todayProduction,todayDispatch,productionPlanVsActual,monthlyProductionPlanVsActual,monthlyCustomerPlanVsActual };
+        return { stockByMaterial,pendingPurchase,pendingRequisitions,pendingDispatch,pendingApprovals,openTasks,overduePod,qaPending,machineDowntime,productionDelays,reworkPending,todayProduction,todayDispatch,productionPlanVsActual,monthlyProductionPlanVsActual,monthlyCustomerPlanVsActual };
       });
       return res.json({ success: true, data });
     } catch (error) {
