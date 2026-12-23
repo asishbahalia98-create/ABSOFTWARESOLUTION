@@ -73,5 +73,20 @@ export function createProductionMonitoringRouter(pool:Pool, auth:AuthMiddleware)
    if(!data)return res.status(404).json({success:false,error:{code:"DOWNTIME_NOT_OPEN",message:"Open machine downtime record not found"}});return res.json({success:true,data});
   }catch(e){return fail(res,e,"MACHINE_DOWNTIME_CLOSE_FAILED");}
  });
+ router.get("/production/rework-pending",auth,requirePermission(pool,"production","view"),async(req,res)=>{
+  try{const companyId=identity(req).companyId;const data=await scoped(pool,companyId,async c=>(await c.query(`
+   SELECT q.id,q.source_type,q.rework_quantity,
+    GREATEST(0,q.rework_quantity-COALESCE((SELECT SUM(a.quantity) FROM qa_disposition_actions a
+      WHERE a.company_id=q.company_id AND a.qa_work_item_id=q.id AND a.action_type='rework'
+        AND a.status IN ('completed','cancelled')),0))::numeric pending_rework_quantity,
+    q.disposition,q.status,m.material_code,m.material_name,m.unit,l.lot_number,q.created_at
+   FROM qa_work_items q JOIN materials m ON m.id=q.material_id AND m.company_id=q.company_id
+   JOIN stock_lots l ON l.id=q.lot_id AND l.company_id=q.company_id
+   WHERE q.company_id=$1 AND q.rework_quantity>COALESCE((SELECT SUM(a.quantity) FROM qa_disposition_actions a
+     WHERE a.company_id=q.company_id AND a.qa_work_item_id=q.id AND a.action_type='rework'
+       AND a.status IN ('completed','cancelled')),0)
+   ORDER BY q.created_at
+  `,[companyId])).rows);return res.json({success:true,data});}catch(e){return fail(res,e,"PRODUCTION_REWORK_QUEUE_FAILED");}
+ });
  return router;
 }
