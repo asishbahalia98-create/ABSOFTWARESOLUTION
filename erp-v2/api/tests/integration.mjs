@@ -142,6 +142,7 @@ try{
  await call("/dispatch/plan","POST",{planDate:"2026-12-20",customerId:customer.id,materialId:fg.id,plannedQuantity:10},token);
  const dispatch=await call("/dispatch","POST",{dispatchNumber:"DSP-CI-01",dispatchDate:"2026-12-20",customerId:customer.id,invoiceNumber:"INV-CI-01",invoiceAmount:1000,lines:[{materialId:fg.id,quantity:10,unitPrice:100}]},token);
  assert.ok(dispatch.allocations.length);
+ await call("/dispatch/plan","POST",{planDate:"2026-12-20",customerId:customer.id,materialId:fg.id,plannedQuantity:5},token);
  const bom=await call("/ppc/boms","POST",{partId:fg.id,machineId:machine.id,shortWeight:0.02,lines:[{materialId:rm.id,quantityPerPiece:0.02,scrapPercent:0}]},token);
  assert.ok(bom.id);
  const ppcPlan=await call("/ppc/plans","POST",{planDate:"2026-12-20",lines:[{partId:fg.id,plannedQuantity:10}]},token);
@@ -197,6 +198,13 @@ try{
  const dashboard=await call("/dashboard/summary","GET",undefined,token);
  assert.equal(Number(dashboard.pendingPod),0);
  assert.ok(dashboard.topSales.length);
+ const dailyDashboardRow=dashboard.planVsActual.find(x=>String(x.plan_day).startsWith("2026-12-20"));
+ assert.equal(Number(dailyDashboardRow.planned),15,"daily dashboard plan must sum duplicate customer/material plan lines once");
+ assert.equal(Number(dailyDashboardRow.actual),10,"daily dashboard actual must not be multiplied by duplicate plan lines");
+ const monthlyDashboardRow=dashboard.monthlyPlanVsActual.find(x=>String(x.plan_month).startsWith("2026-12"));
+ assert.equal(Number(monthlyDashboardRow.planned),15,"monthly plan must aggregate duplicate plan lines once");
+ assert.equal(Number(monthlyDashboardRow.actual),10,"monthly actual must not be multiplied by plan line count");
+ assert.equal(Number(monthlyDashboardRow.invoice_value),1000,"monthly billing must count each dispatch invoice once");
  const materialLedger=await call("/stock/ledger?materialId="+rm.id+"&from=2026-12-01&to=2026-12-31","GET",undefined,token);
  assert.ok(materialLedger.length>0);
  assert.ok(materialLedger.some(x=>x.reference_type==="grn"));
@@ -212,6 +220,12 @@ try{
  assert.ok(Array.isArray(managementDashboard.pendingApprovals));
  assert.ok(Array.isArray(managementDashboard.overduePod));
  assert.ok(Array.isArray(managementDashboard.pendingDispatch));
+ for(const key of ["pendingPod","overdueTasks","maintenanceDue","upcomingDispatch","managementAlerts"]) assert.ok(Array.isArray(managementDashboard[key])||typeof managementDashboard[key]==="object","management dashboard must expose automated "+key+" data");
+ assert.equal(Number(managementDashboard.managementAlerts.pendingPod),0,"POD received must clear the pending POD alert");
+ const customerMonth=managementDashboard.monthlyCustomerPlanVsActual.find(x=>x.customer_code==="CUS-CI-01"&&String(x.month_key)==="2026-12");
+ assert.equal(Number(customerMonth.planned),15);
+ assert.equal(Number(customerMonth.actual),10);
+ assert.equal(Number(customerMonth.invoice_value),1000);
  const reportDashboard=await call("/reports/dashboard","GET",undefined,token);
  assert.ok(Array.isArray(reportDashboard.planVsActual));
  assert.ok(reportDashboard.planVsActual.some(x=>String(x.plan_day).startsWith("2026-12-20")));
