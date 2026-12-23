@@ -64,6 +64,9 @@ app.post("/api/v1/setup/bootstrap", async (req, res) => {
       "INSERT INTO companies(company_code,company_name) VALUES($1,$2) RETURNING id",
       [companyCode.trim().toUpperCase(), companyName.trim()]
     );
+    // The AFTER INSERT trigger's function-local GUC is restored on return.
+    // Set the tenant context explicitly for the remaining bootstrap statements.
+    await client.query("SELECT set_config('app.company_id',$1,true)", [company.rows[0].id]);
     await client.query(
       "INSERT INTO warehouse_locations(company_id,location_code,location_name,location_type) VALUES($1,'RM-WH','Raw Material Warehouse','raw_material'),($1,'FG-WH','Finished Goods Warehouse','finished_goods'),($1,'WIP-WH','WIP Warehouse','work_in_progress'),($1,'ASSY-WH','Assembly Warehouse','assy'),($1,'REWORK-WH','Rework Warehouse','rework') ON CONFLICT(company_id,location_code) DO NOTHING",
       [company.rows[0].id]
