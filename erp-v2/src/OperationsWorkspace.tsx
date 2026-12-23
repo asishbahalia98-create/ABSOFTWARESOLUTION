@@ -110,10 +110,9 @@ export default function OperationsWorkspace({token,mode,companyName,userName}:{t
    }
    const pages=doc.internal.pages.length-1;
    for(let page=1;page<=pages;page++){doc.setPage(page);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(125,135,150);doc.text("AB Software Solution ERP · Confidential · Page "+page+" of "+pages,pageWidth/2,doc.internal.pageSize.getHeight()-7,{align:"center"});}
-   const pdfData=doc.output("datauristring").split(",")[1]??"";
-   await request("/reports/archive",{method:"POST",body:JSON.stringify({fileName:"AB-ERP-MIS-"+generated.toISOString().slice(0,10)+".pdf",contentType:"application/pdf",referenceNumber:"MIS-"+generated.toISOString().slice(0,10),fileBase64:pdfData})});
    doc.save("AB-ERP-MIS-"+generated.toISOString().slice(0,10)+".pdf");
-   setNotice("MIS PDF downloaded and saved in the company report archive.");await load();
+   try{const pdfData=doc.output("datauristring").split(",")[1]??"";await request("/reports/archive",{method:"POST",body:JSON.stringify({fileName:"AB-ERP-MIS-"+generated.toISOString().slice(0,10)+".pdf",contentType:"application/pdf",referenceNumber:"MIS-"+generated.toISOString().slice(0,10),fileBase64:pdfData})});setNotice("MIS PDF downloaded and saved in the company report archive.");await load();}
+   catch(archiveError){setError("PDF downloaded, but server archive could not save it: "+(archiveError instanceof Error?archiveError.message:"Archive error"));}
   }catch(e){setError(e instanceof Error?e.message:"Unable to generate the PDF report.");}
  };
  const esc=(v:unknown)=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
