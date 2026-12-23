@@ -75,6 +75,15 @@ try{
  assert.equal(fullyReceived.status,"received");
  assert.equal(Number(fullyReceived.lines[0].pendingQuantity),0);
  const machine=await call("/machines","POST",{machineCode:"M-CI-01",machineName:"Test Press",status:"idle"},token);
+ const downtime=await call("/machines/"+machine.id+"/downtime","POST",{category:"breakdown",reason:"CI machine stoppage verification"},token);
+ assert.equal(downtime.status,"open");
+ const machineDuringDowntime=(await call("/machines","GET",undefined,token)).find(x=>x.id===machine.id);
+ assert.equal(machineDuringDowntime.status,"maintenance");
+ assert.equal(machineDuringDowntime.downtime_events[0].status,"open");
+ const downtimeClosed=await call("/machines/"+machine.id+"/downtime/"+downtime.id+"/end","PATCH",{},token);
+ assert.equal(downtimeClosed.status,"closed");
+ const machineAfterDowntime=(await call("/machines","GET",undefined,token)).find(x=>x.id===machine.id);
+ assert.equal(machineAfterDowntime.status,"idle","machine status must restore after downtime close");
  const grnQa=(await call("/qa/queue","GET",undefined,token)).find(x=>x.source_type==="grn_incoming"&&x.document_number==="GRN-CI-01");
  await call("/qa/items/"+grnQa.id+"/inspect","PATCH",{inspectionNumber:"QA-GRN-CI-01",inspectionDate:"2026-12-20",acceptedQuantity:100,rejectedQuantity:0,result:"pass",locationCode:"RM-WH",inspectorName:"CI QA"},token);
  const releasedGrn=(await call("/grns","GET",undefined,token)).find(x=>x.grn_number==="GRN-CI-01");assert.equal(releasedGrn.status,"posted","GRN posts only after QA acceptance");
@@ -90,6 +99,8 @@ try{
  assert.equal(dispositionAudit.rows[0].disposition,"mixed");
  const reworkAction=await call("/qa/dispositions","POST",{actionNumber:"RW-CI-01",qaWorkItemId:dispositionItem.id,actionType:"rework",quantity:4,machineId:machine.id,plannedDate:"2026-12-21",reason:"CI rework verification"},token);
  assert.equal(reworkAction.status,"approved");
+ const reworkDashboard=(await call("/dashboard/management","GET",undefined,token)).reworkPending;
+ assert.ok(reworkDashboard.some(x=>x.qa_work_item_id===dispositionItem.id&&Number(x.pending_rework_quantity)===4),"dashboard must show outstanding rework quantity until QA release");
  const scrapAction=await call("/qa/dispositions","POST",{actionNumber:"SCR-CI-01",qaWorkItemId:dispositionItem.id,actionType:"scrap_disposal",quantity:4,disposalMethod:"authorised_recycler",disposalReference:"SCR-CHALLAN-CI-01",reason:"CI scrap disposal verification"},token);
  assert.equal(scrapAction.status,"disposed");
  const stockBeforeRework=(await call("/stock/fifo","GET",undefined,token)).find(x=>x.lot_number==="RM-QA-DISP-01");
@@ -283,7 +294,7 @@ try{
  assert.ok(Array.isArray(dashboardSummary.stock)&&Array.isArray(dashboardSummary.warehouseStock)&&Array.isArray(dashboardSummary.planVsActual),"dashboard summary must return company stock and dispatch trend data");
  assert.ok(dashboardSummary.stockHealth&&Array.isArray(dashboardSummary.topRmConsumption)&&Array.isArray(dashboardSummary.topSales),"dashboard summary must return stock health and top 10 reports");
  const dashboardManagement=await call("/dashboard/management","GET",undefined,token);
- for(const key of ["stockByMaterial","pendingPurchase","pendingRequisitions","pendingDispatch","pendingApprovals","openTasks","overduePod","qaPending","todayProduction","todayDispatch","productionPlanVsActual","monthlyProductionPlanVsActual","monthlyCustomerPlanVsActual"]) assert.ok(Array.isArray(dashboardManagement[key]),"dashboard management must return "+key);
+ for(const key of ["stockByMaterial","pendingPurchase","pendingRequisitions","pendingDispatch","pendingApprovals","openTasks","overduePod","qaPending","todayProduction","todayDispatch","productionPlanVsActual","monthlyProductionPlanVsActual","monthlyCustomerPlanVsActual","productionDelay","machineDowntime","reworkPending"]) assert.ok(Array.isArray(dashboardManagement[key]),"dashboard management must return "+key);
  const subuser=await call("/users","POST",{fullName:"CI Inventory Operator",email:"ci-operator@example.test",password:"SubUserPass123!",permissions:[{moduleCode:"inventory",view:true}]},token);
  const subLogin=await call("/auth/login","POST",{companyCode:"CITEST",email:"ci-operator@example.test",password:"SubUserPass123!"});
  const subToken=subLogin.token;assert.ok(subuser.companyUserId&&subToken);
