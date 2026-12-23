@@ -123,7 +123,9 @@ try{
  assert.match(wipProduction.production_number,/^PRD-2026-\d{6}$/);
  assert.match(wipProduction.outputs[0].lotNumber,/^FGLOT-2026-\d{6}$/);
  const wipQa=(await call("/qa/queue","GET",undefined,token)).find(x=>x.source_type==="production_fg"&&x.document_number===wipProduction.production_number);
- await call("/qa/items/"+wipQa.id+"/inspect","PATCH",{inspectionNumber:"QA-WIP-CI-01",inspectionDate:"2026-12-20",acceptedQuantity:1,rejectedQuantity:0,result:"pass",locationCode:"RM-WH",inspectorName:"CI QA"},token);
+ assert.equal(wipQa.target_location_code,"WIP-WH","WIP output must be routed to the WIP warehouse after QA");
+ await assert.rejects(()=>call("/qa/items/"+wipQa.id+"/inspect","PATCH",{inspectionNumber:"QA-WIP-CI-BAD",inspectionDate:"2026-12-20",acceptedQuantity:1,rejectedQuantity:0,result:"pass",locationCode:"RM-WH",inspectorName:"CI QA"},token),/PRODUCTION_WAREHOUSE_MISMATCH/);
+ await call("/qa/items/"+wipQa.id+"/inspect","PATCH",{inspectionNumber:"QA-WIP-CI-01",inspectionDate:"2026-12-20",acceptedQuantity:1,rejectedQuantity:0,result:"pass",locationCode:"WIP-WH",inspectorName:"CI QA"},token);
  const closingStock=await call("/stock/closing","GET",undefined,token);
  assert.ok(closingStock.some(x=>x.material_id===wip.id&&Number(x.closing_stock)>=1));
  await call("/dispatch/plan","POST",{planDate:"2026-12-20",customerId:customer.id,materialId:fg.id,plannedQuantity:10},token);
