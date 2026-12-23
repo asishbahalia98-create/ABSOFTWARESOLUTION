@@ -85,7 +85,7 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
           SELECT date_trunc('month',p.plan_date)::date plan_month,SUM(p.planned_quantity)::numeric planned,
             COALESCE(SUM(a.actual),0)::numeric actual,COALESCE(SUM(a.invoice_value),0)::numeric invoice_value
           FROM dispatch_plan_lines p
-          LEFT JOIN LATERAL (SELECT SUM(dl.quantity_dispatched) actual,SUM(h.invoice_amount) invoice_value
+          LEFT JOIN LATERAL (SELECT SUM(dl.quantity_dispatched) actual,SUM(dl.quantity_dispatched*dl.unit_price) invoice_value
             FROM dispatch_headers h JOIN dispatch_lines dl ON dl.dispatch_id=h.id AND dl.company_id=h.company_id
             WHERE h.company_id=p.company_id AND h.status='dispatched' AND date_trunc('month',h.dispatch_date)=date_trunc('month',p.plan_date)
               AND h.customer_id=p.customer_id AND dl.material_id=p.material_id) a ON true
@@ -191,8 +191,8 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
           FROM qa_work_items q JOIN materials m ON m.id=q.material_id AND m.company_id=q.company_id
           JOIN stock_lots l ON l.id=q.lot_id AND l.company_id=q.company_id
           WHERE q.company_id=$1 AND (q.status='pending' OR
-            (q.rework_quantity>COALESCE((SELECT SUM(a.quantity) FROM qa_disposition_actions a WHERE a.company_id=q.company_id AND a.qa_work_item_id=q.id AND a.action_type='rework' AND a.status IN ('completed','cancelled')),0)) OR
-            (q.scrap_quantity>COALESCE((SELECT SUM(a.quantity) FROM qa_disposition_actions a WHERE a.company_id=q.company_id AND a.qa_work_item_id=q.id AND a.action_type='scrap_disposal' AND a.status='disposed'),0)))
+            q.rework_quantity>COALESCE((SELECT SUM(a.quantity) FROM qa_disposition_actions a WHERE a.company_id=q.company_id AND a.qa_work_item_id=q.id AND a.action_type='rework' AND a.status IN ('completed','cancelled')),0) OR
+            q.scrap_quantity>COALESCE((SELECT SUM(a.quantity) FROM qa_disposition_actions a WHERE a.company_id=q.company_id AND a.qa_work_item_id=q.id AND a.action_type='scrap_disposal' AND a.status='disposed'),0))
           ORDER BY q.created_at
         `, [companyId])).rows;
         const todayProduction = (await client.query(`
