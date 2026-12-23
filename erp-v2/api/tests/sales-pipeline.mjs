@@ -14,12 +14,12 @@ try{
  adminToken=setup.token;assert.ok(adminToken);
  const customer=await call("/customers","POST",{customerCode:"SALESCI-C01",customerName:"Sales Pipeline Test Customer"},adminToken);
  const quotation=await call("/sales/quotations","POST",{quotationDate:"2026-12-20",validUntil:"2026-12-31",customerId:customer.id,subject:"Automated quotation QA",lines:[{description:"Finished component",quantity:2,unit:"PCS",unitPrice:125,gstRate:18}]},adminToken);
- assert.match(quotation.quotation_number,/^QUO-2026-\\d{6}$/);
+ assert.match(quotation.quotation_number,/^QUO-2026-\d{6}$/);
  assert.equal(Number(quotation.grand_total),295);
  await call("/sales/quotations/"+quotation.id+"/status","PATCH",{status:"sent"},adminToken);
  await call("/sales/quotations/"+quotation.id+"/status","PATCH",{status:"accepted"},adminToken);
  const order=await call("/sales/quotations/"+quotation.id+"/convert","POST",{customerPoNumber:"CUSTOMER-PO-CI"},adminToken);
- assert.match(order.order_number,/^SO-2026-\\d{6}$/);
+ assert.match(order.order_number,/^SO-2026-\d{6}$/);
  assert.equal(order.status,"confirmed");
  assert.equal(Number(order.grand_total),295);
  const repeated=await call("/sales/quotations/"+quotation.id+"/convert","POST",{customerPoNumber:"CUSTOMER-PO-CI"},adminToken);
@@ -27,7 +27,7 @@ try{
  const orders=await call("/sales/orders","GET",undefined,adminToken);
  assert.ok(orders.some(x=>x.id===order.id&&x.lines.length===1));
  const direct=await call("/sales/orders","POST",{orderDate:"2026-12-20",customerId:customer.id,customerPoNumber:"CUSTOMER-PO-DIRECT",lines:[{description:"Direct order item",quantity:3,unit:"PCS",unitPrice:50,gstRate:18}]},adminToken);
- assert.match(direct.order_number,/^SO-2026-\\d{6}$/);
+ assert.match(direct.order_number,/^SO-2026-\d{6}$/);
  assert.equal(Number(direct.grand_total),177);
  console.log("Sales pipeline QA passed: quote totals, auto numbering, sent/accepted status, quote-to-order conversion, idempotency, order listing and direct sales order.");
 }finally{server.kill("SIGTERM");await sleep(300);}
