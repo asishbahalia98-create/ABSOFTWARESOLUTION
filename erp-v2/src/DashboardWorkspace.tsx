@@ -91,11 +91,11 @@ export default function DashboardWorkspace({token,companyName,userName,onNavigat
     <div className="control-room-footer">
      <div><b>Dispatch plan achievement · last 30 days</b><span>{Math.round((plan.reduce((n:number,x:any)=>n+x.actual,0)/Math.max(1,plan.reduce((n:number,x:any)=>n+x.planned,0)))*100)}% of planned quantity</span></div>
      <div className="control-progress"><i style={{width:Math.min(100,100*plan.reduce((n:number,x:any)=>n+x.actual,0)/Math.max(1,plan.reduce((n:number,x:any)=>n+x.planned,0)))+"%"}}/></div>
-     <div className="control-shortcuts"><button className="text-link" onClick={()=>onNavigate("PPC")}>Open production planning →</button><button className="text-link" onClick={()=>onNavigate("Quality Control")}>Open QA →</button><button className="text-link" onClick={()=>onNavigate("Reports")}>View reports →</button></div>
+     <div className="control-shortcuts"><button className="text-link" onClick={()=>onNavigate("Production")}>Open production →</button><button className="text-link" onClick={()=>onNavigate("Quality Control")}>Open QA →</button><button className="text-link" onClick={()=>onNavigate("Reports")}>View reports →</button></div>
     </div>
    </section>
    <section className="panel dashboard-quick-panel"><div className="panel-head"><div><div className="eyebrow">FAST OPERATIONS</div><h3>Quick actions</h3><p>Start common ERP entries without searching through menus.</p></div></div><div className="dashboard-quick-grid">
-    <button className="dashboard-quick-action" onClick={()=>onNavigate("Inventory")}><PackagePlus/><span>New GRN</span></button>
+    <button className="dashboard-quick-action" onClick={()=>onNavigate("Purchase")}><PackagePlus/><span>New GRN</span></button>
     <button className="dashboard-quick-action" onClick={()=>onNavigate("Inventory")}><Boxes/><span>Material Issue</span></button>
     <button className="dashboard-quick-action" onClick={()=>onNavigate("Production")}><Factory/><span>Production Entry</span></button>
     <button className="dashboard-quick-action" onClick={()=>onNavigate("Production")}><RotateCcw/><span>Production Return</span></button>
