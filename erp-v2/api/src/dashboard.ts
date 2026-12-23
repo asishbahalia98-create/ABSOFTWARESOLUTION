@@ -291,10 +291,10 @@ export function createDashboardRouter(pool: Pool, auth: AuthMiddleware) {
               AND h.dispatch_date>=date_trunc('month',CURRENT_DATE)-interval '11 months'
             GROUP BY 1,2,3,4
           ), actual AS (
-            SELECT month_key,customer_id,SUM(actual)::numeric actual,
-              SUM(CASE WHEN COALESCE(NULLIF(invoice_number,''),'')<>'' THEN invoice_amount ELSE 0 END)::numeric invoice_value
+            SELECT d.month_key,d.customer_id,SUM(d.actual)::numeric actual,
+              SUM(CASE WHEN COALESCE(NULLIF(h.invoice_number,''),'')<>'' THEN d.invoice_amount ELSE 0 END)::numeric invoice_value
             FROM dispatch_docs d JOIN dispatch_headers h ON h.id=d.id AND h.company_id=$1
-            GROUP BY month_key,customer_id
+            GROUP BY d.month_key,d.customer_id
           ), combined AS (
             SELECT COALESCE(p.month_key,a.month_key) month_key,COALESCE(p.customer_id,a.customer_id) customer_id,
               COALESCE(p.planned,0)::numeric planned,COALESCE(a.actual,0)::numeric actual,
