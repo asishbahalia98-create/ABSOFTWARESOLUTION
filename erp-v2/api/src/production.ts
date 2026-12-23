@@ -72,7 +72,14 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
    const data=await tx(pool,companyId,async c=>{
     const machine=(await c.query("SELECT machine_name FROM machines WHERE id=$1 AND company_id=$2 AND status<>'inactive' FOR SHARE",[machineId,companyId])).rows[0];
    if(!machine){const e:any=new Error("INVALID_MACHINE");e.code="INVALID_MACHINE";throw e;}
-   const header=await c.query("INSERT INTO production_orders(company_id,production_number,production_date,shift,machine_name,supervisor_name,remarks,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,'qa_pending',$8) RETURNING id,production_number,production_date,status",[companyId,typeof productionNumber === "string" ? productionNumber.trim().toUpperCase() : "",productionDate,shift,machine.machine_name,supervisorName,remarks,actorId]);
+   const matchedPlan=(await c.query(`SELECT p.id,COUNT(DISTINCT pl.id)::int matched_lines
+     FROM ppc_plans p JOIN ppc_plan_lines pl ON pl.plan_id=p.id AND pl.company_id=p.company_id
+     WHERE p.company_id=$1 AND p.plan_date=$2 AND p.status NOT IN ('cancelled','superseded')
+       AND pl.part_id=ANY($3::uuid[]) AND (pl.machine_id=$4 OR pl.machine_id IS NULL)
+       AND pl.produced_quantity+0.0005<pl.planned_quantity
+     GROUP BY p.id,p.created_at ORDER BY matched_lines DESC,p.created_at DESC LIMIT 1`,
+     [companyId,productionDate,outputs.map((x:any)=>x.materialId),machineId])).rows[0]??null;
+   const header=await c.query("INSERT INTO production_orders(company_id,production_number,production_date,shift,machine_name,supervisor_name,remarks,status,created_by,ppc_plan_id) VALUES($1,$2,$3,$4,$5,$6,$7,'qa_pending',$8,$9) RETURNING id,production_number,production_date,status,ppc_plan_id",[companyId,typeof productionNumber === "string" ? productionNumber.trim().toUpperCase() : "",productionDate,shift,machine.machine_name,supervisorName,remarks,actorId,matchedPlan?.id??null]);
     const productionId=header.rows[0].id;let consumptionLine=0;let totalCost=0;let totalInput=0;
     const consumed:any[]=[];
     for(const line of consumptions){
@@ -92,7 +99,12 @@ export function createProductionRouter(pool:Pool,auth:AuthMiddleware){
     for(const output of outputs){
      const fg=await c.query("SELECT id,category FROM materials WHERE id=$1 AND company_id=$2 AND status='active' FOR SHARE",[output.materialId,companyId]);
      if(!fg.rowCount||!['finished_good','work_in_progress','assy','rework'].includes(fg.rows[0].category)){const e:any=new Error("INVALID_FG");e.code="INVALID_FG";throw e;}
-     const inserted=await c.query("INSERT INTO production_outputs(company_id,production_id,line_no,material_id,lot_number,quantity_produced,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,material_id,lot_number,quantity_produced,unit_cost",[companyId,productionId,++outputLine,output.materialId,typeof output.lotNumber === "string" ? output.lotNumber.trim() : "",output.quantity,outputCost]);
+     const planLine=matchedPlan?.id?(await c.query(`SELECT pl.id,pl.planned_quantity FROM ppc_plan_lines pl
+       WHERE pl.company_id=$1 AND pl.plan_id=$2 AND pl.part_id=$3
+         AND (pl.machine_id=$4 OR pl.machine_id IS NULL)
+       ORDER BY (pl.machine_id=$4) DESC,pl.line_no LIMIT 1 FOR UPDATE`,
+       [companyId,matchedPlan.id,output.materialId,machineId])).rows[0]??null:null;
+     const inserted=await c.query("INSERT INTO production_outputs(company_id,production_id,line_no,material_id,lot_number,quantity_produced,unit_cost,ppc_plan_line_id,planned_quantity) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,material_id,lot_number,quantity_produced,unit_cost",[companyId,productionId,++outputLine,output.materialId,typeof output.lotNumber === "string" ? output.lotNumber.trim() : "",output.quantity,outputCost,planLine?.id??null,planLine?.planned_quantity??0]);
      const row=inserted.rows[0];
      const lot=await c.query("INSERT INTO stock_lots(company_id,material_id,production_output_line_id,lot_number,quantity_received,quantity_remaining,unit_cost,qa_status,location_code) VALUES($1,$2,$3,$4,$5,0,$6,'pending','QA-HOLD') RETURNING id",[companyId,row.material_id,row.id,row.lot_number,row.quantity_produced,row.unit_cost]);
      await c.query("INSERT INTO qa_work_items(company_id,source_type,source_id,source_line_id,material_id,lot_id,quantity,status,created_by) VALUES($1,'production_fg',$2,$3,$4,$5,$6,'pending',$7)",[companyId,productionId,row.id,row.material_id,lot.rows[0].id,row.quantity_produced,actorId]);
