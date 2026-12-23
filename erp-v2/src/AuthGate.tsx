@@ -112,36 +112,51 @@ export default function AuthGate() {
 
   if (session) return <App allowedModules={modules} onLogout={signOut} userName={session.fullName} companyName={session.companyName} token={session.token} />;
 
-  return <main className={`auth-screen ab-auth-screen screen-${screen} cinematic-auth-screen`}>
-    <section className="cinematic-scene" aria-label="AB Software Solution manufacturing and technology workspace">
-      <div className="cinematic-scene-backdrop"/>
-      <div className="login-hero-visual"><Mascot/></div>
-      <div className="login-hero-copy"><span>ONE CONNECTED WORKSPACE</span><h1>Manufacturing, managed intelligently.</h1><p>Inventory, production, quality and dispatch — connected through one secure ERP platform.</p></div>
-    </section>
-    <section className="login-form-panel cinematic-login-panel">
-      <div className="login-form-inner">
-        <div className="auth-language-row"><button type="button" className="language-toggle" onClick={toggleLanguage} aria-label="Switch application language">{currentLanguageLabel()}</button></div>
-        <div className="login-form-brand"><BrandLogo size={88}/><div><b>AB SOFTWARE SOLUTION</b><span>ENTERPRISE RESOURCE PLANNING</span></div></div>
-        <div className="login-form-heading">
-          <span className="login-kicker">{setupMode ? "COMPANY ONBOARDING" : "SECURE COMPANY WORKSPACE"}</span>
-          <h2>{setupMode ? "Create your admin account" : "Let's get started!"}</h2>
-          <p>{setupMode ? "Set up your company administrator account." : "Please enter your account details to sign in."}</p>
+  return <main className={"auth-screen ab-auth-screen screen-" + screen + " ab-enterprise-login"}>
+    <div className="ab-login-grid-overlay" aria-hidden="true"/>
+    <section className="ab-login-split-container">
+      <div className="ab-login-left-panel">
+        <div>
+          <div className="ab-login-badge"><span className="ab-login-live-dot"/> INTEGRATED MANUFACTURING ERP</div>
+          <div className="ab-login-hero-copy">
+            <h1>Complete control.<br/><span>One connected</span><br/>workspace.</h1>
+            <p>Manage inventory, production, quality and dispatch with one secure enterprise platform built for your operations.</p>
+          </div>
+          <div className="ab-login-preview-grid">
+            <div className="ab-login-mini-card"><span className="ab-login-mini-icon">▦</span><div className="ab-login-mini-label">INVENTORY CONTROL</div><div className="ab-login-mini-value">Material to finished goods</div><div className="ab-login-mini-sub">Lot-wise stock visibility</div></div>
+            <div className="ab-login-mini-card"><span className="ab-login-mini-icon">⚙</span><div className="ab-login-mini-label">PRODUCTION</div><div className="ab-login-mini-value">Plan · Track · Improve</div><div className="ab-login-mini-sub">Machine and quality workflow</div></div>
+            <div className="ab-login-mini-card"><span className="ab-login-mini-icon">⇢</span><div className="ab-login-mini-label">DISPATCH & POD</div><div className="ab-login-mini-value">Plan versus actual</div><div className="ab-login-mini-sub">Delivery documentation</div></div>
+            <div className="ab-login-mini-card"><span className="ab-login-mini-icon">▥</span><div className="ab-login-mini-label">MANAGEMENT INSIGHTS</div><div className="ab-login-mini-value">Operational overview</div><div className="ab-login-mini-sub">Reports, alerts and approvals</div></div>
+          </div>
         </div>
-        <form onSubmit={setupMode ? createFirstAdmin : signIn} className="auth-form login-reference-form">
-          {setupMode && <><label>Company Name<input value={companyName} onChange={e=>setCompanyName(e.target.value)} required placeholder="AB Software Solution"/></label><label>Admin Full Name<input value={fullName} onChange={e=>setFullName(e.target.value)} required placeholder="Your full name"/></label></>}
-          {(setupMode || showCompanyCode || !companyCode) ? <label>Company Code<input autoComplete="organization" value={companyCode} onChange={e=>setCompanyCode(e.target.value)} placeholder="Enter company code" required/></label> : <div className="saved-company-code"><span>Company workspace <b>{companyCode.toUpperCase()}</b></span><button type="button" className="text-link" onClick={()=>setShowCompanyCode(true)}>Change</button></div>}
-          <label>Email<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Enter your email address" required/></label>
-          <label>Password<div className="login-password-wrap"><input type={showPassword ? "text" : "password"} autoComplete={setupMode ? "new-password" : "current-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder={setupMode ? "Minimum 10 characters" : "Enter your password"} minLength={setupMode ? 10 : undefined} required/><button type="button" className="password-visibility" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div></label>
-          {setupMode && <label>Confirm Password<input type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter password again" minLength={10} required/></label>}
-          {!setupMode && <div className="login-options"><label className="remember-option"><input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)}/> <span>Remember me</span></label><button type="button" className="forgot-password-link" onClick={()=>setShowForgotHelp(v=>!v)}>Forgot password?</button></div>}
-          {!setupMode && showForgotHelp && <div className="forgot-help-panel" role="status"><b>Password reset</b><p>For security, your company administrator must reset your password from <strong>User Management → Reset Password</strong>. Contact your ERP administrator and ask them to issue a new password.</p><button type="button" className="text-link" onClick={()=>setShowForgotHelp(false)}>Close</button></div>}
-          {error && <div className="auth-error" role="alert">{error}</div>}
-          <button className="auth-submit login-reference-submit" disabled={busy}>{busy ? (setupMode ? "Creating account..." : "Signing in...") : (setupMode ? "Create Admin Account" : "Sign In")}</button>
-        </form>
-        <div className="login-form-meta"><span><ShieldCheck size={15}/> Protected company-wise access · 8-hour secure session</span><span>© 2026 AB Software Solution</span></div>
-        <button className="login-switch-mode" type="button" onClick={()=>{setScreen(setupMode?"login":"create");setError("");setPassword("");setConfirmPassword("");}}>{setupMode ? "Already have an account? Sign in" : "First-time company setup? Create admin account"}</button>
-        {!setupMode && <p className="login-reset-note">Failed sign-in? Check your company code, email and password. Your account access is company-scoped.</p>}
+        <div className="ab-login-left-footer"><span>BUILT FOR SMARTER MANUFACTURING</span><span>© 2026 AB SOFTWARE SOLUTION</span></div>
       </div>
+      <section className="ab-login-right-panel" aria-label="Secure ERP sign in">
+        <div className="ab-login-form-inner">
+          <div className="auth-language-row"><button type="button" className="language-toggle" onClick={toggleLanguage} aria-label="Switch application language">{currentLanguageLabel()}</button></div>
+          <div className="ab-login-brand-wrap"><BrandLogo size={86}/><div className="ab-login-brand-title">AB SOFTWARE</div><div className="ab-login-brand-sub">S O L U T I O N</div></div>
+          <div className="ab-login-form-header">
+            <span className="ab-login-form-kicker">{setupMode ? "COMPANY ONBOARDING" : "SECURE COMPANY WORKSPACE"}</span>
+            <h2>{setupMode ? "Create your admin account" : "Welcome back"}</h2>
+            <p>{setupMode ? "Set up your company administrator account." : "Sign in to continue to your ERP workspace."}</p>
+          </div>
+          <form onSubmit={setupMode ? createFirstAdmin : signIn} className="auth-form login-reference-form ab-enterprise-auth-form">
+            {setupMode && <><label>Company Name<input value={companyName} onChange={e=>setCompanyName(e.target.value)} required placeholder="AB Software Solution"/></label><label>Admin Full Name<input value={fullName} onChange={e=>setFullName(e.target.value)} required placeholder="Your full name"/></label></>}
+            {(setupMode || showCompanyCode || !companyCode) ? <label>Company Code<input autoComplete="organization" value={companyCode} onChange={e=>setCompanyCode(e.target.value)} placeholder="Enter company code" required/></label> : <div className="saved-company-code"><span>Company workspace <b>{companyCode.toUpperCase()}</b></span><button type="button" className="text-link" onClick={()=>setShowCompanyCode(true)}>Change</button></div>}
+            <label>Email Address<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Enter your email address" required/></label>
+            <label>Password<div className="login-password-wrap"><input type={showPassword ? "text" : "password"} autoComplete={setupMode ? "new-password" : "current-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder={setupMode ? "Minimum 10 characters" : "Enter your password"} minLength={setupMode ? 10 : undefined} required/><button type="button" className="password-visibility" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div></label>
+            {setupMode && <label>Confirm Password<input type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter password again" minLength={10} required/></label>}
+            {!setupMode && <div className="login-options"><label className="remember-option"><input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)}/> <span>Remember me</span></label><button type="button" className="forgot-password-link" onClick={()=>setShowForgotHelp(v=>!v)}>Forgot password?</button></div>}
+            {!setupMode && showForgotHelp && <div className="forgot-help-panel" role="status"><b>Password reset</b><p>For security, your company administrator must reset your password from <strong>User Management → Reset Password</strong>. Contact your ERP administrator and ask them to issue a new password.</p><button type="button" className="text-link" onClick={()=>setShowForgotHelp(false)}>Close</button></div>}
+            {error && <div className="auth-error" role="alert">{error}</div>}
+            <button className="auth-submit login-reference-submit" disabled={busy}>{busy ? (setupMode ? "Creating account..." : "Signing in...") : (setupMode ? "Create Admin Account" : "Sign In Securely")}</button>
+          </form>
+          <div className="ab-login-security-note"><ShieldCheck size={16}/> Protected company-wise access · Secure 8-hour session</div>
+          <button className="login-switch-mode" type="button" onClick={()=>{setScreen(setupMode?"login":"create");setError("");setPassword("");setConfirmPassword("");}}>{setupMode ? "Already have an account? Sign in" : "First-time company setup? Create admin account"}</button>
+          {!setupMode && <p className="login-reset-note">Sign-in issue? Check your company code, email and password. Your account access is company-scoped.</p>}
+          <div className="ab-login-mobile-footer">© 2026 AB Software Solution. All rights reserved.</div>
+        </div>
+      </section>
     </section>
   </main>;
 }
