@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { ShieldCheck, Eye, EyeOff } from "lucide-react";
 import App from "./App";
 import BrandLogo from "./BrandLogo";
-import { currentLanguageLabel, toggleLanguage } from "./i18n";
+import { currentLanguageLabel, installLanguageSupport, toggleLanguage } from "./i18n";
 
 type ModuleAccess = { module_code: string; can_view: boolean };
 type Session = { token: string; companyName: string; fullName: string };
@@ -68,6 +68,11 @@ export default function AuthGate() {
     setModules((access.data as ModuleAccess[]).filter(item => item.can_view).map(item => item.module_code));
     setSession({ token, companyName: profile.data.company_name, fullName: profile.data.full_name });
   }
+
+  useEffect(() => {
+    const root = document.querySelector(".ab-auth-screen");
+    if (root instanceof HTMLElement) return installLanguageSupport(root);
+  }, [screen]);
 
   useEffect(() => {
     const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
