@@ -38,10 +38,10 @@ try {
   const registrations = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length);
   if (registrations < 1) throw new Error("ERP service worker did not register in mobile browser");
   await page.locator(".auth-language-row .language-toggle").click();
-  await page.waitForFunction(() => document.querySelector(".login-form-heading h2")?.textContent === "Chaliye shuru karte hain!", null, { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector(".ab-login-form-header h2")?.textContent === "Wapas swagat hai", null, { timeout: 5000 });
   process.stdout.write("PASS English / Roman Hindi language switch\n");
   await page.locator(".auth-language-row .language-toggle").click();
-  await page.waitForFunction(() => document.querySelector(".login-form-heading h2")?.textContent === "Let's get started!", null, { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector(".ab-login-form-header h2")?.textContent === "Welcome back", null, { timeout: 5000 });
   process.stdout.write("PASS PWA manifest and service-worker browser support\n");
   await page.close();
 } finally {
