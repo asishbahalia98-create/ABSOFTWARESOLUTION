@@ -130,8 +130,7 @@ export default function AuthGate() {
         </div>
         <div className="oracle-hero-copy"><h1>Grow Your Business<br/>with Smart ERP</h1><p>One connected workspace for inventory, production, quality and dispatch.</p></div>
         <div className="oracle-hero-footer">© 2026 AB Software Solution</div>
-      </div>
-      <section className="oracle-login-side" aria-label="Secure ERP sign in">
+        <section className="oracle-login-side" aria-label="Secure ERP sign in">
         <div className="oracle-login-card">
           <div className="oracle-login-top"><div><span className="oracle-login-kicker">{setupMode ? "COMPANY ONBOARDING" : "AB SOFTWARE SOLUTION"}</span><h2>{setupMode ? "Create Admin Account" : "Login to ERP"}</h2></div><button type="button" className="language-toggle" onClick={toggleLanguage} aria-label="Switch application language">{currentLanguageLabel()}</button></div>
           <form onSubmit={setupMode ? createFirstAdmin : signIn} className="auth-form oracle-reference-form">
@@ -148,7 +147,8 @@ export default function AuthGate() {
           <div className="oracle-login-copyright">Protected company-wise access · Secure 8-hour session</div>
           <button className="login-switch-mode" type="button" onClick={()=>{setScreen(setupMode?"login":"create");setError("");setPassword("");setConfirmPassword("");}}>{setupMode ? "Already have an account? Sign in" : "First-time company setup? Create admin account"}</button>
         </div>
-      </section>
+        </section>
+      </div>
     </section>
   </main>;
 }
