@@ -1,4 +1,4 @@
-const CACHE_NAME = "ab-erp-shell-v2";
+const CACHE_NAME = "ab-erp-shell-v3";
 const SHELL = ["/", "/app-icon.svg", "/apple-touch-icon.png", "/manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -18,9 +18,10 @@ self.addEventListener("fetch", event => {
     return;
   }
   if (url.pathname.startsWith("/assets/")) {
-    event.respondWith(caches.match(request).then(cached => cached || fetch(request).then(response => {
+    // Prefer the latest deployed hashed bundle; only use cache when offline.
+    event.respondWith(fetch(request).then(response => {
       if (response.ok) caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone()));
       return response;
-    })));
+    }).catch(() => caches.match(request)));
   }
 });
