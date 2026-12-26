@@ -62,7 +62,29 @@ export default function DashboardWorkspace({token,companyName,userName,onNavigat
  const detailColumns=detail?.rows?.length?Object.keys(detail.rows[0]).filter(k=>detail.rows[0][k]===null||typeof detail.rows[0][k]!=="object").slice(0,8):[];
  return <div className="dashboard-live">
   <div className="dashboard-meta-card"><div className="dashboard-brand-lockup"><BrandLogo size={48}/><div><div className="eyebrow">AB SOFTWARE SOLUTION · MANAGEMENT CONTROL</div><h2>Command Center</h2><p>{companyName||"Company Workspace"} · {todayLabel} · Financial Year {financialYear}</p></div></div><div className="dashboard-meta-user"><span className="dashboard-meta-avatar">{String(userName||"U").trim().slice(0,1).toUpperCase()}</span><div><small>LOGGED-IN USER</small><b>{userName||"User"}</b><em>{lastUpdated?"Updated "+lastUpdated:"Live company data"}</em></div></div><div className="dashboard-meta-actions"><button className="outline-btn" onClick={()=>window.print()}><Download size={15}/> Print / Save PDF</button><button className="outline-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> {loading?"Updating…":"Refresh"}</button></div></div>
-  {error&&<div className="workspace-alert error"><AlertCircle size={16}/>{error}<button className="text-link" onClick={()=>onNavigate("Reports")}>Open reports</button></div>}
+  {data&&management&&<section className="oracle-dashboard-overview">
+    <div className="oracle-dashboard-title"><div><h2>Dashboard Overview</h2><p>Welcome, {userName} | {todayLabel}</p></div><div className="oracle-dashboard-filters"><span>{companyName}</span><span>{financialYear}</span></div></div>
+    <div className="oracle-dashboard-kpis">
+      <button className="oracle-kpi purchase" onClick={()=>showDetail("Pending Purchase Receipts",management.pendingPurchase)}><span className="oracle-kpi-icon">🛒</span><span><small>Purchase</small><strong>{management.pendingPurchase.length.toLocaleString("en-IN")}</strong><em>Pending PO receipts</em></span></button>
+      <button className="oracle-kpi sales" onClick={()=>showDetail("Top Customers by Sales",topSales)}><span className="oracle-kpi-icon">🛒</span><span><small>Sales</small><strong>{money(topSales.reduce((n:number,x:any)=>n+Number(x.sales_value||0),0))}</strong><em>Invoiced dispatch sales</em></span></button>
+      <button className="oracle-kpi stock" onClick={()=>showDetail("All Stock Value",stockRows)}><span className="oracle-kpi-icon">📦</span><span><small>Stock Value</small><strong>{money(totalValue)}</strong><em>Available approved stock</em></span></button>
+      <button className="oracle-kpi profit" onClick={()=>onNavigate("Finance & Accounts")}><span className="oracle-kpi-icon">📈</span><span><small>Profit</small><strong>—</strong><em>Not configured in current data</em></span></button>
+    </div>
+    <div className="oracle-dashboard-panels">
+      <section className="oracle-dashboard-panel oracle-trend"><div className="oracle-panel-heading"><h3>Monthly Trend</h3><span><i/> Planned <i/> Actual</span></div>
+        {monthly.length?<div className="oracle-trend-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={monthly} margin={{top:8,right:10,left:0,bottom:0}}><CartesianGrid strokeDasharray="3 5" vertical={false}/><XAxis dataKey="month" tick={{fontSize:10}} tickLine={false} axisLine={false}/><YAxis tick={{fontSize:9}} tickLine={false} axisLine={false}/><Tooltip/><Area type="monotone" dataKey="planned" name="Planned dispatch" stroke="#2879d7" fill="#2879d7" fillOpacity={0.10}/><Area type="monotone" dataKey="actual" name="Actual dispatch" stroke="#24b8a6" fill="#24b8a6" fillOpacity={0.10}/></AreaChart></ResponsiveContainer></div>:<div className="oracle-empty">Monthly trend will appear when plan and dispatch records are available.</div>}
+      </section>
+      <section className="oracle-dashboard-panel oracle-customers"><div className="oracle-panel-heading"><h3>Top Customers</h3><button onClick={()=>showDetail("Top Customers by Sales",topSales)}>View all</button></div>
+        {topSales.slice(0,5).map((customer:any,i:number)=><div className="oracle-customer-row" key={customer.customer_code||i}><b>{i+1}</b><span>{customer.customer_name}</span><strong>{money(Number(customer.sales_value||0))}</strong></div>)}
+        {!topSales.length&&<div className="oracle-empty">No invoiced sales yet.</div>}
+      </section>
+      <section className="oracle-dashboard-panel oracle-quick"><div className="oracle-panel-heading"><h3>Quick Actions</h3></div>
+        <button onClick={()=>onNavigate("Purchase Orders")}>New PO</button><button onClick={()=>onNavigate("Purchase")}>New GRN</button><button onClick={()=>onNavigate("Production")}>New Production</button><button onClick={()=>onNavigate("Dispatch & POD")}>New Dispatch</button>
+      </section>
+    </div>
+    <div className="oracle-dashboard-secondary"><button onClick={()=>showDetail("Pending Approvals",management.pendingApprovals)}>Pending Approvals: {management.pendingApprovals.length}</button><button onClick={()=>showDetail("Production Delay",management.productionDelay??[])}>Production Delay: {(management.productionDelay??[]).length}</button><button onClick={()=>showDetail("Machine Downtime",management.machineDowntime??[])}>Machine Downtime: {(management.machineDowntime??[]).length}</button><button onClick={()=>showDetail("Rework Pending",management.reworkPending??[])}>Rework Pending: {(management.reworkPending??[]).length}</button></div>
+  </section>}
+    {error&&<div className="workspace-alert error"><AlertCircle size={16}/>{error}<button className="text-link" onClick={()=>onNavigate("Reports")}>Open reports</button></div>}
   {!data&&!error&&<div className="workspace-empty">Loading company dashboard…</div>}
   {data&&<>
    <div className="kpi-grid dashboard-stock-kpis">
