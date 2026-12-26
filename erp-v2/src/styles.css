@@ -1810,3 +1810,6 @@ html,body{background:#f1f6fd!important;color:#203650!important}
 .ab-design2-login .oracle-login-submit{height:38px!important;border-radius:5px!important}
 .ab-design2-login .oracle-login-copyright{margin-top:12px!important;padding-top:10px!important}
 @media(max-width:760px){.ab-design2-login .oracle-login-hero{min-height:100vh!important;padding:22px 18px!important}.ab-design2-login .oracle-login-side{top:auto!important;right:14px!important;bottom:24px!important;transform:none!important;width:min(350px,calc(100% - 28px))!important}.ab-design2-login .oracle-hero-copy{left:18px!important;top:100px!important;bottom:auto!important;max-width:190px!important}.ab-design2-login .oracle-factory-main{width:75%!important;right:-6%!important;bottom:12%!important;height:38%!important}.ab-design2-login .oracle-factory-wing{bottom:12%!important}.ab-design2-login .oracle-hero-footer{display:none!important}}
+
+/* Prevent decorative campus scene from extending beyond narrow Android viewport */
+@media(max-width:400px){.ab-design2-login .oracle-factory-main{right:0!important;width:75%!important;left:auto!important}}
