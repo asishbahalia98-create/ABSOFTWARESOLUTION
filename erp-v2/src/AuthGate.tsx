@@ -144,7 +144,7 @@ export default function AuthGate() {
               <path d="M490 255 L820 280 M490 340 L820 350"/>
             </g>
             <path d="M70 480 L855 435 L900 520 H0Z" fill="#b8d3d6" opacity=".8"/>
-            <g fill="#367d5a"><circle cx="75" cy="395" r="50"/><circle cx="125" cy="405" r="40"/><circle cx="850" cy="375" r="54/><circle cx="790" cy="390" r="38"/></g>
+            <g fill="#367d5a"><circle cx="75" cy="395" r="50"/><circle cx="125" cy="405" r="40"/><circle cx="850" cy="375" r="54"/><circle cx="790" cy="390" r="38"/></g>
             <g fill="#eaf7ff" opacity=".65"><rect x="130" y="260" width="45" height="48"/><rect x="225" y="245" width="45" height="48"/><rect x="320" y="228" width="45" height="48"/><rect x="515" y="215" width="40" height="35"/><rect x="610" y="228" width="40" height="35"/><rect x="705" y="242" width="40" height="35"/></g>
           </svg>
         </div>
