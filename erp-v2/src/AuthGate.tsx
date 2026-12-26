@@ -117,7 +117,7 @@ export default function AuthGate() {
 
   if (session) return <App allowedModules={modules} onLogout={signOut} userName={session.fullName} companyName={session.companyName} token={session.token} />;
 
-  return <main className={"auth-screen ab-auth-screen screen-" + screen + " ab-enterprise-login"}>
+  return <main className={"auth-screen ab-auth-screen screen-" + screen + " ab-enterprise-login ab-design7-login"}>
     <div className="ab-login-grid-overlay" aria-hidden="true"/>
     <section className="ab-login-split-container">
       <div className="ab-login-left-panel">
