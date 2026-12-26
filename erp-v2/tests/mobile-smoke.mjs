@@ -37,10 +37,10 @@ try {
   if (!sw) throw new Error("Service worker API unavailable in mobile browser context");
   const registrations = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length);
   if (registrations < 1) throw new Error("ERP service worker did not register in mobile browser");
-  await page.locator(".oracle-login-top .language-toggle").click();
+  await Promise.all([page.waitForNavigation({ waitUntil: "load" }), page.locator(".oracle-login-top .language-toggle").click()]);
   await page.waitForFunction(() => document.documentElement.lang === "hi-Latn", null, { timeout: 5000 });
   process.stdout.write("PASS English / Roman Hindi language switch\n");
-  await page.locator(".oracle-login-top .language-toggle").click();
+  await Promise.all([page.waitForNavigation({ waitUntil: "load" }), page.locator(".oracle-login-top .language-toggle").click()]);
   await page.waitForFunction(() => document.documentElement.lang === "en", null, { timeout: 5000 });
   process.stdout.write("PASS PWA manifest and service-worker browser support\n");
   await page.close();
