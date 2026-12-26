@@ -127,7 +127,7 @@ export default function AuthGate() {
           <div className="oracle-factory-wing"><div className="oracle-factory-windows">{Array.from({length:8},(_,i)=><i key={i}/>)}</div></div>
           <div className="oracle-factory-main"><div className="oracle-factory-windows">{Array.from({length:18},(_,i)=><i key={i}/>)}</div></div>
           <div className="oracle-factory-trees"><i/><i/><i/><i/></div>
-        </div></div>
+        </div>
         <div className="oracle-hero-copy"><h1>Grow Your Business<br/>with Smart ERP</h1><p>One connected workspace for inventory, production, quality and dispatch.</p></div>
         <div className="oracle-hero-footer">© 2026 AB Software Solution</div>
       </div>
