@@ -1630,3 +1630,10 @@ html,body{background:#f4f7fb!important;color:#24364d!important}
 .ab-design2-app .dashboard-stock-kpis,.ab-design2-app .dashboard-daily-kpis{display:none}
 @media(max-width:1050px){.oracle-dashboard-panels{grid-template-columns:minmax(0,1.6fr) minmax(220px,1fr)}.oracle-quick{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr)}}
 @media(max-width:760px){.oracle-login-layout{grid-template-columns:1fr}.oracle-login-hero{min-height:240px;padding:22px 7%}.oracle-hero-brand .ab-brand-lockup{width:52px!important;height:48px!important}.oracle-hero-brand strong{font-size:14px}.oracle-hero-copy{margin:35px 0 10px}.oracle-hero-copy h1{font-size:26px}.oracle-hero-copy p{font-size:12px;max-width:300px}.oracle-hero-building{right:-12%;bottom:-3%;width:60%;height:65%;opacity:.5}.oracle-hero-footer{display:none}.oracle-login-side{padding:18px 12px}.oracle-login-card{padding:22px 20px}.ab-design2-app .sidebar{width:270px}.ab-design2-app .main-area{margin-left:0;width:100%}.ab-design2-app .content{padding:14px 12px}.oracle-dashboard-title{align-items:flex-start;flex-direction:column}.oracle-dashboard-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.oracle-kpi{padding:10px;gap:8px}.oracle-kpi-icon{width:32px;height:32px;font-size:18px}.oracle-kpi strong{font-size:14px}.oracle-dashboard-panels{grid-template-columns:1fr}.oracle-quick{grid-column:auto;display:flex}.oracle-quick button{height:38px}.oracle-trend-chart{height:180px}.oracle-customer-row{font-size:11px}}
+
+.oracle-topbar-heading{display:flex;flex-direction:column;gap:3px;min-width:0}
+.oracle-topbar-heading b{font-size:14px;color:#173d70;font-weight:750}
+.oracle-topbar-heading small{font-size:9px;color:#8192a8}
+.oracle-topbar-company{font-size:10px;color:#315c89;background:#f3f8fe;border:1px solid #dce8f5;border-radius:5px;padding:7px 9px;white-space:nowrap}
+.ab-design2-app .top-actions{gap:10px}
+@media(max-width:760px){.oracle-topbar-heading b{font-size:12px}.oracle-topbar-heading small{font-size:8px}.oracle-topbar-company{display:none}.ab-design2-app .top-actions{gap:6px}.ab-design2-app .top-actions .outline-btn{padding:0 7px;font-size:9px}}
