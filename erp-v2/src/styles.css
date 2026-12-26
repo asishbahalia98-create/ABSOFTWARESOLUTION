@@ -1438,3 +1438,109 @@ input,select,textarea{font-size:16px!important}
 @media(prefers-reduced-motion:reduce){
  .ab-design7-app .dashboard-live .control-tile{transition:none!important}
 }
+
+
+/* DESIGN 2 — Modern Business / Oracle-inspired clean enterprise theme */
+:root{color-scheme:light;--ab-bg:#f4f7fb;--ab-panel:#fff;--ab-line:#e5ebf3;--ab-blue:#2468c5;--ab-cyan:#2b8edb;--ab-text:#24364d;--ab-muted:#77869b}
+html,body{background:#f4f7fb!important;color:#24364d!important}
+.ab-design2-app{color:#24364d!important;background:#f4f7fb!important;min-height:100vh}
+.ab-design2-app:before{display:none!important}
+.ab-design2-app .sidebar{background:#fff!important;border-right:1px solid #e5ebf3!important;box-shadow:4px 0 18px rgba(28,55,90,.035)!important;backdrop-filter:none!important}
+.ab-design2-app .brand strong{color:#20334d!important}.ab-design2-app .brand span{color:#8291a5!important}
+.ab-design2-app .company-switch{background:#f7f9fc!important;border:1px solid #e7edf5!important;color:#34465e!important}
+.ab-design2-app .company-switch b,.ab-design2-app .profile b{color:#273b55!important}
+.ab-design2-app .company-switch small,.ab-design2-app .profile small{color:#8795a8!important}
+.ab-design2-app .nav-search{background:#fafbfd!important;border-color:#e8edf4!important}
+.ab-design2-app .nav-search input{color:#34465e!important}.ab-design2-app .nav-search input::placeholder{color:#98a4b4!important}
+.ab-design2-app .nav-group p{color:#98a5b6!important}
+.ab-design2-app .nav-item{color:#64748b!important;border:1px solid transparent}
+.ab-design2-app .nav-item:hover{background:#f4f7fb!important;color:#2d5f9f!important}
+.ab-design2-app .nav-item.selected{background:#eaf2ff!important;color:#2468c5!important;border-color:#dce9fb!important;box-shadow:inset 3px 0 #3278d4!important}
+.ab-design2-app .help-card{background:#f5f8fd!important;border-color:#e7edf5!important}
+.ab-design2-app .help-card b{color:#34465e!important}.ab-design2-app .help-card span{color:#8492a5!important}
+.ab-design2-app .profile{border-color:#e9eef4!important}
+.ab-design2-app .topbar{background:#fff!important;border-bottom:1px solid #e5ebf3!important;color:#34465e!important;backdrop-filter:none!important}
+.ab-design2-app .crumb{color:#95a1b1!important}.ab-design2-app .crumb b{color:#34465e!important}
+.ab-design2-app .search-global{background:#fafbfd!important;border-color:#e7edf4!important}
+.ab-design2-app .search-global input{color:#34465e!important}.ab-design2-app .search-global input::placeholder{color:#98a4b4!important}
+.ab-design2-app .content{max-width:1660px!important}
+.ab-design2-app .page-heading h1{color:#20334d!important}
+.ab-design2-app .page-heading p{color:#8492a5!important}
+.ab-design2-app .page-heading .eyebrow{color:#3478d4!important}
+.ab-design2-app .outline-btn{background:#fff!important;color:#52647c!important;border-color:#dfe7f0!important;box-shadow:none!important}
+.ab-design2-app .outline-btn:hover{background:#f5f9ff!important;border-color:#bcd2ef!important;color:#245fa8!important}
+.ab-design2-app .primary-btn{background:#286fc8!important;border-color:#286fc8!important;color:#fff!important;box-shadow:0 4px 10px rgba(40,111,200,.16)!important}
+.ab-design2-app .dashboard-live .dashboard-meta-card,
+.ab-design2-app .dashboard-live .kpi-card,
+.ab-design2-app .dashboard-live>.panel,
+.ab-design2-app .dashboard-live .chart-grid>.panel,
+.ab-design2-app .dashboard-live .lower-grid>.panel{
+  background:#fff!important;border:1px solid #e5ebf3!important;border-radius:13px!important;
+  box-shadow:0 5px 18px rgba(27,55,88,.045)!important;backdrop-filter:none!important;
+}
+.ab-design2-app .dashboard-live .dashboard-meta-card{color:#263b55!important}
+.ab-design2-app .dashboard-live .panel-head h3,
+.ab-design2-app .dashboard-live .kpi-top,
+.ab-design2-app .dashboard-live .kpi-value{color:#263b55!important}
+.ab-design2-app .dashboard-live .panel-head p,
+.ab-design2-app .dashboard-live .workspace-footnote{color:#8492a5!important}
+.ab-design2-app .dashboard-live .control-tile{background:#f8fbff!important;border:1px solid #e5edf7!important;box-shadow:none!important;color:#34465e!important}
+.ab-design2-app .dashboard-live .control-tile:hover{border-color:#bcd2ef!important;transform:translateY(-1px)}
+.ab-design2-app .dashboard-live .dashboard-quick-action,
+.ab-design2-app .dashboard-live .dashboard-alert-tile{background:#f8fafd!important;border:1px solid #e7edf5!important;color:#40536d!important}
+.ab-design2-app .dashboard-live .dashboard-quick-action span{color:#3478d4!important}
+.ab-design2-app .dashboard-live .panel table th{background:#f7f9fc!important;color:#8290a3!important}
+.ab-design2-app .dashboard-live .panel table td{background:#fff!important;color:#52647c!important;border-color:#edf1f6!important}
+.ab-design2-app .dashboard-live .panel table td b{color:#2d4059!important}
+.ab-design2-app .dashboard-live .recharts-cartesian-grid line{stroke:#e9eef5!important}
+.ab-design2-app .dashboard-live .recharts-cartesian-axis-tick-value{fill:#8391a4!important}
+.ab-design2-app .dashboard-live .recharts-legend-item-text{color:#64748b!important}
+.ab-design2-app footer{color:#9aa6b5!important}
+.ab-design2-app .workspace-form,.ab-design2-app .workspace-tabs{background:#f7f9fc!important;border-color:#e6ecf3!important}
+.ab-design2-app .workspace-table{border-color:#e5ebf3!important}
+.ab-design2-app .workspace-table th{background:#f7f9fc!important;color:#718198!important}
+.ab-design2-app .workspace-table td{color:#52647c!important;border-color:#edf1f6!important}
+.ab-design2-app .workspace-table td b{color:#263b55!important}
+.ab-design2-app .global-search-results{background:#fff!important;border-color:#e5ebf3!important}
+@media(max-width:760px){.ab-design2-app .sidebar{box-shadow:18px 0 45px rgba(25,48,78,.16)!important}.ab-design2-app .topbar{background:#fff!important}}
+/* Login page: clean white-and-blue business split layout */
+.ab-design2-login{background:linear-gradient(135deg,#edf4fc 0%,#f8fbff 52%,#eaf2fb 100%)!important;color:#263b55!important}
+.ab-design2-login .ab-login-grid-overlay{opacity:.32;background-size:38px 38px;background-image:linear-gradient(rgba(52,120,212,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(52,120,212,.055) 1px,transparent 1px)}
+.ab-design2-login .ab-login-split-container{max-width:1240px;min-height:650px;grid-template-columns:minmax(0,1.12fr) minmax(390px,.88fr);border:1px solid #e1e9f3;border-radius:24px;background:#fff;box-shadow:0 24px 70px rgba(34,65,104,.12);overflow:hidden}
+.ab-design2-login .ab-login-left-panel{border-right:1px solid #e5edf6;background:linear-gradient(145deg,#f7faff,#edf4fc);position:relative;overflow:hidden}
+.ab-design2-login .ab-login-left-panel:after{content:"";position:absolute;right:-135px;bottom:-190px;width:410px;height:410px;border-radius:50%;border:1px solid rgba(52,120,212,.12);box-shadow:0 0 0 28px rgba(52,120,212,.035),0 0 0 62px rgba(52,120,212,.025);pointer-events:none}
+.ab-design2-login .ab-login-badge{border:1px solid #d8e7f8;background:#eaf3ff;color:#2869b8}
+.ab-design2-login .ab-login-live-dot{background:#24a27e;box-shadow:0 0 8px rgba(36,162,126,.25)}
+.ab-design2-login .ab-login-hero-copy h1{color:#203753;font-size:clamp(36px,4.1vw,54px);letter-spacing:-1.8px}
+.ab-design2-login .ab-login-hero-copy h1 span{background:linear-gradient(90deg,#2468c5,#2695ce);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.ab-design2-login .ab-login-hero-copy p{color:#708199}
+.ab-design2-login .ab-login-mini-card{border:1px solid #e0e9f3;border-radius:13px;background:rgba(255,255,255,.9);box-shadow:0 6px 18px rgba(31,66,108,.045);backdrop-filter:none}
+.ab-design2-login .ab-login-mini-icon{background:#eaf2ff;border-color:#dbe8fa;color:#3478d4}
+.ab-design2-login .ab-login-mini-label{color:#3478d4}
+.ab-design2-login .ab-login-mini-value{color:#2b405b}
+.ab-design2-login .ab-login-mini-sub{color:#8291a5}
+.ab-design2-login .ab-login-left-footer{color:#8c9aab}
+.ab-design2-login .ab-login-right-panel{background:#fff;backdrop-filter:none}
+.ab-design2-login .ab-login-brand-wrap .ab-brand-lockup{border:1px solid #e1eaf5;border-radius:17px;background:#f5f9ff;box-shadow:0 7px 20px rgba(38,89,148,.08);filter:none}
+.ab-design2-login .ab-login-brand-title{color:#243b59}
+.ab-design2-login .ab-login-brand-sub{color:#3478d4}
+.ab-design2-login .ab-login-form-kicker{color:#3478d4}
+.ab-design2-login .ab-login-form-header h2{color:#263b55}
+.ab-design2-login .ab-login-form-header p{color:#8190a3}
+.ab-design2-login .ab-enterprise-auth-form>label{color:#52647c}
+.ab-design2-login .ab-enterprise-auth-form input:not([type=checkbox]){border:1px solid #dce5ef;border-radius:9px;background:#fff;color:#263b55;box-shadow:none}
+.ab-design2-login .ab-enterprise-auth-form input:not([type=checkbox])::placeholder{color:#a0aaba}
+.ab-design2-login .ab-enterprise-auth-form input:not([type=checkbox]):focus{border-color:#6b9bd7;box-shadow:0 0 0 3px rgba(52,120,212,.12)}
+.ab-design2-login .ab-enterprise-login .password-visibility{color:#718198}
+.ab-design2-login .ab-enterprise-login .login-options .remember-option{color:#718198}
+.ab-design2-login .ab-enterprise-login .forgot-password-link,.ab-design2-login .ab-enterprise-login .login-switch-mode{color:#286fc8}
+.ab-design2-login .ab-enterprise-login .saved-company-code{background:#f3f8ff;border-color:#dce9f8;color:#61748d}
+.ab-design2-login .ab-enterprise-login .saved-company-code b{color:#2c4565}
+.ab-design2-login .ab-enterprise-login .login-reference-submit{background:#286fc8;color:#fff;box-shadow:0 7px 18px rgba(40,111,200,.2);border:0}
+.ab-design2-login .ab-enterprise-login .login-reference-submit:hover:not(:disabled){background:#205fae;box-shadow:0 10px 22px rgba(40,111,200,.25)}
+.ab-design2-login .ab-enterprise-login .auth-error{background:#fff1f1;border:1px solid #f3d0d0;color:#a33c42}
+.ab-design2-login .ab-login-security-note{color:#8291a5}
+.ab-design2-login .ab-login-security-note svg{color:#249a79}
+.ab-design2-login .ab-enterprise-login .login-reset-note{color:#8795a8!important}
+.ab-design2-login .ab-login-mobile-footer{color:#9aa6b5}
+@media(max-width:700px){.ab-design2-login .ab-login-split-container{border-radius:18px}.ab-design2-login .ab-login-left-panel{border-bottom:1px solid #e5edf6}.ab-design2-login .ab-login-right-panel{background:#fff}.ab-design2-login .ab-login-hero-copy h1{font-size:30px}}
