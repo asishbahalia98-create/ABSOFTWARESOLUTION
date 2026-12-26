@@ -1637,3 +1637,71 @@ html,body{background:#f4f7fb!important;color:#24364d!important}
 .oracle-topbar-company{font-size:10px;color:#315c89;background:#f3f8fe;border:1px solid #dce8f5;border-radius:5px;padding:7px 9px;white-space:nowrap}
 .ab-design2-app .top-actions{gap:10px}
 @media(max-width:760px){.oracle-topbar-heading b{font-size:12px}.oracle-topbar-heading small{font-size:8px}.oracle-topbar-company{display:none}.ab-design2-app .top-actions{gap:6px}.ab-design2-app .top-actions .outline-btn{padding:0 7px;font-size:9px}}
+
+/* Design 2 legibility and login reference refinements */
+.ab-design2-app,.ab-design2-app *{text-shadow:none}
+.ab-design2-app{color:#20334d!important}
+.ab-design2-app h1,.ab-design2-app h2,.ab-design2-app h3,.ab-design2-app h4,
+.ab-design2-app .page-title,.ab-design2-app .section-title,.ab-design2-app .card-title{color:#17385f!important}
+.ab-design2-app p,.ab-design2-app small,.ab-design2-app .muted,.ab-design2-app .helper-text,
+.ab-design2-app .field-hint,.ab-design2-app .description{color:#536780}
+.ab-design2-app label,.ab-design2-app .form-label,.ab-design2-app th{color:#3e536e!important}
+.ab-design2-app input,.ab-design2-app select,.ab-design2-app textarea,
+.ab-design2-app input[type="date"],.ab-design2-app input[type="number"],
+.ab-design2-app input[type="email"],.ab-design2-app input[type="password"]{
+ color:#203650!important;background:#fff!important;border-color:#cbd8e7!important;
+}
+.ab-design2-app input::placeholder,.ab-design2-app textarea::placeholder{color:#8493a7!important;opacity:1}
+.ab-design2-app select option{color:#203650!important;background:#fff!important}
+.ab-design2-app button{color:inherit}
+.ab-design2-app button.primary-btn,.ab-design2-app button.auth-submit,
+.ab-design2-app .oracle-quick button,.ab-design2-app .nav-item.selected,
+.ab-design2-app .primary-action,.ab-design2-app button[type="submit"]{color:#fff!important}
+.ab-design2-app .nav-item{color:#304b6b!important}
+.ab-design2-app .nav-item.selected *{color:#fff!important}
+.ab-design2-app .topbar,.ab-design2-app .topbar *{color:#294563}
+.ab-design2-app .topbar button{color:#294563!important}
+.ab-design2-app .topbar .oracle-topbar-heading b{color:#173d70!important}
+.ab-design2-app .topbar .oracle-topbar-heading small{color:#536b86!important}
+.ab-design2-app .workspace-table th,.ab-design2-app table th{color:#3d5674!important;background:#f1f6fc!important}
+.ab-design2-app .workspace-table td,.ab-design2-app table td{color:#344b66!important}
+.ab-design2-app .workspace-table td strong,.ab-design2-app table td strong,
+.ab-design2-app .workspace-table td b,.ab-design2-app table td b{color:#1e3e62!important}
+.ab-design2-app .oracle-dashboard-title p,.ab-design2-app .oracle-dashboard-filters span,
+.ab-design2-app .oracle-kpi small,.ab-design2-app .oracle-customer-row span,
+.ab-design2-app .oracle-panel-heading span{color:#526a86!important}
+.ab-design2-app .oracle-kpi strong,.ab-design2-app .oracle-customer-row strong,
+.ab-design2-app .oracle-panel-heading h3{color:#173d70!important}
+.ab-design2-app .oracle-kpi em{color:#16764f!important}
+.ab-design2-app .oracle-empty{color:#5e7189!important}
+.ab-design2-app .oracle-dashboard-secondary button{color:#294968!important}
+.ab-design2-app .oracle-panel-heading button{color:#155da8!important}
+.ab-design2-app .dashboard-alert-tile,.ab-design2-app .dashboard-quick-action,
+.ab-design2-app .control-tile{color:#304b68!important}
+.ab-design2-app .dashboard-alert-tile *,.ab-design2-app .dashboard-quick-action *{color:inherit}
+.ab-design2-app .status-badge,.ab-design2-app .badge{font-weight:650}
+.ab-design2-app .modal,.ab-design2-app .popover,.ab-design2-app .dropdown-menu{background:#fff!important;color:#263d58!important;border-color:#d8e3ef!important}
+.ab-design2-app .modal label,.ab-design2-app .popover label,.ab-design2-app .dropdown-menu *{color:#344d69}
+.ab-design2-app .oracle-dashboard-panel{color:#263d58}
+.ab-design2-app .oracle-factory-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.92);opacity:.98}
+.oracle-login-hero{isolation:isolate;background:linear-gradient(120deg,#dcefff 0%,#b7dcfa 55%,#eaf6ff 100%)!important}
+.oracle-login-hero:before{z-index:1}
+.oracle-hero-brand,.oracle-hero-copy,.oracle-hero-footer{z-index:3}
+.oracle-hero-building{z-index:0;right:-2%;bottom:8%;width:79%;height:58%;opacity:1}
+.oracle-hero-copy{max-width:330px;margin-bottom:25%;padding:12px 15px 12px 0;background:linear-gradient(90deg,rgba(231,244,255,.9),rgba(231,244,255,0));}
+.oracle-hero-copy h1{font-size:clamp(28px,3.1vw,42px)!important;color:#103d78!important}
+.oracle-hero-copy p{font-size:13px!important;color:#254f7d!important;font-weight:550}
+.oracle-login-side{position:relative;z-index:4;background:linear-gradient(135deg,rgba(239,247,255,.96),rgba(255,255,255,.98))!important}
+.oracle-login-card{color:#263d58!important}
+.oracle-login-card *{text-shadow:none!important}
+.oracle-login-card h2,.oracle-login-card label,.oracle-login-card strong{color:#233b59!important}
+.oracle-login-card .oracle-login-kicker,.oracle-login-card .forgot-password-link,
+.oracle-login-card .login-switch-mode,.oracle-login-card .text-link{color:#145fae!important}
+.oracle-login-card input{color:#203650!important;background:#fff!important;border:1px solid #c9d8e9!important}
+.oracle-login-card input::placeholder{color:#8595aa!important;opacity:1}
+.oracle-login-card .remember-option span{color:#405873!important}
+.oracle-login-card .oracle-login-submit{color:#fff!important;background:#126bd5!important}
+.oracle-login-card .oracle-login-copyright{color:#657991!important}
+.oracle-login-card .saved-company-code{color:#405873!important}
+.oracle-login-card .language-toggle{color:#175fae!important;background:#edf5ff!important;border:1px solid #d5e5f7!important}
+@media(max-width:760px){.oracle-hero-building{width:70%;height:48%;right:-12%;bottom:5%}.oracle-hero-copy{margin-bottom:0}.oracle-login-hero{overflow:hidden}}
