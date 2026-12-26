@@ -111,7 +111,7 @@ export default function App({ allowedModules, onLogout, userName, companyName, t
   const filtered = useMemo(() => visibleModules.filter(m => m.label.toLowerCase().includes(search.toLowerCase())), [search, allowedModules.join("|")]);
 
   return (
-    <div className="app-shell">
+    <div className="app-shell ab-design7-app">
       <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
         <div className="brand">
           <BrandLogo size={42} className="brand-mark-svg"/>
