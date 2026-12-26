@@ -122,32 +122,12 @@ export default function AuthGate() {
       <div className="oracle-login-hero">
         <div className="oracle-hero-brand"><BrandLogo size={78}/><div><strong>AB SOFTWARE SOLUTION</strong><span>ENTERPRISE RESOURCE PLANNING</span></div></div>
         <div className="oracle-hero-building" aria-hidden="true">
-          <svg className="oracle-factory-art" viewBox="0 0 900 520" role="presentation">
-            <defs>
-              <linearGradient id="sky" x2="0" y2="1"><stop stopColor="#9bcdf5"/><stop offset="1" stopColor="#e7f4ff"/></linearGradient>
-              <linearGradient id="glass" x2="1" y2="1"><stop stopColor="#183f68"/><stop offset=".45" stopColor="#397eae"/><stop offset="1" stopColor="#b6d8ef"/></linearGradient>
-              <linearGradient id="roof" x2="0" y2="1"><stop stopColor="#f9fdff"/><stop offset="1" stopColor="#aac9e2"/></linearGradient>
-              <linearGradient id="grass" x2="0" y2="1"><stop stopColor="#78a98a"/><stop offset="1" stopColor="#d6e9d8"/></linearGradient>
-            </defs>
-            <rect width="900" height="520" fill="url(#sky)"/>
-            <circle cx="730" cy="95" r="56" fill="#fff" opacity=".42"/>
-            <path d="M0 340 Q180 300 360 340 T900 320 V520 H0Z" fill="url(#grass)"/>
-            <path d="M0 405 L900 365 V520 H0Z" fill="#d7e7e8"/>
-            <path d="M105 210 L490 145 L490 445 L105 480Z" fill="url(#glass)" stroke="#e8f6ff" strokeWidth="8"/>
-            <path d="M105 210 L490 145 L490 180 L105 247Z" fill="url(#roof)"/>
-            <path d="M490 145 L820 190 L820 420 L490 445Z" fill="#d7eafa" stroke="#f8fcff" strokeWidth="8"/>
-            <path d="M490 145 L820 190 L820 220 L490 178Z" fill="#f8fcff"/>
-            <g stroke="#d8efff" strokeWidth="8" opacity=".95">
-              <path d="M195 195 V472 M290 178 V463 M390 162 V454"/>
-              <path d="M105 300 L490 235 M105 380 L490 315 M105 450 L490 395"/>
-              <path d="M575 158 V438 M670 171 V430 M755 183 V424"/>
-              <path d="M490 255 L820 280 M490 340 L820 350"/>
-            </g>
-            <path d="M70 480 L855 435 L900 520 H0Z" fill="#b8d3d6" opacity=".8"/>
-            <g fill="#367d5a"><circle cx="75" cy="395" r="50"/><circle cx="125" cy="405" r="40"/><circle cx="850" cy="375" r="54"/><circle cx="790" cy="390" r="38"/></g>
-            <g fill="#eaf7ff" opacity=".65"><rect x="130" y="260" width="45" height="48"/><rect x="225" y="245" width="45" height="48"/><rect x="320" y="228" width="45" height="48"/><rect x="515" y="215" width="40" height="35"/><rect x="610" y="228" width="40" height="35"/><rect x="705" y="242" width="40" height="35"/></g>
-          </svg>
-        </div>
+          <div className="oracle-factory-sky"/>
+          <div className="oracle-factory-ground"/>
+          <div className="oracle-factory-wing"><div className="oracle-factory-windows">{Array.from({length:8},(_,i)=><i key={i}/>)}</div></div>
+          <div className="oracle-factory-main"><div className="oracle-factory-windows">{Array.from({length:18},(_,i)=><i key={i}/>)}</div></div>
+          <div className="oracle-factory-trees"><i/><i/><i/><i/></div>
+        </div></div>
         <div className="oracle-hero-copy"><h1>Grow Your Business<br/>with Smart ERP</h1><p>One connected workspace for inventory, production, quality and dispatch.</p></div>
         <div className="oracle-hero-footer">© 2026 AB Software Solution</div>
       </div>
