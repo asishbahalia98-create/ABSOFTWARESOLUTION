@@ -1782,3 +1782,31 @@ html,body{background:#f1f6fd!important;color:#203650!important}
 .ab-design2-login .oracle-login-card .forgot-password-link,.ab-design2-login .oracle-login-card .login-switch-mode,.ab-design2-login .oracle-login-card .text-link{color:#1268c7!important}
 .ab-design2-login .oracle-login-card .language-toggle{color:#175fae!important;background:#edf5ff!important;border:1px solid #d5e5f7!important}
 @media(max-width:760px){.ab-design2-login .oracle-login-layout{grid-template-columns:1fr!important}.ab-design2-login .oracle-login-hero{min-height:310px!important;padding:22px 6%!important}.ab-design2-login .oracle-hero-building{width:72%!important;height:53%!important;right:-9%!important;bottom:4%!important}.ab-design2-login .oracle-hero-copy{max-width:220px!important;margin:25px 0 0!important}.ab-design2-login .oracle-hero-copy h1{font-size:24px!important}.ab-design2-login .oracle-login-side{padding:18px 12px!important}.ab-design2-login .oracle-login-card{padding:22px 20px!important}}
+
+
+/* Reference composition: login card overlays the campus scene, not a separate split panel */
+.ab-design2-login .oracle-login-layout{display:block!important;position:relative!important;min-height:100vh!important;background:#dceeff!important}
+.ab-design2-login .oracle-login-hero{position:relative!important;min-height:100vh!important;width:100%!important;padding:32px 4.5%!important;display:flex!important;flex-direction:column!important;justify-content:flex-start!important;overflow:hidden!important;background:linear-gradient(115deg,#dcefff 0%,#b8dcf8 52%,#eaf6ff 100%)!important}
+.ab-design2-login .oracle-login-hero:before{content:""!important;position:absolute!important;inset:0!important;z-index:0!important;background:linear-gradient(90deg,rgba(231,244,255,.86) 0%,rgba(231,244,255,.34) 38%,rgba(231,244,255,.04) 72%)!important}
+.ab-design2-login .oracle-hero-brand{position:relative!important;z-index:3!important;align-self:flex-start!important}
+.ab-design2-login .oracle-hero-building{position:absolute!important;z-index:1!important;left:0!important;right:0!important;bottom:0!important;width:100%!important;height:100%!important;opacity:1!important;pointer-events:none!important}
+.ab-design2-login .oracle-factory-sky{background:linear-gradient(180deg,#77b7ee 0%,#d8edfc 72%,#c4dfef 100%)!important}
+.ab-design2-login .oracle-factory-ground{height:23%!important;background:linear-gradient(180deg,#b7d8c0,#76a17b 55%,#dce9d8)!important}
+.ab-design2-login .oracle-factory-main{right:8%!important;bottom:17%!important;width:61%!important;height:52%!important;transform:none!important;clip-path:polygon(0 10%,100% 0,100% 100%,0 100%)!important;border:5px solid #f3faff!important;background:linear-gradient(90deg,#1c4269 0%,#47799e 48%,#dcecf8 49%,#c4dced 100%)!important;box-shadow:none!important}
+.ab-design2-login .oracle-factory-wing{right:65%!important;bottom:17%!important;width:22%!important;height:34%!important;clip-path:polygon(0 0,100% 15%,100% 100%,0 100%)!important;border:4px solid #f3faff!important;box-shadow:none!important}
+.ab-design2-login .oracle-factory-windows{gap:6px!important}
+.ab-design2-login .oracle-factory-windows i{background:linear-gradient(135deg,#e9f7ff,#8fb8d7)!important;border:2px solid #eff8ff!important;box-shadow:none!important}
+.ab-design2-login .oracle-factory-trees{z-index:2!important;bottom:15%!important}
+.ab-design2-login .oracle-hero-copy{position:absolute!important;z-index:3!important;left:4.5%!important;bottom:12%!important;max-width:270px!important;margin:0!important;padding:0!important;background:none!important;text-shadow:none!important}
+.ab-design2-login .oracle-hero-copy h1{font-size:clamp(24px,2.6vw,36px)!important;color:#123d79!important}
+.ab-design2-login .oracle-hero-copy p{font-size:12px!important;color:#254f7d!important}
+.ab-design2-login .oracle-hero-footer{position:absolute!important;z-index:3!important;left:4.5%!important;bottom:3%!important}
+.ab-design2-login .oracle-login-side{position:absolute!important;z-index:5!important;top:50%!important;right:5%!important;transform:translateY(-50%)!important;width:min(365px,34vw)!important;padding:0!important;background:transparent!important;display:block!important}
+.ab-design2-login .oracle-login-card{width:100%!important;background:#fff!important;border:1px solid #d7e4f2!important;border-radius:8px!important;padding:22px 24px!important;box-shadow:0 8px 24px rgba(25,67,109,.18)!important}
+.ab-design2-login .oracle-login-top{margin-bottom:16px!important}
+.ab-design2-login .oracle-login-top h2{font-size:19px!important}
+.ab-design2-login .oracle-login-card .auth-form{gap:10px!important}
+.ab-design2-login .oracle-login-card .auth-form input{height:36px!important;border-radius:5px!important}
+.ab-design2-login .oracle-login-submit{height:38px!important;border-radius:5px!important}
+.ab-design2-login .oracle-login-copyright{margin-top:12px!important;padding-top:10px!important}
+@media(max-width:760px){.ab-design2-login .oracle-login-hero{min-height:100vh!important;padding:22px 18px!important}.ab-design2-login .oracle-login-side{top:auto!important;right:14px!important;bottom:24px!important;transform:none!important;width:min(350px,calc(100% - 28px))!important}.ab-design2-login .oracle-hero-copy{left:18px!important;top:100px!important;bottom:auto!important;max-width:190px!important}.ab-design2-login .oracle-factory-main{width:75%!important;right:-6%!important;bottom:12%!important;height:38%!important}.ab-design2-login .oracle-factory-wing{bottom:12%!important}.ab-design2-login .oracle-hero-footer{display:none!important}}
