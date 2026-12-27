@@ -1839,3 +1839,8 @@ html,body{background:#f1f6fd!important;color:#203650!important}
  .ab-design2-login .oracle-login-card .auth-form{gap:7px!important}
  .ab-design2-login .oracle-login-card .auth-form input{height:36px!important}
 }
+
+/* Ensure the real sign-in controls remain visible at handset breakpoints */
+.ab-design2-login .oracle-login-side,.ab-design2-login .oracle-login-card,.ab-design2-login .oracle-reference-form{display:block!important;visibility:visible!important;opacity:1!important}
+.ab-design2-login .oracle-reference-form{display:flex!important;flex-direction:column!important}
+.ab-design2-login .oracle-login-card{position:relative!important;z-index:20!important}
